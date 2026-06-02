@@ -1,12 +1,12 @@
 {
   "name": "azt-backend",
   "version": "0.1.0",
-  "description": "All Zone Times backend (TypeScript + Express + Prisma)",
-  "main": "dist/index.js",
+  "description": "All Zone Times backend (Express, optional TypeScript + Prisma)",
+  "main": "server.js",
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
     "build": "tsc",
-    "start": "node dist/index.js",
+    "start": "node server.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev --name init"
   },
@@ -21,27 +21,7 @@
   "devDependencies": {
     "prisma": "^4.18.0",
     "ts-node-dev": "^2.0.0",
-    "typescript": "^5.0.0"
-  }
-}
-{
-  "name": "azt-backend",
-  "version": "0.1.0",
-  "description": "Minimal backend scaffold for All Zone Times (development)",
-  "main": "server.js",
-  "scripts": {
-    "start": "node server.js",
-    "dev": "nodemon server.js"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "MIT",
-  "dependencies": {
-    "cors": "^2.8.5",
-    "dotenv": "^16.0.0",
-    "express": "^4.18.2"
-  },
-  "devDependencies": {
+    "typescript": "^5.0.0",
     "nodemon": "^2.0.22"
   }
 }
