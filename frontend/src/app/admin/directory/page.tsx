@@ -101,22 +101,43 @@ export default function AdminDirectoryPage() {
       {addingNew ? (
         <div className="bg-cream border-2 border-newspaper-red p-6 mb-8">
           <h2 className="text-xl font-bold text-charcoal mb-4">Add New Office</h2>
-          <h2 className="text-xl font-bold text-charcoal mb-4">
-            <input type="text" placeholder="City" value={newForm.city} onChange={(e) => setNewForm({ ...newForm, city: e.target.value })} className="px-4 py-2 border border-border rounded" />
-            <input type="text" placeholder="Address" value={newForm.address} onChange={(e) => setNewForm({ ...newForm, address: e.target.value })} className="px-4 py-2 border border-border rounded" />
-            <input type="tel" placeholder="Phone" value={newForm.phone} onChange={(e) => setNewForm({ ...newForm, phone: e.target.value })} className="px-4 py-2 border border-border rounded" />
-            <input type="email" placeholder="Email" value={newForm.email} onChange={(e) => setNewForm({ ...newForm, email: e.target.value })} className="px-4 py-2 border border-border rounded" />
-              }
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+            <input
+              type="text"
+              placeholder="City"
+              value={newForm.city}
+              onChange={(e) => setNewForm({ ...newForm, city: e.target.value })}
               className="px-4 py-2 border border-border rounded"
+            />
+            <input
+              type="text"
+              placeholder="Address"
+              value={newForm.address}
+              onChange={(e) => setNewForm({ ...newForm, address: e.target.value })}
+              className="px-4 py-2 border border-border rounded"
+            />
+            <input
+              type="tel"
+              placeholder="Phone"
+              value={newForm.phone}
+              onChange={(e) => setNewForm({ ...newForm, phone: e.target.value })}
+              className="px-4 py-2 border border-border rounded"
+            />
+            <input
+              type="email"
+              placeholder="Email"
+              value={newForm.email}
+              onChange={(e) => setNewForm({ ...newForm, email: e.target.value })}
+              className="px-4 py-2 border border-border rounded"
+            />
+          </div>
+          <div className="flex gap-2">
             <button onClick={addNewOffice} className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700">Add</button>
             <button onClick={() => setAddingNew(false)} className="px-4 py-2 bg-gray-400 text-white rounded hover:bg-gray-500">Cancel</button>
-            >
-              रद्द करें
-            </button>
+          </div>
+        </div>
+      ) : (
         <button onClick={() => setAddingNew(true)} className="mb-8 px-6 py-2 bg-newspaper-red text-white rounded hover:bg-red-700">+ Add New Office</button>
-        >
-          + नया कार्यालय जोड़ें
-        </button>
       )}
 
       {/* Offices List */}
