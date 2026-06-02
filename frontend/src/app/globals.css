@@ -1,0 +1,201 @@
+@import url('https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Hindi:ital@0;1&family=Noto+Sans+Devanagari:wght@400;500;600;700;800;900&display=swap');
+@import "tailwindcss";
+
+@theme inline {
+  --color-newspaper-red: #B5121B;
+  --color-newspaper-red-dark: #8E0E15;
+  --color-newspaper-red-light: #D4343D;
+  --color-cream: #F8F4EE;
+  --color-cream-dark: #EDE6DA;
+  --color-charcoal: #1E1E1E;
+  --color-charcoal-light: #3A3A3A;
+  --color-gold: #C89B3C;
+  --color-gold-light: #D4AF5C;
+  --color-gold-dark: #A67C2E;
+  --color-border: #D6CFC3;
+  --color-border-dark: #B5AFA3;
+  --color-muted: #6B6460;
+
+  --font-hindi: 'Noto Sans Devanagari', 'Tiro Devanagari Hindi', sans-serif;
+  --font-heading: 'Tiro Devanagari Hindi', 'Noto Sans Devanagari', serif;
+}
+
+/* Base styles */
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--color-cream);
+  color: var(--color-charcoal);
+  font-family: var(--font-hindi);
+  line-height: 1.8;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Newspaper-style horizontal rules */
+.newspaper-divider {
+  border: none;
+  border-top: 2px solid var(--color-charcoal);
+  position: relative;
+  margin: 1.5rem 0;
+}
+
+.newspaper-divider::after {
+  content: '◆';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--color-cream);
+  padding: 0 0.75rem;
+  color: var(--color-newspaper-red);
+  font-size: 0.75rem;
+}
+
+.newspaper-divider-thin {
+  border: none;
+  border-top: 1px solid var(--color-border);
+  margin: 1rem 0;
+}
+
+/* Newspaper column layout helper */
+.newspaper-columns {
+  column-count: 2;
+  column-gap: 2rem;
+  column-rule: 1px solid var(--color-border);
+}
+
+@media (max-width: 768px) {
+  .newspaper-columns {
+    column-count: 1;
+  }
+}
+
+/* Article content styles */
+.article-content h2 {
+  font-family: var(--font-heading);
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin-top: 1.5rem;
+  margin-bottom: 0.75rem;
+  color: var(--color-charcoal);
+  border-bottom: 2px solid var(--color-newspaper-red);
+  padding-bottom: 0.25rem;
+  display: inline-block;
+}
+
+.article-content h3 {
+  font-family: var(--font-heading);
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.article-content p {
+  margin-bottom: 1rem;
+  text-align: justify;
+}
+
+.article-content ul, .article-content ol {
+  margin-bottom: 1rem;
+  padding-left: 1.5rem;
+}
+
+.article-content li {
+  margin-bottom: 0.375rem;
+}
+
+.article-content ul li {
+  list-style-type: disc;
+}
+
+.article-content ol li {
+  list-style-type: decimal;
+}
+
+.article-content blockquote {
+  border-left: 4px solid var(--color-gold);
+  padding-left: 1rem;
+  margin: 1.25rem 0;
+  font-style: italic;
+  color: var(--color-charcoal-light);
+}
+
+/* Section heading style - newspaper section titles */
+.section-title {
+  font-family: var(--font-heading);
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--color-charcoal);
+  position: relative;
+  padding-bottom: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.section-title::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 60px;
+  height: 3px;
+  background-color: var(--color-newspaper-red);
+}
+
+/* Masthead / Top banner red stripe */
+.red-stripe {
+  height: 4px;
+  background: linear-gradient(to right, var(--color-newspaper-red), var(--color-newspaper-red-dark));
+}
+
+/* Breaking news / ticker style bar */
+.ticker-bar {
+  background-color: var(--color-newspaper-red);
+  color: white;
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: 0.375rem 0;
+  overflow: hidden;
+}
+
+/* Gold badge */
+.gold-badge {
+  display: inline-block;
+  background-color: var(--color-gold);
+  color: white;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.125rem 0.5rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Card hover effects */
+.card-hover {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--color-cream-dark);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-border-dark);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-muted);
+}

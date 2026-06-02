@@ -1,0 +1,53 @@
+export interface Edition {
+  id: string;
+  title: string;
+  slug: string;
+  startDate: string;
+  endDate: string;
+  pdfUrl: string;
+  coverImage: string;
+  description: string;
+  createdAt: string;
+}
+
+export interface Article {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string;
+  content: string;
+  featuredImage: string;
+  pdfPageNumber: number | null;
+  isPublished: boolean;
+  createdAt: string;
+  updatedAt: string;
+  editionId: string;
+  score: number;
+  author?: string;
+  edition?: Edition;
+  regions?: Region[];
+  communities?: Community[];
+}
+
+export interface AdminProfile {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  bio: string;
+  image: string;
+  journey: string;
+  foundedYear: number;
+}
+
+export interface Region {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface Community {
+  id: string;
+  name: string;
+  slug: string;
+}
