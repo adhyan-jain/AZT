@@ -66,7 +66,7 @@ export default function EditionCard({
               href={`/epaper/${edition.slug}`}
               className="flex-1 bg-newspaper-red text-white text-center py-2 text-sm font-semibold hover:bg-newspaper-red-dark transition-colors rounded"
             >
-              Read ePaper
+              Read Digital Paper
             </Link>
           </div>
         </div>
@@ -107,7 +107,7 @@ export default function EditionCard({
           href={`/epaper/${edition.slug}`}
           className="block mt-2 bg-charcoal text-white text-center py-1.5 text-xs font-semibold hover:bg-newspaper-red transition-colors rounded"
         >
-          Read ePaper
+          Read Digital Paper
         </Link>
       </div>
     </div>

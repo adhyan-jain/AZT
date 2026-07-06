@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     template: "%s | All Zone Times",
   },
   description:
-    "All Zone Times — a Delhi NCR monthly Hindi newspaper for localities, communities, ePaper issues, and curated news.",
+    "All Zone Times — a Delhi NCR monthly Hindi newspaper for localities, communities, Digital Paper issues, and curated news.",
   keywords: [
     "हिंदी समाचार",
     "Hindi newspaper",
@@ -18,7 +18,7 @@ export const metadata: Metadata = {
     "monthly newspaper",
     "local news",
     "community news",
-    "ePaper",
+    "Digital Paper",
     "regional news",
   ],
   authors: [{ name: "All Zone Times" }],
@@ -28,13 +28,13 @@ export const metadata: Metadata = {
     siteName: "All Zone Times",
     title: "All Zone Times — Delhi NCR monthly Hindi newspaper",
     description:
-      "A Delhi NCR community newspaper with monthly ePaper issues, localities, communities, and recent news.",
+      "A Delhi NCR community newspaper with monthly Digital Paper issues, localities, communities, and recent news.",
   },
   twitter: {
     card: "summary_large_image",
     title: "All Zone Times — Delhi NCR monthly Hindi newspaper",
     description:
-      "A Delhi NCR community newspaper with monthly ePaper issues, localities, communities, and recent news.",
+      "A Delhi NCR community newspaper with monthly Digital Paper issues, localities, communities, and recent news.",
   },
   robots: {
     index: true,

@@ -40,7 +40,7 @@ export default function Header() {
               href="/newspapers"
               className="rounded-full bg-newspaper-red px-3 py-1.5 font-semibold text-white hover:bg-newspaper-red-dark transition-colors"
             >
-              ePaper
+              Digital Paper
             </Link>
             <Link
               href="/admin"
@@ -71,7 +71,7 @@ export default function Header() {
                 href="/newspapers"
                 className="block px-3 sm:px-4 py-2.5 hover:bg-newspaper-red transition-colors"
               >
-                ePaper
+                Digital Paper
               </Link>
             </li>
             <li>

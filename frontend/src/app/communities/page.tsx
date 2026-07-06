@@ -20,8 +20,8 @@ export default function CommunitiesPage() {
           Communities
         </h1>
         <p className="text-muted text-sm sm:text-base">
-          Community news for Delhi NCR — religious events, social programs, and
-          local reporting.
+          Community news for Delhi and national — religious, social, and
+          political coverage. No local reporting here.
         </p>
       </section>
 

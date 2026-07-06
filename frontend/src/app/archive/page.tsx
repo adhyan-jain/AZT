@@ -4,12 +4,12 @@ import EditionCard from "@/components/EditionCard";
 import { mockEditions } from "@/lib/mock-data";
 
 export const metadata: Metadata = {
-  title: "ePaper Archive",
+  title: "Digital Paper Archive",
   description:
-    "ऑल ज़ोन टाइम्स के सभी पुराने ePaper देखें। मासिक हिंदी अखबार का पूरा संग्रह।",
+    "ऑल ज़ोन टाइम्स के सभी पुराने Digital Paper देखें। मासिक हिंदी अखबार का पूरा संग्रह।",
   openGraph: {
-    title: "ePaper Archive — ऑल ज़ोन टाइम्स",
-    description: "सभी पुराने मासिक ePaper — archive and story index",
+    title: "Digital Paper Archive — ऑल ज़ोन टाइम्स",
+    description: "सभी पुराने मासिक Digital Paper — archive and story index",
   },
 };
 
@@ -40,11 +40,11 @@ export default function ArchivePage() {
       </nav>
 
       <h1 className="font-heading text-3xl font-bold text-charcoal border-b-2 border-newspaper-red pb-2 mb-8 inline-block">
-        ePaper Archive
+        Digital Paper Archive
       </h1>
 
       <p className="text-muted mb-8 max-w-2xl">
-        ऑल ज़ोन टाइम्स के सभी मासिक ePaper यहाँ उपलब्ध हैं। प्रत्येक संस्करण 13
+        ऑल ज़ोन टाइम्स के सभी मासिक Digital Paper यहाँ उपलब्ध हैं। प्रत्येक संस्करण 13
         तारीख से अगले महीने की 12 तारीख तक का समाचार संकलन है।
       </p>
 

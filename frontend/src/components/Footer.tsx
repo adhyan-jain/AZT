@@ -35,7 +35,7 @@ export default function Footer() {
                   href="/newspapers"
                   className="text-gray-400 hover:text-white transition-colors"
                 >
-                  ePaper
+                  Digital Paper
                 </Link>
               </li>
               <li>

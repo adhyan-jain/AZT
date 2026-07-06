@@ -20,21 +20,21 @@ export interface LeadershipProfile {
 export const directoryPdfs: DirectoryPdf[] = [
   {
     id: "dir-1",
-    title: "ePaper Directory - Jaipur Edition",
+    title: "Digital Paper Directory - Jaipur Edition",
     subtitle: "City desk contacts, circulation, and bureau map",
     pdfUrl: "/uploads/pdfs/azt-directory-jaipur.pdf",
     publishedAt: "2026-05-01",
   },
   {
     id: "dir-2",
-    title: "ePaper Directory - Regional Edition",
+    title: "Digital Paper Directory - Regional Edition",
     subtitle: "District correspondents and regional desk contacts",
     pdfUrl: "/uploads/pdfs/azt-directory-regional.pdf",
     publishedAt: "2026-04-15",
   },
   {
     id: "dir-3",
-    title: "ePaper Directory - Community Edition",
+    title: "Digital Paper Directory - Community Edition",
     subtitle: "Community reporters and public engagement contacts",
     pdfUrl: "/uploads/pdfs/azt-directory-community.pdf",
     publishedAt: "2026-03-20",

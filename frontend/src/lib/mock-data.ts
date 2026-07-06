@@ -1,21 +1,21 @@
 import { Edition, Article, Region, Community } from "@/types";
 
 export const mockRegions: Region[] = [
-  { id: "1", name: "Janakpuri", slug: "janakpuri" },
-  { id: "2", name: "Rohini", slug: "rohini" },
-  { id: "3", name: "Dwarka", slug: "dwarka" },
-  { id: "4", name: "Pitampura", slug: "pitampura" },
-  { id: "5", name: "Noida", slug: "noida" },
-  { id: "6", name: "Ghaziabad", slug: "ghaziabad" },
-  { id: "7", name: "Gurugram", slug: "gurugram" },
+  { id: "1", name: "North Delhi", slug: "north-delhi" },
+  { id: "2", name: "East Delhi", slug: "east-delhi" },
+  { id: "3", name: "South Delhi", slug: "south-delhi" },
+  { id: "4", name: "West Delhi", slug: "west-delhi" },
+  { id: "5", name: "Central Delhi", slug: "central-delhi" },
+  { id: "6", name: "NCR", slug: "ncr" },
+  { id: "7", name: "National", slug: "national" },
 ];
 
 export const mockCommunities: Community[] = [
   { id: "1", name: "Jain Community", slug: "jain-community" },
   { id: "2", name: "Agarwal Community", slug: "agarwal-community" },
-  { id: "3", name: "Punjabi Community", slug: "punjabi-community" },
-  { id: "4", name: "Religious Events", slug: "religious-events" },
-  { id: "5", name: "Social Programs", slug: "social-programs" },
+  { id: "3", name: "Vaishya Community", slug: "vaishya-community" },
+  { id: "4", name: "Sanatan Community", slug: "sanatan-community" },
+  { id: "5", name: "Sikh Community", slug: "sikh-community" },
 ];
 
 export const mockEditions: Edition[] = [
@@ -115,7 +115,7 @@ export const mockArticles: Article[] = [
       description: "",
       createdAt: "2026-05-13T00:00:00Z",
     },
-    regions: [mockRegions[0]],
+    regions: [mockRegions[5]],
     communities: [],
   },
   {
@@ -145,7 +145,7 @@ export const mockArticles: Article[] = [
       description: "",
       createdAt: "2026-05-13T00:00:00Z",
     },
-    regions: [mockRegions[4]],
+    regions: [mockRegions[5]],
     communities: [],
   },
   {
@@ -176,7 +176,7 @@ export const mockArticles: Article[] = [
       description: "",
       createdAt: "2026-05-13T00:00:00Z",
     },
-    regions: [mockRegions[6]],
+    regions: [mockRegions[5]],
     communities: [],
   },
   {
@@ -206,8 +206,8 @@ export const mockArticles: Article[] = [
       description: "",
       createdAt: "2026-05-13T00:00:00Z",
     },
-    regions: [mockRegions[3]],
-    communities: [mockCommunities[0], mockCommunities[3]],
+    regions: [mockRegions[5]],
+    communities: [mockCommunities[0]],
   },
   {
     id: "5",
@@ -236,7 +236,7 @@ export const mockArticles: Article[] = [
       description: "",
       createdAt: "2026-05-13T00:00:00Z",
     },
-    regions: [mockRegions[1]],
+    regions: [mockRegions[0]],
     communities: [],
   },
   {
@@ -266,7 +266,7 @@ export const mockArticles: Article[] = [
       description: "",
       createdAt: "2026-04-13T00:00:00Z",
     },
-    regions: [mockRegions[2]],
-    communities: [mockCommunities[2], mockCommunities[4]],
+    regions: [mockRegions[3]],
+    communities: [],
   },
 ];

@@ -32,7 +32,7 @@ export default function HomePage() {
             Latest
           </span>
           <p className="truncate">
-            {latestEdition.title} का नया ePaper जारी हो चुका है — अभी पढ़ें.
+            {latestEdition.title} का नया Digital Paper जारी हो चुका है — अभी पढ़ें.
           </p>
         </div>
       </div>
@@ -43,7 +43,7 @@ export default function HomePage() {
             <div className="bg-white border border-border p-4 h-full">
               <div className="flex items-center justify-between mb-3">
                 <h2 className="section-title text-base sm:text-lg mb-0">
-                  Latest ePaper
+                  Latest Digital Paper
                 </h2>
                 <Link
                   href="/newspapers"
@@ -195,7 +195,7 @@ export default function HomePage() {
         <section className="bg-white border border-border p-4 sm:p-5">
           <div className="flex items-center justify-between gap-3 mb-3">
             <h2 className="section-title text-base sm:text-lg mb-0">
-              Latest ePaper Issues
+              Latest Digital Paper Issues
             </h2>
             <Link
               href="/newspapers"

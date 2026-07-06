@@ -54,7 +54,7 @@ export default function DirectoryPage() {
           Directory
         </h1>
         <p className="text-muted">
-          ऑफिस संपर्क के साथ newspaper-launched PDF directories और ePaper
+          ऑफिस संपर्क के साथ newspaper-launched PDF directories और Digital Paper
           listings.
         </p>
       </section>
@@ -119,7 +119,7 @@ export default function DirectoryPage() {
                       <p className="text-sm text-muted mt-1">{pdf.subtitle}</p>
                     </div>
                     <span className="text-xs font-semibold text-newspaper-red whitespace-nowrap">
-                      Open ePaper
+                      Open Digital Paper
                     </span>
                   </div>
                 </a>

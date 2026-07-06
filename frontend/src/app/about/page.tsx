@@ -78,7 +78,7 @@ export default async function AboutPage() {
                 Focus
               </p>
               <p className="text-lg font-semibold text-charcoal">
-                News + ePaper
+                News + Digital Paper
               </p>
             </div>
             <div className="rounded-lg border border-border bg-white p-4">
@@ -106,7 +106,7 @@ export default async function AboutPage() {
               <p>
                 हर stage पर हमारा goal वही रहा: readers को noise नहीं, useful
                 news देना. That is why the publication now keeps separate flows
-                for regional coverage, community news, and ePaper releases.
+                for regional coverage, community news, and Digital Paper releases.
               </p>
               <p>
                 आगे की direction simple है: stronger reporting, cleaner design,

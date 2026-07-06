@@ -58,7 +58,7 @@ function EpaperViewerInner({ edition }: EpaperViewerClientProps) {
       {/* Header */}
       <div className="mb-6">
         <h1 className="font-heading text-2xl md:text-3xl font-bold text-charcoal">
-          ePaper — {edition.title}
+          Digital Paper — {edition.title}
         </h1>
         <p className="text-sm text-muted mt-1">
           ऑनलाइन अखबार पढ़ें — तीर कुंजियों से पृष्ठ बदलें

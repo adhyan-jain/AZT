@@ -125,7 +125,7 @@ export default function AdminDashboard() {
                       href={`/epaper/${edition.slug}`}
                       className="text-newspaper-red hover:underline text-xs font-medium"
                     >
-                      View ePaper
+                      View Digital Paper
                     </Link>
                   </td>
                 </tr>

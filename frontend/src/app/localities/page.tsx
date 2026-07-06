@@ -20,8 +20,8 @@ export default function LocalitiesPage() {
           Localities
         </h1>
         <p className="text-muted text-sm sm:text-base">
-          Locality-wise coverage for Delhi NCR: Janakpuri, Rohini, Dwarka,
-          Noida, Ghaziabad, Gurugram and surrounding belts.
+          Zone-wise coverage: North Delhi, East Delhi, South Delhi, West
+          Delhi, Central Delhi, NCR, and national news.
         </p>
       </section>
 
