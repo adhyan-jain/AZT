@@ -1,17 +1,22 @@
-import { Metadata } from "next";
+"use client";
+
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import ArticleCard from "@/components/ArticleCard";
 import { mockArticles, mockCommunities } from "@/lib/mock-data";
 
-export const metadata: Metadata = {
-  title: "Communities",
-  description: "Community-focused reporting for Delhi NCR",
-};
-
 export default function CommunitiesPage() {
-  const articles = mockArticles.filter(
-    (article) => article.communities && article.communities.length > 0,
-  );
+  const [selected, setSelected] = useState<string | null>(null);
+
+  const articles = useMemo(() => {
+    const base = mockArticles.filter(
+      (article) => article.communities && article.communities.length > 0,
+    );
+    if (!selected) return base;
+    return base.filter((article) =>
+      article.communities?.some((community) => community.id === selected),
+    );
+  }, [selected]);
 
   return (
     <div className="max-w-6xl mx-auto px-3 sm:px-4 py-6 sm:py-8 space-y-6">
@@ -26,13 +31,34 @@ export default function CommunitiesPage() {
       </section>
 
       <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setSelected(null)}
+          className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+            selected === null
+              ? "border-charcoal bg-charcoal text-white"
+              : "border-border bg-white text-charcoal hover:border-charcoal"
+          }`}
+        >
+          All
+        </button>
         {mockCommunities.map((community) => (
-          <span
+          <button
             key={community.id}
-            className="rounded-full border border-border bg-white px-3 py-1 text-sm font-medium"
+            type="button"
+            onClick={() =>
+              setSelected((current) =>
+                current === community.id ? null : community.id,
+              )
+            }
+            className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+              selected === community.id
+                ? "border-charcoal bg-charcoal text-white"
+                : "border-border bg-white text-charcoal hover:border-charcoal"
+            }`}
           >
             {community.name}
-          </span>
+          </button>
         ))}
       </div>
 
@@ -41,6 +67,14 @@ export default function CommunitiesPage() {
           <ArticleCard key={article.id} article={article} />
         ))}
       </div>
+
+      {articles.length === 0 && (
+        <div className="text-center py-12 bg-cream border border-border rounded-lg">
+          <p className="text-muted text-base sm:text-lg">
+            No articles for this community yet.
+          </p>
+        </div>
+      )}
 
       <div className="text-sm text-muted">
         <Link

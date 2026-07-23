@@ -122,7 +122,7 @@ export default function AdminDashboard() {
                   </td>
                   <td className="px-4 py-2.5">
                     <Link
-                      href={`/epaper/${edition.slug}`}
+                      href={`/digital-paper/${edition.slug}`}
                       className="text-newspaper-red hover:underline text-xs font-medium"
                     >
                       View Digital Paper

@@ -1,4 +1,4 @@
-import { Edition, Article, Region, Community } from "@/types";
+import { Edition, Article, Region, Community, Category } from "@/types";
 
 export const mockRegions: Region[] = [
   { id: "1", name: "North Delhi", slug: "north-delhi" },
@@ -17,6 +17,22 @@ export const mockCommunities: Community[] = [
   { id: "4", name: "Sanatan Community", slug: "sanatan-community" },
   { id: "5", name: "Sikh Community", slug: "sikh-community" },
 ];
+
+export const mockCategories: Category[] = [
+  { id: "1", name: "Religious & Patriotic", slug: "religious-and-patriotic" },
+  { id: "2", name: "Festivals", slug: "festivals" },
+  { id: "3", name: "Political", slug: "political" },
+  { id: "4", name: "Jain Mandir", slug: "jain-mandir" },
+  { id: "5", name: "Jain Krantikari", slug: "jain-krantikari" },
+  { id: "6", name: "Sanatan Krantikari", slug: "sanatan-krantikari" },
+  { id: "7", name: "Yoga", slug: "yog" },
+  { id: "8", name: "Janmashtami", slug: "janmashtami" },
+  { id: "9", name: "Tourist Places", slug: "tourist-places" },
+  { id: "10", name: "Bharat Mandapam Programs", slug: "bharat-mandapam-programs" },
+];
+
+const findCategory = (slug: string): Category =>
+  mockCategories.find((category) => category.slug === slug)!;
 
 export const mockEditions: Edition[] = [
   {
@@ -99,6 +115,7 @@ export const mockArticles: Article[] = [
     featuredImage: "/images/article-budget.jpg",
     pdfPageNumber: 1,
     isPublished: true,
+    isHighlighted: true,
     createdAt: "2026-05-15T10:00:00Z",
     updatedAt: "2026-05-15T10:00:00Z",
     editionId: "1",
@@ -117,6 +134,7 @@ export const mockArticles: Article[] = [
     },
     regions: [mockRegions[5]],
     communities: [],
+    categories: [findCategory("political")],
   },
   {
     id: "2",
@@ -129,6 +147,7 @@ export const mockArticles: Article[] = [
     featuredImage: "/images/article-heat.jpg",
     pdfPageNumber: 3,
     isPublished: true,
+    isHighlighted: false,
     createdAt: "2026-05-16T08:00:00Z",
     updatedAt: "2026-05-16T08:00:00Z",
     editionId: "1",
@@ -147,6 +166,7 @@ export const mockArticles: Article[] = [
     },
     regions: [mockRegions[5]],
     communities: [],
+    categories: [findCategory("tourist-places")],
   },
   {
     id: "3",
@@ -160,6 +180,7 @@ export const mockArticles: Article[] = [
     featuredImage: "/images/article-tourism.jpg",
     pdfPageNumber: 5,
     isPublished: true,
+    isHighlighted: true,
     createdAt: "2026-05-14T12:00:00Z",
     updatedAt: "2026-05-14T12:00:00Z",
     editionId: "1",
@@ -190,6 +211,7 @@ export const mockArticles: Article[] = [
     featuredImage: "/images/article-urs.jpg",
     pdfPageNumber: 7,
     isPublished: true,
+    isHighlighted: false,
     createdAt: "2026-05-17T09:00:00Z",
     updatedAt: "2026-05-17T09:00:00Z",
     editionId: "1",
@@ -208,6 +230,7 @@ export const mockArticles: Article[] = [
     },
     regions: [mockRegions[5]],
     communities: [mockCommunities[0]],
+    categories: [findCategory("jain-mandir")],
   },
   {
     id: "5",
@@ -220,6 +243,7 @@ export const mockArticles: Article[] = [
     featuredImage: "/images/article-kota.jpg",
     pdfPageNumber: 9,
     isPublished: true,
+    isHighlighted: false,
     createdAt: "2026-05-18T06:00:00Z",
     updatedAt: "2026-05-18T06:00:00Z",
     editionId: "1",
@@ -250,6 +274,7 @@ export const mockArticles: Article[] = [
     featuredImage: "/images/article-holi.jpg",
     pdfPageNumber: 2,
     isPublished: true,
+    isHighlighted: false,
     createdAt: "2026-04-15T10:00:00Z",
     updatedAt: "2026-04-15T10:00:00Z",
     editionId: "2",
@@ -268,5 +293,6 @@ export const mockArticles: Article[] = [
     },
     regions: [mockRegions[3]],
     communities: [],
+    categories: [findCategory("festivals")],
   },
 ];

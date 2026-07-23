@@ -11,7 +11,7 @@ interface SearchBarProps {
 export default function SearchBar({
   onSearch,
   onFilterClick,
-  placeholder = "समाचार खोजें...",
+  placeholder = "Search news...",
 }: SearchBarProps) {
   const [query, setQuery] = useState("");
 
@@ -41,7 +41,7 @@ export default function SearchBar({
               onSearch("");
             }}
             className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-charcoal"
-            aria-label="खोज साफ़ करें"
+            aria-label="Clear search"
           >
             ✕
           </button>
@@ -54,7 +54,7 @@ export default function SearchBar({
           className="inline-flex items-center justify-center gap-2 rounded-lg border border-charcoal bg-charcoal px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-newspaper-red whitespace-nowrap"
         >
           <span aria-hidden="true">⚙</span>
-          फ़िल्टर
+          Filter
         </button>
       )}
     </div>

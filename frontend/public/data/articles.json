@@ -13,7 +13,8 @@
       "updatedAt": "2026-05-15T10:00:00Z",
       "editionId": "1",
       "score": 85,
-      "author": "संपादक मंडल"
+      "author": "संपादक मंडल",
+      "isHighlighted": true
     },
     {
       "id": "2",
@@ -28,7 +29,8 @@
       "updatedAt": "2026-05-16T08:00:00Z",
       "editionId": "1",
       "score": 60,
-      "author": "राजेश शर्मा"
+      "author": "राजेश शर्मा",
+      "isHighlighted": false
     },
     {
       "id": "3",
@@ -43,7 +45,8 @@
       "updatedAt": "2026-05-14T12:00:00Z",
       "editionId": "1",
       "score": 90,
-      "author": "पूजा चौधरी"
+      "author": "पूजा चौधरी",
+      "isHighlighted": true
     },
     {
       "id": "4",
@@ -58,7 +61,8 @@
       "updatedAt": "2026-05-17T09:00:00Z",
       "editionId": "1",
       "score": 75,
-      "author": "अब्दुल रहमान"
+      "author": "अब्दुल रहमान",
+      "isHighlighted": false
     },
     {
       "id": "5",
@@ -73,7 +77,8 @@
       "updatedAt": "2026-05-18T06:00:00Z",
       "editionId": "1",
       "score": 70,
-      "author": "नीरज मीणा"
+      "author": "नीरज मीणा",
+      "isHighlighted": false
     },
     {
       "id": "6",
@@ -88,7 +93,8 @@
       "updatedAt": "2026-04-15T10:00:00Z",
       "editionId": "2",
       "score": 65,
-      "author": "साक्षी वर्मा"
+      "author": "साक्षी वर्मा",
+      "isHighlighted": false
     }
   ],
   "admin": {

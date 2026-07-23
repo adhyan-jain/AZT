@@ -104,7 +104,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
               <>
                 <span>|</span>
                 <Link
-                  href={`/epaper/${article.edition.slug}`}
+                  href={`/digital-paper/${article.edition.slug}`}
                   className="text-newspaper-red font-medium hover:underline"
                 >
                   संस्करण: {article.edition.title}
@@ -183,7 +183,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
               यह समाचार मूल अखबार के पृष्ठ {article.pdfPageNumber} पर प्रकाशित है
             </p>
             <Link
-              href={`/epaper/${article.edition.slug}?page=${article.pdfPageNumber}`}
+              href={`/digital-paper/${article.edition.slug}?page=${article.pdfPageNumber}`}
               className="inline-flex items-center gap-2 bg-newspaper-red text-white px-6 py-3 font-semibold text-sm hover:bg-newspaper-red-dark transition-colors"
             >
               <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">

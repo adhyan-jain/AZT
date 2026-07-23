@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { mockRegions, mockCommunities, mockCategories } from "@/lib/mock-data";
 
 export type NewsDatePreset =
   | "all"
@@ -15,6 +16,11 @@ export interface NewsFilterState {
   authorQuery: string;
   customStartDate: string;
   customEndDate: string;
+  month: number | null;
+  year: number | null;
+  regionIds: string[];
+  communityIds: string[];
+  categoryIds: string[];
 }
 
 interface NewsFiltersModalProps {
@@ -26,13 +32,30 @@ interface NewsFiltersModalProps {
 }
 
 const presetOptions: Array<{ value: NewsDatePreset; label: string }> = [
-  { value: "all", label: "सभी" },
-  { value: "lastMonth", label: "पिछले 1 महीने" },
-  { value: "last2Months", label: "पिछले 2 महीने" },
-  { value: "last3Months", label: "पिछले 3 महीने" },
-  { value: "lastYear", label: "पिछला 1 साल" },
-  { value: "custom", label: "कस्टम रेंज" },
+  { value: "all", label: "All" },
+  { value: "lastMonth", label: "Last 1 month" },
+  { value: "last2Months", label: "Last 2 months" },
+  { value: "last3Months", label: "Last 3 months" },
+  { value: "lastYear", label: "Last 1 year" },
+  { value: "custom", label: "Custom range" },
 ];
+
+const months = [
+  { value: 1, label: "January" },
+  { value: 2, label: "February" },
+  { value: 3, label: "March" },
+  { value: 4, label: "April" },
+  { value: 5, label: "May" },
+  { value: 6, label: "June" },
+  { value: 7, label: "July" },
+  { value: 8, label: "August" },
+  { value: 9, label: "September" },
+  { value: 10, label: "October" },
+  { value: 11, label: "November" },
+  { value: 12, label: "December" },
+];
+
+const years = [2027, 2026, 2025, 2024, 2023, 2022];
 
 export default function NewsFiltersModal({
   open,
@@ -62,6 +85,9 @@ export default function NewsFiltersModal({
     onChange({ ...filters, ...next });
   };
 
+  const toggleId = (list: string[], id: string) =>
+    list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4"
@@ -75,16 +101,16 @@ export default function NewsFiltersModal({
         <div className="flex items-center justify-between border-b border-border px-4 sm:px-6 py-4">
           <div>
             <h2 className="text-lg sm:text-xl font-bold text-charcoal">
-              फ़िल्टर
+              Filter
             </h2>
             <p className="text-xs sm:text-sm text-muted">
-              समाचार को समय, लेखक, और रेंज से सीमित करें
+              Narrow down news by time, area, community, category, and author
             </p>
           </div>
           <button
             onClick={onClose}
             className="text-muted hover:text-charcoal text-xl leading-none"
-            aria-label="फ़िल्टर बंद करें"
+            aria-label="Close filter"
           >
             ✕
           </button>
@@ -93,13 +119,13 @@ export default function NewsFiltersModal({
         <div className="px-4 sm:px-6 py-5 space-y-6">
           <div>
             <h3 className="text-sm font-semibold text-charcoal mb-3">
-              तारीख फ़िल्टर
+              Date filter
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {presetOptions.map((option) => (
                 <button
                   key={option.value}
-                  onClick={() => update({ datePreset: option.value })}
+                  onClick={() => update({ datePreset: option.value, month: null, year: null })}
                   className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
                     filters.datePreset === option.value
                       ? "border-newspaper-red bg-newspaper-red text-white"
@@ -115,7 +141,7 @@ export default function NewsFiltersModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <label className="block">
               <span className="block text-sm font-semibold text-charcoal mb-2">
-                लेखक का नाम
+                Author name
               </span>
               <input
                 type="text"
@@ -123,7 +149,7 @@ export default function NewsFiltersModal({
                 onChange={(event) =>
                   update({ authorQuery: event.target.value })
                 }
-                placeholder="जैसे: राजेश शर्मा"
+                placeholder="e.g. Rajesh Sharma"
                 className="w-full rounded-lg border border-border px-3 py-2.5 focus:outline-none focus:border-newspaper-red"
               />
             </label>
@@ -131,7 +157,7 @@ export default function NewsFiltersModal({
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
                 <span className="block text-sm font-semibold text-charcoal mb-2">
-                  शुरुआत
+                  Start
                 </span>
                 <input
                   type="date"
@@ -148,7 +174,7 @@ export default function NewsFiltersModal({
               </label>
               <label className="block">
                 <span className="block text-sm font-semibold text-charcoal mb-2">
-                  अंत
+                  End
                 </span>
                 <input
                   type="date"
@@ -166,18 +192,133 @@ export default function NewsFiltersModal({
             </div>
           </div>
 
+          <div>
+            <h3 className="text-sm font-semibold text-charcoal mb-3">
+              Month &amp; year
+            </h3>
+            <p className="text-xs text-muted mb-2">
+              Pick a specific month and year (e.g. June 2025) — overrides the
+              date presets above.
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <select
+                value={filters.month ?? ""}
+                onChange={(event) =>
+                  update({
+                    month: event.target.value ? Number(event.target.value) : null,
+                  })
+                }
+                className="w-full rounded-lg border border-border px-3 py-2.5 focus:outline-none focus:border-newspaper-red"
+              >
+                <option value="">All months</option>
+                {months.map((month) => (
+                  <option key={month.value} value={month.value}>
+                    {month.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={filters.year ?? ""}
+                onChange={(event) =>
+                  update({
+                    year: event.target.value ? Number(event.target.value) : null,
+                  })
+                }
+                className="w-full rounded-lg border border-border px-3 py-2.5 focus:outline-none focus:border-newspaper-red"
+              >
+                <option value="">All years</option>
+                {years.map((year) => (
+                  <option key={year} value={year}>
+                    {year}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <h3 className="text-sm font-semibold text-charcoal mb-3">Area</h3>
+            <div className="flex flex-wrap gap-2">
+              {mockRegions.map((region) => (
+                <button
+                  key={region.id}
+                  onClick={() =>
+                    update({ regionIds: toggleId(filters.regionIds, region.id) })
+                  }
+                  className={`rounded-full border px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors ${
+                    filters.regionIds.includes(region.id)
+                      ? "border-charcoal bg-charcoal text-white"
+                      : "border-border bg-cream text-charcoal hover:border-charcoal"
+                  }`}
+                >
+                  {region.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <h3 className="text-sm font-semibold text-charcoal mb-3">
+              Community
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              {mockCommunities.map((community) => (
+                <button
+                  key={community.id}
+                  onClick={() =>
+                    update({
+                      communityIds: toggleId(filters.communityIds, community.id),
+                    })
+                  }
+                  className={`rounded-full border px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors ${
+                    filters.communityIds.includes(community.id)
+                      ? "border-gold bg-gold text-white"
+                      : "border-border bg-cream text-charcoal hover:border-gold"
+                  }`}
+                >
+                  {community.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <h3 className="text-sm font-semibold text-charcoal mb-3">
+              Category
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              {mockCategories.map((category) => (
+                <button
+                  key={category.id}
+                  onClick={() =>
+                    update({
+                      categoryIds: toggleId(filters.categoryIds, category.id),
+                    })
+                  }
+                  className={`rounded-full border px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors ${
+                    filters.categoryIds.includes(category.id)
+                      ? "border-newspaper-red bg-newspaper-red text-white"
+                      : "border-border bg-cream text-charcoal hover:border-newspaper-red"
+                  }`}
+                >
+                  {category.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="flex flex-col sm:flex-row gap-3 sm:justify-between sm:items-center pt-2 border-t border-border">
             <button
               onClick={onReset}
               className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-charcoal hover:border-newspaper-red hover:text-newspaper-red transition-colors"
             >
-              फ़िल्टर साफ़ करें
+              Clear filters
             </button>
             <button
               onClick={onClose}
               className="rounded-lg bg-newspaper-red px-4 py-2.5 text-sm font-semibold text-white hover:bg-newspaper-red-dark transition-colors"
             >
-              लागू करें
+              Apply
             </button>
           </div>
         </div>

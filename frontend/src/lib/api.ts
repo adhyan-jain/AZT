@@ -1,4 +1,5 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API_ROOT = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 
 export async function fetchEditions() {
   const res = await fetch(`${API_BASE}/editions`, { next: { revalidate: 60 } });
@@ -49,4 +50,89 @@ export function getImageUrl(path: string) {
 export function getPdfUrl(path: string) {
   if (path.startsWith("http")) return path;
   return `${API_BASE}${path}`;
+}
+
+// --- Authenticated JSON API client (used by the admin panel & auth) ---
+
+const TOKEN_KEY = "azt_token";
+
+export function getToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token: string) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(TOKEN_KEY, token);
+}
+
+export function clearToken() {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(TOKEN_KEY);
+}
+
+class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function apiRequest<T = any>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const token = getToken();
+  const headers: Record<string, string> = {
+    ...(options.headers as Record<string, string> | undefined),
+  };
+  const isFormData = options.body instanceof FormData;
+  if (!isFormData) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${API_ROOT}${path}`, { ...options, headers });
+
+  let body: any = null;
+  const text = await res.text();
+  if (text) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = text;
+    }
+  }
+
+  if (!res.ok) {
+    const message = (body && (body.error || body.message)) || `Request failed (${res.status})`;
+    throw new ApiError(message, res.status);
+  }
+
+  return body as T;
+}
+
+export const api = {
+  get: <T = any>(path: string) => apiRequest<T>(path, { method: "GET" }),
+  post: <T = any>(path: string, data?: any) =>
+    apiRequest<T>(path, {
+      method: "POST",
+      body: data instanceof FormData ? data : JSON.stringify(data ?? {}),
+    }),
+  put: <T = any>(path: string, data?: any) =>
+    apiRequest<T>(path, {
+      method: "PUT",
+      body: data instanceof FormData ? data : JSON.stringify(data ?? {}),
+    }),
+  delete: <T = any>(path: string) => apiRequest<T>(path, { method: "DELETE" }),
+};
+
+export async function uploadFile(kind: "pdf" | "image", file: File): Promise<string> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const result = await api.post<{ url: string }>(`/api/upload/${kind}`, formData);
+  return result.url;
 }

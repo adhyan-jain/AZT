@@ -6,13 +6,14 @@ import {
   updateArticle,
   deleteArticle,
 } from "@/controllers/articlesController";
+import { authenticate, optionalAuthenticate, requireAdmin } from "@/middleware/auth";
 
 const router = Router();
 
-router.get("/", listArticles);
-router.get("/:slug", getArticle);
-router.post("/", createArticle);
-router.put("/:id", updateArticle);
-router.delete("/:id", deleteArticle);
+router.get("/", optionalAuthenticate, listArticles);
+router.get("/:slug", optionalAuthenticate, getArticle);
+router.post("/", authenticate, requireAdmin, createArticle);
+router.put("/:id", authenticate, requireAdmin, updateArticle);
+router.delete("/:id", authenticate, requireAdmin, deleteArticle);
 
 export default router;

@@ -1,130 +1,179 @@
-'use client';
+"use client";
 
-import { useState } from 'react';
-import { mockArticles } from '@/lib/mock-data';
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { api } from "@/lib/api";
+
+interface Article {
+  id: number;
+  title: string;
+  createdAt: string;
+  isPublished: boolean;
+  isHighlighted: boolean;
+  edition?: { title: string } | null;
+}
 
 export default function AdminArticlesPage() {
-  const [articles, setArticles] = useState(mockArticles);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editingScore, setEditingScore] = useState<number>(0);
+  const [articles, setArticles] = useState<Article[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const handleScoreChange = (id: string, newScore: number) => {
-    setArticles(
-      articles.map((article) =>
-        article.id === id ? { ...article, score: newScore } : article
-      )
-    );
-  };
+  useEffect(() => {
+    async function load() {
+      try {
+        const res = await api.get<{ data: Article[] }>(
+          "/api/articles?includeUnpublished=true",
+        );
+        setArticles(res.data);
+      } catch (err: any) {
+        setError(err.message || "Could not load articles.");
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, []);
 
-  const startEditing = (id: string, currentScore: number) => {
-    setEditingId(id);
-    setEditingScore(currentScore);
-  };
+  async function togglePublish(article: Article) {
+    try {
+      await api.put(`/api/articles/${article.id}`, {
+        isPublished: !article.isPublished,
+      });
+      setArticles((prev) =>
+        prev.map((a) => (a.id === article.id ? { ...a, isPublished: !a.isPublished } : a)),
+      );
+    } catch (err: any) {
+      alert(err.message || "Error updating article.");
+    }
+  }
 
-  const saveScore = (id: string) => {
-    handleScoreChange(id, editingScore);
-    setEditingId(null);
-  };
+  async function toggleHighlight(article: Article) {
+    try {
+      await api.put(`/api/articles/${article.id}`, {
+        isHighlighted: !article.isHighlighted,
+      });
+      setArticles((prev) =>
+        prev.map((a) => (a.id === article.id ? { ...a, isHighlighted: !a.isHighlighted } : a)),
+      );
+    } catch (err: any) {
+      alert(err.message || "Error updating article.");
+    }
+  }
+
+  async function handleDelete(id: number) {
+    if (!confirm("Are you sure you want to delete this article?")) return;
+    try {
+      await api.delete(`/api/articles/${id}`);
+      setArticles((prev) => prev.filter((a) => a.id !== id));
+    } catch (err: any) {
+      alert(err.message || "Error deleting article.");
+    }
+  }
 
   const sortedArticles = [...articles].sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   );
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
-      <h1 className="text-4xl font-bold text-newspaper-red mb-2">
-        एडमिन — समाचार प्रबंधन
-      </h1>
+      <div className="flex items-center justify-between mb-2">
+        <h1 className="text-4xl font-bold text-newspaper-red">
+          Admin — Article Management
+        </h1>
+        <Link
+          href="/admin/articles/new"
+          className="bg-newspaper-red text-white px-4 py-2 text-sm font-semibold hover:bg-newspaper-red-dark transition-colors"
+        >
+          + New Article
+        </Link>
+      </div>
       <p className="text-muted mb-8">
-        समाचार के स्कोर को संपादित करें। उच्च स्कोर वाले समाचार पहले दिखाई देंगे।
+        Article list — change publish status, highlight, or delete an article.
       </p>
 
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse border border-border">
-          <thead>
-            <tr className="bg-charcoal text-white">
-              <th className="border border-border px-4 py-2 text-left">शीर्षक</th>
-              <th className="border border-border px-4 py-2 text-left">संस्करण</th>
-              <th className="border border-border px-4 py-2 text-center">प्रकाशित</th>
-              <th className="border border-border px-4 py-2 text-center">स्कोर</th>
-              <th className="border border-border px-4 py-2 text-center">क्रिया</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sortedArticles.map((article) => (
-              <tr key={article.id} className="hover:bg-cream-dark transition-colors">
-                <td className="border border-border px-4 py-3">
-                  <div className="font-medium text-charcoal">{article.title}</div>
-                  <div className="text-xs text-muted mt-1">
-                    {new Date(article.createdAt).toLocaleDateString('hi-IN')}
-                  </div>
-                </td>
-                <td className="border border-border px-4 py-3 text-sm">
-                  {article.edition?.title}
-                </td>
-                <td className="border border-border px-4 py-3 text-center">
-                  {article.isPublished ? (
-                    <span className="text-green-600 font-medium">✓</span>
-                  ) : (
-                    <span className="text-red-600 font-medium">✗</span>
-                  )}
-                </td>
-                <td className="border border-border px-4 py-3">
-                  {editingId === article.id ? (
-                    <div className="flex gap-2 justify-center">
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={editingScore}
-                        onChange={(e) => setEditingScore(Number(e.target.value))}
-                        className="w-16 px-2 py-1 border border-border rounded text-center"
-                      />
-                      <button
-                        onClick={() => saveScore(article.id)}
-                        className="px-3 py-1 bg-green-600 text-white text-xs rounded hover:bg-green-700"
-                      >
-                        सेव
-                      </button>
-                      <button
-                        onClick={() => setEditingId(null)}
-                        className="px-3 py-1 bg-gray-400 text-white text-xs rounded hover:bg-gray-500"
-                      >
-                        रद्द करें
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="text-center">
-                      <span className="font-bold text-newspaper-red text-lg">
-                        {article.score}
-                      </span>
-                    </div>
-                  )}
-                </td>
-                <td className="border border-border px-4 py-3 text-center">
-                  {editingId !== article.id && (
-                    <button
-                      onClick={() => startEditing(article.id, article.score)}
-                      className="px-3 py-1 bg-newspaper-red text-white text-xs rounded hover:bg-red-700"
-                    >
-                      संपादित करें
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2.5 text-sm mb-4">
+          {error}
+        </div>
+      )}
 
-      <div className="mt-8 p-4 bg-cream border border-border rounded">
-        <h3 className="font-bold text-charcoal mb-2">नोट:</h3>
-        <p className="text-sm text-muted">
-          • स्कोर 0 से 100 के बीच हो सकता है<br/>
-          • उच्च स्कोर वाले समाचार समाचार पृष्ठ पर पहले दिखाई देंगे<br/>
-          • यह परिवर्तन अभी लोकल है। स्थायी परिवर्तन के लिए डेटाबेस एकीकरण की आवश्यकता है।
-        </p>
-      </div>
+      {loading ? (
+        <p className="text-center text-muted py-12">Loading...</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse border border-border">
+            <thead>
+              <tr className="bg-charcoal text-white">
+                <th className="border border-border px-4 py-2 text-left">Title</th>
+                <th className="border border-border px-4 py-2 text-left">Edition</th>
+                <th className="border border-border px-4 py-2 text-center">Published</th>
+                <th className="border border-border px-4 py-2 text-center">Highlighted</th>
+                <th className="border border-border px-4 py-2 text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sortedArticles.map((article) => (
+                <tr key={article.id} className="hover:bg-cream-dark transition-colors">
+                  <td className="border border-border px-4 py-3">
+                    <div className="font-medium text-charcoal flex items-center gap-1.5">
+                      {article.isHighlighted && (
+                        <span title="Highlighted" className="text-gold">★</span>
+                      )}
+                      {article.title}
+                    </div>
+                    <div className="text-xs text-muted mt-1">
+                      {new Date(article.createdAt).toLocaleDateString("en-GB")}
+                    </div>
+                  </td>
+                  <td className="border border-border px-4 py-3 text-sm">
+                    {article.edition?.title || "—"}
+                  </td>
+                  <td className="border border-border px-4 py-3 text-center">
+                    {article.isPublished ? (
+                      <span className="text-green-600 font-medium">✓</span>
+                    ) : (
+                      <span className="text-red-600 font-medium">✗</span>
+                    )}
+                  </td>
+                  <td className="border border-border px-4 py-3 text-center">
+                    {article.isHighlighted ? (
+                      <span className="text-gold font-medium">★</span>
+                    ) : (
+                      <span className="text-muted">—</span>
+                    )}
+                  </td>
+                  <td className="border border-border px-4 py-3 text-center">
+                    <div className="flex gap-2 justify-center flex-wrap">
+                      <button
+                        onClick={() => togglePublish(article)}
+                        className="px-3 py-1 bg-newspaper-red text-white text-xs rounded hover:bg-red-700"
+                      >
+                        {article.isPublished ? "Unpublish" : "Publish"}
+                      </button>
+                      <button
+                        onClick={() => toggleHighlight(article)}
+                        className="px-3 py-1 bg-gold text-white text-xs rounded hover:opacity-90"
+                      >
+                        {article.isHighlighted ? "Unhighlight" : "Highlight"}
+                      </button>
+                      <button
+                        onClick={() => handleDelete(article.id)}
+                        className="px-3 py-1 bg-gray-500 text-white text-xs rounded hover:bg-gray-600"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {!loading && sortedArticles.length === 0 && (
+        <p className="text-center text-muted py-12">No articles found.</p>
+      )}
     </div>
   );
 }

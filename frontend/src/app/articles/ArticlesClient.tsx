@@ -8,7 +8,13 @@ import NewsFiltersModal, {
   NewsFilterState,
 } from "@/components/NewsFiltersModal";
 import { fuzzySearch } from "@/lib/fuzzySearch";
-import { mockArticles, mockEditions } from "@/lib/mock-data";
+import {
+  mockArticles,
+  mockEditions,
+  mockRegions,
+  mockCommunities,
+  mockCategories,
+} from "@/lib/mock-data";
 import { Article } from "@/types";
 
 const initialFilters: NewsFilterState = {
@@ -16,6 +22,11 @@ const initialFilters: NewsFilterState = {
   authorQuery: "",
   customStartDate: "",
   customEndDate: "",
+  month: null,
+  year: null,
+  regionIds: [],
+  communityIds: [],
+  categoryIds: [],
 };
 
 function getDateForPreset(preset: NewsDatePreset): Date | null {
@@ -127,14 +138,49 @@ export default function ArticlesClient() {
       });
     }
 
+    if (filters.month || filters.year) {
+      nextArticles = nextArticles.filter((article) => {
+        const articleDate = new Date(article.createdAt);
+        if (filters.month && articleDate.getMonth() + 1 !== filters.month) {
+          return false;
+        }
+        if (filters.year && articleDate.getFullYear() !== filters.year) {
+          return false;
+        }
+        return true;
+      });
+    }
+
+    if (filters.regionIds.length > 0) {
+      nextArticles = nextArticles.filter((article) =>
+        article.regions?.some((region) => filters.regionIds.includes(region.id)),
+      );
+    }
+
+    if (filters.communityIds.length > 0) {
+      nextArticles = nextArticles.filter((article) =>
+        article.communities?.some((community) =>
+          filters.communityIds.includes(community.id),
+        ),
+      );
+    }
+
+    if (filters.categoryIds.length > 0) {
+      nextArticles = nextArticles.filter((article) =>
+        article.categories?.some((category) =>
+          filters.categoryIds.includes(category.id),
+        ),
+      );
+    }
+
     if (searchQuery.trim()) {
       const searchResults = fuzzySearch(searchQuery, nextArticles);
       nextArticles = searchResults.map((result) => result.item);
     }
 
     return nextArticles.sort((a, b) => {
-      if (b.score !== a.score) {
-        return b.score - a.score;
+      if (a.isHighlighted !== b.isHighlighted) {
+        return a.isHighlighted ? -1 : 1;
       }
 
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
@@ -186,6 +232,30 @@ export default function ArticlesClient() {
     if (filters.authorQuery.trim()) {
       labels.push(`लेखक: ${filters.authorQuery.trim()}`);
     }
+
+    if (filters.month || filters.year) {
+      const monthName = filters.month
+        ? new Date(2000, filters.month - 1, 1).toLocaleDateString("hi-IN", {
+            month: "long",
+          })
+        : "";
+      labels.push([monthName, filters.year].filter(Boolean).join(" "));
+    }
+
+    filters.regionIds.forEach((id) => {
+      const region = mockRegions.find((item) => item.id === id);
+      if (region) labels.push(region.name);
+    });
+
+    filters.communityIds.forEach((id) => {
+      const community = mockCommunities.find((item) => item.id === id);
+      if (community) labels.push(community.name);
+    });
+
+    filters.categoryIds.forEach((id) => {
+      const category = mockCategories.find((item) => item.id === id);
+      if (category) labels.push(category.name);
+    });
 
     return labels;
   }, [filters]);

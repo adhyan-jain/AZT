@@ -63,7 +63,7 @@ export default function EditionCard({
           )}
           <div className="flex gap-2 mt-3">
             <Link
-              href={`/epaper/${edition.slug}`}
+              href={`/digital-paper/${edition.slug}`}
               className="flex-1 bg-newspaper-red text-white text-center py-2 text-sm font-semibold hover:bg-newspaper-red-dark transition-colors rounded"
             >
               Read Digital Paper
@@ -104,7 +104,7 @@ export default function EditionCard({
           {startDateStr} – {endDateStr}
         </p>
         <Link
-          href={`/epaper/${edition.slug}`}
+          href={`/digital-paper/${edition.slug}`}
           className="block mt-2 bg-charcoal text-white text-center py-1.5 text-xs font-semibold hover:bg-newspaper-red transition-colors rounded"
         >
           Read Digital Paper

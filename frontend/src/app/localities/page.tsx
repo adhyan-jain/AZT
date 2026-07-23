@@ -1,17 +1,22 @@
-import { Metadata } from "next";
+"use client";
+
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import ArticleCard from "@/components/ArticleCard";
 import { mockArticles, mockRegions } from "@/lib/mock-data";
 
-export const metadata: Metadata = {
-  title: "Localities",
-  description: "Locality-wise coverage for Delhi NCR",
-};
-
 export default function LocalitiesPage() {
-  const articles = mockArticles.filter(
-    (article) => article.regions && article.regions.length > 0,
-  );
+  const [selected, setSelected] = useState<string | null>(null);
+
+  const articles = useMemo(() => {
+    const base = mockArticles.filter(
+      (article) => article.regions && article.regions.length > 0,
+    );
+    if (!selected) return base;
+    return base.filter((article) =>
+      article.regions?.some((region) => region.id === selected),
+    );
+  }, [selected]);
 
   return (
     <div className="max-w-6xl mx-auto px-3 sm:px-4 py-6 sm:py-8 space-y-6">
@@ -26,13 +31,32 @@ export default function LocalitiesPage() {
       </section>
 
       <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setSelected(null)}
+          className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+            selected === null
+              ? "border-charcoal bg-charcoal text-white"
+              : "border-border bg-white text-charcoal hover:border-charcoal"
+          }`}
+        >
+          All
+        </button>
         {mockRegions.map((region) => (
-          <span
+          <button
             key={region.id}
-            className="rounded-full bg-charcoal px-3 py-1 text-sm font-medium text-white"
+            type="button"
+            onClick={() =>
+              setSelected((current) => (current === region.id ? null : region.id))
+            }
+            className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+              selected === region.id
+                ? "border-charcoal bg-charcoal text-white"
+                : "border-border bg-white text-charcoal hover:border-charcoal"
+            }`}
           >
             {region.name}
-          </span>
+          </button>
         ))}
       </div>
 
@@ -41,6 +65,14 @@ export default function LocalitiesPage() {
           <ArticleCard key={article.id} article={article} />
         ))}
       </div>
+
+      {articles.length === 0 && (
+        <div className="text-center py-12 bg-cream border border-border rounded-lg">
+          <p className="text-muted text-base sm:text-lg">
+            No articles for this locality yet.
+          </p>
+        </div>
+      )}
 
       <div className="text-sm text-muted">
         <Link

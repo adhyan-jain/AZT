@@ -19,6 +19,7 @@ export interface Article {
   featuredImage: string;
   pdfPageNumber: number | null;
   isPublished: boolean;
+  isHighlighted: boolean;
   createdAt: string;
   updatedAt: string;
   editionId: string;
@@ -27,6 +28,7 @@ export interface Article {
   edition?: Edition;
   regions?: Region[];
   communities?: Community[];
+  categories?: Category[];
 }
 
 export interface AdminProfile {
@@ -47,6 +49,12 @@ export interface Region {
 }
 
 export interface Community {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface Category {
   id: string;
   name: string;
   slug: string;

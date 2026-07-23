@@ -1,17 +1,40 @@
 import { Request, Response } from "express";
 import prisma from "@/utils/prisma";
 
+const DEFAULT_LIMIT = 12;
+
 export async function listArticles(req: Request, res: Response) {
-  const articles = await prisma.article.findMany({
-    orderBy: { createdAt: "desc" },
-  });
-  res.json({ data: articles });
+  const isAdmin = req.user?.role === "ADMIN";
+  const includeUnpublished = isAdmin && req.query.includeUnpublished === "true";
+
+  const where = includeUnpublished ? {} : { isPublished: true };
+
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.max(1, Number(req.query.limit) || DEFAULT_LIMIT);
+  const skip = req.query.skip !== undefined ? Number(req.query.skip) : (page - 1) * limit;
+  const take = req.query.take !== undefined ? Number(req.query.take) : limit;
+
+  const [articles, total] = await Promise.all([
+    prisma.article.findMany({
+      where,
+      orderBy: [{ isHighlighted: "desc" }, { createdAt: "desc" }],
+      skip,
+      take,
+    }),
+    prisma.article.count({ where }),
+  ]);
+
+  res.json({ data: articles, articles, total, page, limit: take });
 }
 
 export async function getArticle(req: Request, res: Response) {
-  const { slug } = req.params;
+  const slug = req.params.slug as string;
+  const isAdmin = req.user?.role === "ADMIN";
   const article = await prisma.article.findUnique({ where: { slug } });
   if (!article) return res.status(404).json({ error: "Article not found" });
+  if (!article.isPublished && !isAdmin) {
+    return res.status(404).json({ error: "Article not found" });
+  }
   res.json({ data: article });
 }
 
@@ -25,9 +48,11 @@ export async function createArticle(req: Request, res: Response) {
       featuredImage,
       pdfPageNumber,
       isPublished,
+      isHighlighted,
       editionId,
       regionIds,
       communityIds,
+      categoryIds,
     } = req.body;
 
     const article = await prisma.article.create({
@@ -39,6 +64,7 @@ export async function createArticle(req: Request, res: Response) {
         featuredImage,
         pdfPageNumber: pdfPageNumber ? Number(pdfPageNumber) : null,
         isPublished: !!isPublished,
+        isHighlighted: !!isHighlighted,
         edition: editionId ? { connect: { id: Number(editionId) } } : undefined,
       },
     });
@@ -63,6 +89,18 @@ export async function createArticle(req: Request, res: Response) {
       }));
       await prisma.articleCommunity.createMany({
         data: connectCommunities,
+        skipDuplicates: true,
+      });
+    }
+
+    // connect categories
+    if (Array.isArray(categoryIds) && categoryIds.length) {
+      const connectCategories = categoryIds.map((id: any) => ({
+        articleId: article.id,
+        categoryId: Number(id),
+      }));
+      await prisma.articleCategory.createMany({
+        data: connectCategories,
         skipDuplicates: true,
       });
     }
