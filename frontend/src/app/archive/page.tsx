@@ -6,10 +6,10 @@ import { mockEditions } from "@/lib/mock-data";
 export const metadata: Metadata = {
   title: "Digital Paper Archive",
   description:
-    "ऑल ज़ोन टाइम्स के सभी पुराने Digital Paper देखें। मासिक हिंदी अखबार का पूरा संग्रह।",
+    "Browse all past Digital Paper issues from All Zone Times. The complete archive of the monthly Hindi newspaper.",
   openGraph: {
-    title: "Digital Paper Archive — ऑल ज़ोन टाइम्स",
-    description: "सभी पुराने मासिक Digital Paper — archive and story index",
+    title: "Digital Paper Archive — All Zone Times",
+    description: "All past monthly Digital Paper issues — archive and story index",
   },
 };
 
@@ -44,8 +44,9 @@ export default function ArchivePage() {
       </h1>
 
       <p className="text-muted mb-8 max-w-2xl">
-        ऑल ज़ोन टाइम्स के सभी मासिक Digital Paper यहाँ उपलब्ध हैं। प्रत्येक संस्करण 13
-        तारीख से अगले महीने की 12 तारीख तक का समाचार संकलन है।
+        All monthly Digital Paper issues of All Zone Times are available here.
+        Each edition compiles news from the 13th of one month through the
+        12th of the next.
       </p>
 
       {sortedYears.map((year) => (
@@ -66,7 +67,7 @@ export default function ArchivePage() {
 
       {sortedYears.length === 0 && (
         <p className="text-center text-muted py-12">
-          अभी कोई संस्करण उपलब्ध नहीं है।
+          No editions are available yet.
         </p>
       )}
     </div>

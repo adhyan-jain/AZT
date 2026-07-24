@@ -50,7 +50,7 @@ export const leadershipProfiles: LeadershipProfile[] = [
     summary:
       "The editorial compass of All Zone Times, responsible for standards, tone, and daily news judgment.",
     story:
-      "राजेश शर्मा ने शुरुआत एक छोटे district bulletin से की और स्थानीय reporting के स्तर से ऊपर उठकर Delhi NCR desk तक अपनी यात्रा बनाई। उनका मानना है कि newspaper सिर्फ खबर नहीं, public record होता है. Their newsroom leadership has shaped All Zone Times into a lean, disciplined and reader-first publication.",
+      "Rajesh Sharma began with a small district bulletin and built his path upward from local reporting to leading the Delhi NCR desk. He believes a newspaper is not just news — it is a public record. Their newsroom leadership has shaped All Zone Times into a lean, disciplined and reader-first publication.",
     responsibilities: [
       "Editorial line and final story approval",
       "Breaking news judgment and newsroom coordination",
@@ -66,7 +66,7 @@ export const leadershipProfiles: LeadershipProfile[] = [
     summary:
       "Leads long-form reporting, special coverage, and newspaper-wide story planning.",
     story:
-      "पूजा चौधरी ने investigative and long-form reporting के साथ newsroom को depth दी। उन्होंने local issues, women-centric stories and governance coverage को मजबूत किया. Her focus is to keep the paper sharp, balanced and deeply connected to everyday life.",
+      "Pooja Chaudhary brought depth to the newsroom through investigative and long-form reporting. She strengthened coverage of local issues, women-centric stories, and governance. Her focus is to keep the paper sharp, balanced and deeply connected to everyday life.",
     responsibilities: [
       "Story planning and feature direction",
       "Special issues and monthly cover stories",
@@ -82,7 +82,7 @@ export const leadershipProfiles: LeadershipProfile[] = [
     summary:
       "Guides the publication with institutional memory, ethics, and community trust.",
     story:
-      "अब्दुल रहमान दशकों से journalism और public communication के मैदान में सक्रिय रहे हैं। उनकी सलाह newsroom को balance, context और civility देती है. He helps All Zone Times stay grounded while it grows.",
+      "Abdul Rahman has been active in journalism and public communication for decades. His guidance brings balance, context, and civility to the newsroom. He helps All Zone Times stay grounded while it grows.",
     responsibilities: [
       "Ethical guidance and newsroom review",
       "Institutional relationships and public trust",
@@ -98,7 +98,7 @@ export const leadershipProfiles: LeadershipProfile[] = [
     summary:
       "Handles circulation, distribution, product rollout, and publication operations.",
     story:
-      "नीरज मीणा ने print production, distribution logistics और reader reach को एक service layer की तरह डिजाइन किया. He connects editorial ambition with actual delivery, ensuring the paper lands in the right hands on time.",
+      "Neeraj Meena designed print production, distribution logistics, and reader reach as a service layer. He connects editorial ambition with actual delivery, ensuring the paper lands in the right hands on time.",
     responsibilities: [
       "Distribution and circulation planning",
       "Publication workflow and release timing",

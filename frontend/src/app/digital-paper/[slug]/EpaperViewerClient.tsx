@@ -48,9 +48,9 @@ function EpaperViewerInner({ edition }: EpaperViewerClientProps) {
     <div className="max-w-6xl mx-auto px-4 py-6">
       {/* Breadcrumb */}
       <nav aria-label="Breadcrumb" className="text-sm text-muted mb-4">
-        <Link href="/" className="hover:text-newspaper-red">मुख्य पृष्ठ</Link>
+        <Link href="/" className="hover:text-newspaper-red">Home</Link>
         <span className="mx-2">›</span>
-        <Link href="/archive" className="hover:text-newspaper-red">संग्रह</Link>
+        <Link href="/archive" className="hover:text-newspaper-red">Archive</Link>
         <span className="mx-2">›</span>
         <span className="text-charcoal font-medium">{edition.title}</span>
       </nav>
@@ -61,7 +61,7 @@ function EpaperViewerInner({ edition }: EpaperViewerClientProps) {
           Digital Paper — {edition.title}
         </h1>
         <p className="text-sm text-muted mt-1">
-          ऑनलाइन अखबार पढ़ें — तीर कुंजियों से पृष्ठ बदलें
+          Read the newspaper online — use arrow keys to change pages
         </p>
       </div>
 
@@ -72,10 +72,10 @@ function EpaperViewerInner({ edition }: EpaperViewerClientProps) {
           <button onClick={goToPrevPage} disabled={pageNumber <= 1}
             className="px-4 py-1.5 bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:cursor-not-allowed transition-colors text-sm font-medium"
             id="epaper-prev-btn">
-            ← पिछला
+            ← Previous
           </button>
           <div className="flex items-center gap-2 text-sm">
-            <span>पृष्ठ</span>
+            <span>Page</span>
             <input type="number" min={1} max={numPages || 1} value={pageNumber}
               onChange={(e) => {
                 const val = parseInt(e.target.value, 10);
@@ -88,7 +88,7 @@ function EpaperViewerInner({ edition }: EpaperViewerClientProps) {
           <button onClick={goToNextPage} disabled={pageNumber >= (numPages || 1)}
             className="px-4 py-1.5 bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:cursor-not-allowed transition-colors text-sm font-medium"
             id="epaper-next-btn">
-            अगला →
+            Next →
           </button>
         </div>
 
@@ -99,12 +99,12 @@ function EpaperViewerInner({ edition }: EpaperViewerClientProps) {
               <svg xmlns="http://www.w3.org/2000/svg" className="w-16 h-16 text-muted opacity-30 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
-              <h2 className="text-lg font-bold text-charcoal mb-2">PDF लोड नहीं हो सका</h2>
+              <h2 className="text-lg font-bold text-charcoal mb-2">Could not load PDF</h2>
               <p className="text-sm text-muted max-w-md">
-                यह एक डेमो है। वास्तविक PDF फ़ाइल अभी उपलब्ध नहीं है। बैकएंड सेटअप के बाद PDF यहाँ दिखाई देगा।
+                This is a demo. The actual PDF file is not yet available. The PDF will appear here once the backend is set up.
               </p>
               <p className="text-xs text-muted mt-3 bg-cream-dark px-4 py-2">
-                अनुरोधित पृष्ठ: <strong>{pageNumber}</strong> | फ़ाइल: <code className="text-newspaper-red">{edition.pdfUrl}</code>
+                Requested page: <strong>{pageNumber}</strong> | File: <code className="text-newspaper-red">{edition.pdfUrl}</code>
               </p>
             </div>
           ) : (
@@ -123,7 +123,7 @@ function EpaperViewerInner({ edition }: EpaperViewerClientProps) {
 
         {/* Controls bottom bar */}
         <div className="flex items-center justify-center gap-4 px-4 py-3 bg-cream-dark border-t border-border text-sm text-muted">
-          <span>पृष्ठ {pageNumber} / {numPages || "..."}</span>
+          <span>Page {pageNumber} / {numPages || "..."}</span>
           <span>•</span>
           <span>{edition.title}</span>
         </div>
@@ -137,7 +137,7 @@ export default function EpaperViewerClient({ edition }: EpaperViewerClientProps)
     <Suspense fallback={
       <div className="max-w-6xl mx-auto px-4 py-12 text-center">
         <div className="w-10 h-10 border-4 border-newspaper-red border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-        <p className="text-sm text-muted">लोड हो रहा है...</p>
+        <p className="text-sm text-muted">Loading...</p>
       </div>
     }>
       <EpaperViewerInner edition={edition} />

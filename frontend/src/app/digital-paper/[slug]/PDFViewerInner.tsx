@@ -29,7 +29,7 @@ export default function PDFViewerInner({
         <div className="flex items-center justify-center p-12">
           <div className="text-center">
             <div className="w-10 h-10 border-4 border-newspaper-red border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-            <p className="text-sm text-muted">PDF लोड हो रहा है...</p>
+            <p className="text-sm text-muted">Loading PDF...</p>
           </div>
         </div>
       }

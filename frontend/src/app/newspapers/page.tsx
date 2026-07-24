@@ -5,7 +5,7 @@ import { mockEditions } from "@/lib/mock-data";
 
 export const metadata: Metadata = {
   title: "Digital Paper",
-  description: "ऑल ज़ोन टाइम्स के सभी प्रकाशित संस्करण देखें",
+  description: "Browse all published editions of All Zone Times",
 };
 
 export default function NewspapersPage() {
@@ -19,7 +19,8 @@ export default function NewspapersPage() {
       <section className="mb-8">
         <h1 className="text-4xl font-bold text-newspaper-red mb-2">Digital Paper</h1>
         <p className="text-muted">
-          ऑल ज़ोन टाइम्स के सभी प्रकाशित Digital Paper यहाँ उपलब्ध हैं।
+          All published Digital Paper editions of All Zone Times are
+          available here.
         </p>
       </section>
 
@@ -35,7 +36,7 @@ export default function NewspapersPage() {
 
         {allEditions.length === 0 && (
           <div className="text-center py-12">
-            <p className="text-muted text-lg">कोई Digital Paper उपलब्ध नहीं है।</p>
+            <p className="text-muted text-lg">No Digital Paper is available.</p>
           </div>
         )}
       </section>
@@ -45,7 +46,7 @@ export default function NewspapersPage() {
       {/* CTA Section */}
       <section className="py-8 text-center">
         <p className="text-muted mb-4">
-          नए Digital Paper के लिए हमारे समाचार पत्र को सदस्य बनें।
+          Subscribe to our newspaper for new Digital Paper issues.
         </p>
         <Link
           href="/about"

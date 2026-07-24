@@ -4,7 +4,7 @@ import { leadershipProfiles } from "@/lib/site-data";
 
 export const metadata: Metadata = {
   title: "About",
-  description: "ऑल ज़ोन टाइम्स का newspaper story, journey, and leadership",
+  description: "The All Zone Times newspaper story, journey, and leadership",
 };
 
 async function getAdminData() {
@@ -28,7 +28,7 @@ export default async function AboutPage() {
     return (
       <div className="max-w-6xl mx-auto px-4 py-8">
         <div className="text-center py-12">
-          <p className="text-muted text-lg">डेटा लोड नहीं हो सका</p>
+          <p className="text-muted text-lg">Unable to load data</p>
         </div>
       </div>
     );
@@ -41,7 +41,7 @@ export default async function AboutPage() {
           About
         </h1>
         <p className="text-muted text-sm sm:text-base">
-          ऑल ज़ोन टाइम्स की कहानी, उसके newsroom values, और newspaper journey.
+          The story of All Zone Times, its newsroom values, and newspaper journey.
         </p>
       </section>
 
@@ -53,14 +53,14 @@ export default async function AboutPage() {
             A newspaper built on local trust
           </h2>
           <p className="text-charcoal leading-relaxed text-sm sm:text-base">
-            ऑल ज़ोन टाइम्स की शुरुआत एक simple idea से हुई थी: Delhi NCR के
-            local voices को seriousness, discipline, और dignity के साथ सामने
-            लाना. The paper grew from small district reporting to a monthly
+            All Zone Times began with a simple idea: bringing Delhi NCR's
+            local voices forward with seriousness, discipline, and dignity.
+            The paper grew from small district reporting to a monthly
             publication that balances city news, regional issues, community
             stories, and public-interest reporting.
           </p>
           <p className="text-charcoal leading-relaxed text-sm sm:text-base">
-            हमारी reporting style newspaper-first है, meaning every page should
+            Our reporting style is newspaper-first, meaning every page should
             feel useful, readable, and respectful of the reader's time. We focus
             on facts, context, and the kind of journalism that remains relevant
             after the headline fades.
@@ -99,18 +99,20 @@ export default async function AboutPage() {
             </h3>
             <div className="space-y-4 text-sm sm:text-base leading-relaxed text-charcoal">
               <p>
-                एक local newsletter से शुरू होकर यह paper धीरे-धीरे district
-                desks, field reporting, community correspondents, और a better
-                monthly production rhythm तक पहुंचा.
+                Starting as a local newsletter, this paper gradually grew into
+                district desks, field reporting, community correspondents, and
+                a better monthly production rhythm.
               </p>
               <p>
-                हर stage पर हमारा goal वही रहा: readers को noise नहीं, useful
-                news देना. That is why the publication now keeps separate flows
-                for regional coverage, community news, and Digital Paper releases.
+                At every stage, our goal has stayed the same: give readers
+                useful news, not noise. That is why the publication now keeps
+                separate flows for regional coverage, community news, and
+                Digital Paper releases.
               </p>
               <p>
-                आगे की direction simple है: stronger reporting, cleaner design,
-                and a newsroom that grows without losing its local character.
+                The direction ahead is simple: stronger reporting, cleaner
+                design, and a newsroom that grows without losing its local
+                character.
               </p>
             </div>
           </div>
@@ -126,7 +128,7 @@ export default async function AboutPage() {
           <div className="lg:col-span-1 flex justify-center">
             <div className="bg-cream border-2 border-charcoal p-4 w-full max-w-xs">
               <div className="bg-gray-300 aspect-square flex items-center justify-center rounded text-muted text-sm">
-                [प्रोफाइल फोटो]
+                [Profile photo]
               </div>
             </div>
           </div>
