@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { mockArticles } from "@/lib/mock-data";
+import { fetchArticle, fetchArticles } from "@/lib/api";
 import { notFound } from "next/navigation";
+import { Article } from "@/types";
 
 interface ArticlePageProps {
   params: Promise<{ slug: string }>;
@@ -9,8 +10,8 @@ interface ArticlePageProps {
 
 export async function generateMetadata({ params }: ArticlePageProps): Promise<Metadata> {
   const { slug } = await params;
-  const article = mockArticles.find((a) => a.slug === slug);
-  if (!article) return { title: "लेख नहीं मिला" };
+  const { data: article } = await fetchArticle(slug).catch(() => ({ data: null }));
+  if (!article) return { title: "Article not found" };
 
   return {
     title: article.title,
@@ -22,7 +23,7 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
       publishedTime: article.createdAt,
       modifiedTime: article.updatedAt,
       locale: "hi_IN",
-      siteName: "ऑल ज़ोन टाइम्स",
+      siteName: "All Zone Times",
     },
     twitter: {
       card: "summary_large_image",
@@ -33,20 +34,23 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
 }
 
 export async function generateStaticParams() {
-  return mockArticles.map((article) => ({
+  const { data: articles } = await fetchArticles({ limit: 200 }).catch(() => ({ data: [] }));
+  return (articles ?? []).map((article: { slug: string }) => ({
     slug: article.slug,
   }));
 }
 
 export default async function ArticlePage({ params }: ArticlePageProps) {
   const { slug } = await params;
-  const article = mockArticles.find((a) => a.slug === slug);
+  const { data: article } = (await fetchArticle(slug).catch(() => ({
+    data: null,
+  }))) as { data: Article | null };
 
   if (!article) {
     notFound();
   }
 
-  const dateStr = new Date(article.createdAt).toLocaleDateString("hi-IN", {
+  const dateStr = new Date(article.createdAt).toLocaleDateString("en-IN", {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -63,7 +67,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
     dateModified: article.updatedAt,
     publisher: {
       "@type": "Organization",
-      name: "ऑल ज़ोन टाइम्स",
+      name: "All Zone Times",
     },
     inLanguage: "hi",
   };
@@ -78,11 +82,11 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
         {/* Breadcrumb */}
         <nav aria-label="Breadcrumb" className="text-sm text-muted mb-4">
           <Link href="/" className="hover:text-newspaper-red">
-            मुख्य पृष्ठ
+            Home
           </Link>
           <span className="mx-2">›</span>
           <Link href="/articles" className="hover:text-newspaper-red">
-            समाचार
+            News
           </Link>
           <span className="mx-2">›</span>
           <span className="text-charcoal font-medium line-clamp-1 inline">
@@ -107,7 +111,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
                   href={`/digital-paper/${article.edition.slug}`}
                   className="text-newspaper-red font-medium hover:underline"
                 >
-                  संस्करण: {article.edition.title}
+                  Edition: {article.edition.title}
                 </Link>
               </>
             )}
@@ -180,7 +184,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
         {article.pdfPageNumber && article.edition && (
           <div className="bg-cream-dark border border-border p-5 text-center" id="view-original-page">
             <p className="text-sm text-muted mb-2">
-              यह समाचार मूल अखबार के पृष्ठ {article.pdfPageNumber} पर प्रकाशित है
+              This news article was published on page {article.pdfPageNumber} of the original newspaper
             </p>
             <Link
               href={`/digital-paper/${article.edition.slug}?page=${article.pdfPageNumber}`}
@@ -189,7 +193,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
               <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
               </svg>
-              मूल अखबार पृष्ठ देखें — पृष्ठ {article.pdfPageNumber}
+              View original newspaper page — Page {article.pdfPageNumber}
             </Link>
           </div>
         )}

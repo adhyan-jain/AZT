@@ -1,10 +1,37 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { mockEditions, mockArticles } from "@/lib/mock-data";
+import { fetchArticles, fetchEditions } from "@/lib/api";
+import { Article, Edition } from "@/types";
 
 export default function AdminDashboard() {
-  const totalEditions = mockEditions.length;
-  const totalArticles = mockArticles.length;
-  const publishedArticles = mockArticles.filter((a) => a.isPublished).length;
+  const [editions, setEditions] = useState<Edition[]>([]);
+  const [articles, setArticles] = useState<Article[]>([]);
+  const [totalArticles, setTotalArticles] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+
+    async function load() {
+      const [editionsRes, articlesRes] = await Promise.all([
+        fetchEditions(),
+        fetchArticles({ limit: 100 }),
+      ]);
+      if (!active) return;
+      setEditions(editionsRes.data ?? []);
+      setArticles(articlesRes.data ?? []);
+      setTotalArticles(articlesRes.total ?? (articlesRes.data ?? []).length);
+    }
+
+    load();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const publishedArticles = articles.filter((a) => a.isPublished).length;
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-6">
@@ -30,7 +57,7 @@ export default function AdminDashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
         <div className="bg-white border border-border p-5">
           <p className="text-sm text-muted mb-1">Total Editions</p>
-          <p className="text-3xl font-bold text-charcoal">{totalEditions}</p>
+          <p className="text-3xl font-bold text-charcoal">{editions.length}</p>
         </div>
         <div className="bg-white border border-border p-5">
           <p className="text-sm text-muted mb-1">Total Articles</p>
@@ -113,7 +140,7 @@ export default function AdminDashboard() {
               </tr>
             </thead>
             <tbody>
-              {mockEditions.slice(0, 5).map((edition) => (
+              {editions.slice(0, 5).map((edition) => (
                 <tr key={edition.id} className="border-t border-border">
                   <td className="px-4 py-2.5 font-medium">{edition.title}</td>
                   <td className="px-4 py-2.5 text-muted">
@@ -162,7 +189,7 @@ export default function AdminDashboard() {
               </tr>
             </thead>
             <tbody>
-              {mockArticles.slice(0, 5).map((article) => (
+              {articles.slice(0, 5).map((article) => (
                 <tr key={article.id} className="border-t border-border">
                   <td className="px-4 py-2.5 font-medium max-w-xs truncate">
                     {article.title}

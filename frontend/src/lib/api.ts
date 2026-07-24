@@ -1,5 +1,5 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 const API_ROOT = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+const API_BASE = `${API_ROOT}/api`;
 
 export async function fetchEditions() {
   const res = await fetch(`${API_BASE}/editions`, { next: { revalidate: 60 } });
@@ -13,12 +13,14 @@ export async function fetchEdition(slug: string) {
   return res.json();
 }
 
-export async function fetchArticles(params?: { editionId?: string; regionId?: string; communityId?: string; featured?: boolean }) {
+export async function fetchArticles(params?: { editionId?: string; regionId?: string; communityId?: string; featured?: boolean; limit?: number; page?: number }) {
   const searchParams = new URLSearchParams();
   if (params?.editionId) searchParams.set("editionId", params.editionId);
   if (params?.regionId) searchParams.set("regionId", params.regionId);
   if (params?.communityId) searchParams.set("communityId", params.communityId);
   if (params?.featured) searchParams.set("featured", "true");
+  if (params?.limit) searchParams.set("limit", String(params.limit));
+  if (params?.page) searchParams.set("page", String(params.page));
   const res = await fetch(`${API_BASE}/articles?${searchParams.toString()}`, { next: { revalidate: 60 } });
   if (!res.ok) throw new Error("Failed to fetch articles");
   return res.json();
@@ -39,6 +41,12 @@ export async function fetchRegions() {
 export async function fetchCommunities() {
   const res = await fetch(`${API_BASE}/communities`, { next: { revalidate: 300 } });
   if (!res.ok) throw new Error("Failed to fetch communities");
+  return res.json();
+}
+
+export async function fetchCategories() {
+  const res = await fetch(`${API_BASE}/categories`, { next: { revalidate: 300 } });
+  if (!res.ok) throw new Error("Failed to fetch categories");
   return res.json();
 }
 
@@ -130,9 +138,14 @@ export const api = {
   delete: <T = any>(path: string) => apiRequest<T>(path, { method: "DELETE" }),
 };
 
-export async function uploadFile(kind: "pdf" | "image", file: File): Promise<string> {
+export async function uploadFile(
+  kind: "pdf" | "image",
+  file: File,
+  options?: { folder?: "directory" },
+): Promise<string> {
   const formData = new FormData();
   formData.append("file", file);
-  const result = await api.post<{ url: string }>(`/api/upload/${kind}`, formData);
+  const query = options?.folder ? `?folder=${options.folder}` : "";
+  const result = await api.post<{ url: string }>(`/api/upload/${kind}${query}`, formData);
   return result.url;
 }

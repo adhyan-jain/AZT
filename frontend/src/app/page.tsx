@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import ArticleCard from "@/components/ArticleCard";
 import EditionCard from "@/components/EditionCard";
-import { mockEditions, mockArticles, mockRegions } from "@/lib/mock-data";
+import { fetchArticles, fetchEditions, fetchRegions } from "@/lib/api";
 import { directoryPdfs } from "@/lib/site-data";
-import { Article } from "@/types";
+import { Article, Edition, Region } from "@/types";
 
 const HERO_SIZE = 4;
 const LOAD_MORE_STEP = 8;
@@ -16,11 +16,48 @@ function byNewest(a: Article, b: Article) {
 }
 
 export default function HomePage() {
-  const latestEdition = mockEditions[0];
+  const [articles, setArticles] = useState<Article[]>([]);
+  const [editions, setEditions] = useState<Edition[]>([]);
+  const [regions, setRegions] = useState<Region[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+
+    async function load() {
+      try {
+        const [articlesRes, editionsRes, regionsRes] = await Promise.all([
+          fetchArticles({ limit: 100 }),
+          fetchEditions(),
+          fetchRegions(),
+        ]);
+        if (!active) return;
+        setArticles(articlesRes.data ?? []);
+        setEditions(editionsRes.data ?? []);
+        setRegions(regionsRes.data ?? []);
+      } catch {
+        if (active) {
+          setArticles([]);
+          setEditions([]);
+          setRegions([]);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    load();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const latestEdition = editions[0];
 
   const publishedArticles = useMemo(
-    () => mockArticles.filter((article) => article.isPublished),
-    [],
+    () => articles.filter((article) => article.isPublished),
+    [articles],
   );
 
   const highlightedArticles = useMemo(
@@ -77,12 +114,20 @@ export default function HomePage() {
   const visibleLoadMoreArticles = loadMorePool.slice(0, visibleCount);
   const hasMore = visibleCount < loadMorePool.length;
 
-  const communityArticles = mockArticles.filter(
+  const communityArticles = articles.filter(
     (article) => article.communities && article.communities.length > 0,
   );
-  const localityArticles = mockArticles.filter(
+  const localityArticles = articles.filter(
     (article) => article.regions && article.regions.length > 0,
   );
+
+  if (loading) {
+    return (
+      <div className="max-w-6xl mx-auto px-3 sm:px-4 py-5 sm:py-6">
+        <p className="text-muted text-center py-12">Loading...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-6xl mx-auto px-3 sm:px-4 py-5 sm:py-6 space-y-6 sm:space-y-8">
@@ -123,7 +168,9 @@ export default function HomePage() {
                 Open
               </Link>
             </div>
-            <EditionCard edition={latestEdition} variant="large" />
+            {latestEdition && (
+              <EditionCard edition={latestEdition} variant="large" />
+            )}
           </div>
         </aside>
       </section>
@@ -134,14 +181,14 @@ export default function HomePage() {
             Communities
           </h2>
           <Link
-            href="/communities"
+            href="/articles"
             className="text-xs sm:text-sm text-newspaper-red font-semibold hover:underline"
           >
             More
           </Link>
         </div>
         <div className="flex flex-wrap gap-2">
-          {mockArticles
+          {articles
             .filter(
               (article) =>
                 article.communities && article.communities.length > 0,
@@ -174,14 +221,14 @@ export default function HomePage() {
             Localities
           </h2>
           <Link
-            href="/localities"
+            href="/articles"
             className="text-xs sm:text-sm text-newspaper-red font-semibold hover:underline"
           >
             More
           </Link>
         </div>
         <div className="flex flex-wrap gap-2 mb-4">
-          {mockRegions.map((region) => (
+          {regions.map((region) => (
             <span
               key={region.id}
               className="px-3 py-1 rounded-full bg-charcoal text-white text-sm"
