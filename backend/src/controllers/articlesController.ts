@@ -14,15 +14,25 @@ export async function listArticles(req: Request, res: Response) {
   const skip = req.query.skip !== undefined ? Number(req.query.skip) : (page - 1) * limit;
   const take = req.query.take !== undefined ? Number(req.query.take) : limit;
 
-  const [articles, total] = await Promise.all([
+  const include = {
+    edition: true,
+    regions: { include: { region: true } },
+    communities: { include: { community: true } },
+    categories: { include: { category: true } },
+  };
+
+  const [rows, total] = await Promise.all([
     prisma.article.findMany({
       where,
-      orderBy: [{ isHighlighted: "desc" }, { createdAt: "desc" }],
+      include,
+      orderBy: [{ isHighlighted: "desc" }, { score: "desc" }, { createdAt: "desc" }],
       skip,
       take,
     }),
     prisma.article.count({ where }),
   ]);
+
+  const articles = rows.map(serializeArticle);
 
   res.json({ data: articles, articles, total, page, limit: take });
 }
@@ -30,12 +40,29 @@ export async function listArticles(req: Request, res: Response) {
 export async function getArticle(req: Request, res: Response) {
   const slug = req.params.slug as string;
   const isAdmin = req.user?.role === "ADMIN";
-  const article = await prisma.article.findUnique({ where: { slug } });
+  const article = await prisma.article.findUnique({
+    where: { slug },
+    include: {
+      edition: true,
+      regions: { include: { region: true } },
+      communities: { include: { community: true } },
+      categories: { include: { category: true } },
+    },
+  });
   if (!article) return res.status(404).json({ error: "Article not found" });
   if (!article.isPublished && !isAdmin) {
     return res.status(404).json({ error: "Article not found" });
   }
-  res.json({ data: article });
+  res.json({ data: serializeArticle(article) });
+}
+
+function serializeArticle(article: any) {
+  return {
+    ...article,
+    regions: article.regions?.map((r: any) => r.region) ?? [],
+    communities: article.communities?.map((c: any) => c.community) ?? [],
+    categories: article.categories?.map((c: any) => c.category) ?? [],
+  };
 }
 
 export async function createArticle(req: Request, res: Response) {
@@ -49,6 +76,8 @@ export async function createArticle(req: Request, res: Response) {
       pdfPageNumber,
       isPublished,
       isHighlighted,
+      author,
+      score,
       editionId,
       regionIds,
       communityIds,
@@ -65,6 +94,8 @@ export async function createArticle(req: Request, res: Response) {
         pdfPageNumber: pdfPageNumber ? Number(pdfPageNumber) : null,
         isPublished: !!isPublished,
         isHighlighted: !!isHighlighted,
+        author: author || null,
+        score: score !== undefined ? Number(score) : 0,
         edition: editionId ? { connect: { id: Number(editionId) } } : undefined,
       },
     });

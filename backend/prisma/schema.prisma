@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum Role {
@@ -45,6 +46,8 @@ model Article {
   pdfPageNumber Int?
   isPublished   Boolean   @default(false)
   isHighlighted Boolean   @default(false)
+  author        String?
+  score         Int       @default(0)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   editionId     Int?
