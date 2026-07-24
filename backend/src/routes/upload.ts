@@ -17,19 +17,26 @@ function handleUploadErrors(
   next();
 }
 
+function asyncHandler(
+  fn: (req: Request, res: Response, next: NextFunction) => Promise<any>,
+) {
+  return (req: Request, res: Response, next: NextFunction) =>
+    fn(req, res, next).catch(next);
+}
+
 router.post(
   "/pdf",
   authenticate,
   requireAdmin,
   (req, res, next) => upload.single("file")(req, res, (err) => handleUploadErrors(err, req, res, next)),
-  uploadPdf,
+  asyncHandler(uploadPdf),
 );
 router.post(
   "/image",
   authenticate,
   requireAdmin,
   (req, res, next) => upload.single("file")(req, res, (err) => handleUploadErrors(err, req, res, next)),
-  uploadImage,
+  asyncHandler(uploadImage),
 );
 
 export default router;

@@ -1,7 +1,6 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
-import path from "path";
 
 dotenv.config();
 
@@ -22,19 +21,6 @@ app.use(
   cors({
     origin: process.env.CORS_ORIGIN || "http://localhost:3000",
   }),
-);
-
-// serve uploads statically — harden against stored-content executing as script
-app.use(
-  "/uploads",
-  (req, res, next) => {
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    if (!/\.(jpg|jpeg|png|gif|webp)$/i.test(req.path)) {
-      res.setHeader("Content-Disposition", "attachment");
-    }
-    next();
-  },
-  express.static(path.join(process.cwd(), "uploads")),
 );
 
 app.use("/api/editions", editionsRouter);

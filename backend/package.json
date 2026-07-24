@@ -5,16 +5,19 @@
   "main": "dist/index.js",
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only -r tsconfig-paths/register src/index.ts",
-    "build": "tsc && tsc-alias",
+    "build": "prisma generate && tsc && tsc-alias",
     "start": "node dist/index.js",
+    "postinstall": "prisma generate",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev --name init",
+    "prisma:deploy": "prisma migrate deploy",
     "promote-admin": "ts-node -r tsconfig-paths/register scripts/promote-admin.ts",
     "seed-dummy-admin": "ts-node -r tsconfig-paths/register scripts/seed-dummy-admin.ts",
     "seed-categories": "ts-node -r tsconfig-paths/register scripts/seed-categories.ts"
   },
   "license": "MIT",
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1094.0",
     "@prisma/client": "6.19.3",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.5",

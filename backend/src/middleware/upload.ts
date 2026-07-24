@@ -1,14 +1,5 @@
 import multer from "multer";
 import path from "path";
-import fs from "fs";
-
-const uploadsRoot = path.join(process.cwd(), "uploads");
-const pdfs = path.join(uploadsRoot, "pdfs");
-const images = path.join(uploadsRoot, "images");
-
-[uploadsRoot, pdfs, images].forEach((p) => {
-  if (!fs.existsSync(p)) fs.mkdirSync(p, { recursive: true });
-});
 
 const ALLOWED_PDF_EXT = [".pdf"];
 const ALLOWED_IMAGE_EXT = [".jpg", ".jpeg", ".png", ".gif", ".webp"];
@@ -19,21 +10,6 @@ const ALLOWED_IMAGE_MIME = [
   "image/gif",
   "image/webp",
 ];
-
-const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    const isPdf = file.mimetype === "application/pdf";
-    cb(null, isPdf ? pdfs : images);
-  },
-  filename: function (req, file, cb) {
-    const ext = path.extname(file.originalname).toLowerCase();
-    const base = path
-      .basename(file.originalname, path.extname(file.originalname))
-      .replace(/[^a-z0-9-_\.]/gi, "-");
-    const name = `${Date.now()}-${base}${ext}`;
-    cb(null, name);
-  },
-});
 
 function fileFilter(
   req: any,
@@ -58,4 +34,10 @@ function fileFilter(
   );
 }
 
-export const upload = multer({ storage, fileFilter });
+// Files are buffered in memory, then streamed to S3 by the controller —
+// nothing is ever written to local disk.
+export const upload = multer({
+  storage: multer.memoryStorage(),
+  fileFilter,
+  limits: { fileSize: 25 * 1024 * 1024 },
+});
