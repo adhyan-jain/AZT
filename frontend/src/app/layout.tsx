@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   description:
     "All Zone Times — a Delhi NCR monthly Hindi newspaper for localities, communities, Digital Paper issues, and curated news.",
   keywords: [
-    "हिंदी समाचार",
+    "Hindi news",
     "Hindi newspaper",
     "All Zone Times",
     "Delhi NCR newspaper",

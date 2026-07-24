@@ -10,11 +10,11 @@ export default function EditionCard({
   edition,
   variant = "default",
 }: EditionCardProps) {
-  const startDateStr = new Date(edition.startDate).toLocaleDateString("hi-IN", {
+  const startDateStr = new Date(edition.startDate).toLocaleDateString("en-IN", {
     day: "numeric",
     month: "short",
   });
-  const endDateStr = new Date(edition.endDate).toLocaleDateString("hi-IN", {
+  const endDateStr = new Date(edition.endDate).toLocaleDateString("en-IN", {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -23,7 +23,7 @@ export default function EditionCard({
   if (variant === "large") {
     return (
       <div
-        className="bg-white border-2 border-newspaper-red overflow-hidden card-hover h-full"
+        className="bg-white border-2 border-newspaper-red overflow-hidden card-hover h-full flex flex-col"
         id={`edition-large-${edition.id}`}
       >
         {/* Cover placeholder (moderate) */}
@@ -43,13 +43,13 @@ export default function EditionCard({
                 d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"
               />
             </svg>
-            <p className="text-muted text-sm mt-2">कवर पृष्ठ</p>
+            <p className="text-muted text-sm mt-2">Cover page</p>
           </div>
           <div className="absolute top-0 left-0 right-0 bg-newspaper-red text-white text-center py-1.5 text-xs font-bold tracking-wider uppercase">
             Latest Edition
           </div>
         </div>
-        <div className="p-4 flex flex-col h-full">
+        <div className="p-4 flex-1 flex flex-col">
           <h3 className="font-heading text-lg sm:text-xl font-bold text-charcoal">
             {edition.title}
           </h3>
@@ -61,7 +61,7 @@ export default function EditionCard({
               {edition.description}
             </p>
           )}
-          <div className="flex gap-2 mt-3">
+          <div className="flex gap-2 mt-auto pt-3">
             <Link
               href={`/digital-paper/${edition.slug}`}
               className="flex-1 bg-newspaper-red text-white text-center py-2 text-sm font-semibold hover:bg-newspaper-red-dark transition-colors rounded"
@@ -76,7 +76,7 @@ export default function EditionCard({
 
   return (
     <div
-      className="bg-white border border-border overflow-hidden card-hover h-full"
+      className="bg-white border border-border overflow-hidden card-hover h-full flex flex-col"
       id={`edition-card-${edition.id}`}
     >
       {/* Cover placeholder (moderate) */}
@@ -96,7 +96,7 @@ export default function EditionCard({
           />
         </svg>
       </div>
-      <div className="p-3 flex flex-col h-full">
+      <div className="p-3 flex-1 flex flex-col">
         <h3 className="font-heading text-sm sm:text-base font-bold text-charcoal leading-snug">
           {edition.title}
         </h3>
@@ -105,7 +105,7 @@ export default function EditionCard({
         </p>
         <Link
           href={`/digital-paper/${edition.slug}`}
-          className="block mt-2 bg-charcoal text-white text-center py-1.5 text-xs font-semibold hover:bg-newspaper-red transition-colors rounded"
+          className="block mt-auto pt-2 bg-charcoal text-white text-center py-1.5 text-xs font-semibold hover:bg-newspaper-red transition-colors rounded"
         >
           Read Digital Paper
         </Link>

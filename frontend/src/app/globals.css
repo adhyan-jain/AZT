@@ -199,3 +199,14 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--color-muted);
 }
+
+/* Keyboard-accessible focus ring, kept off for mouse/touch interaction */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--color-newspaper-red);
+  outline-offset: 2px;
+}

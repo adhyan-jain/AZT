@@ -1,10 +1,72 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth";
 
+const navLinks = [
+  { href: "/", label: "Home" },
+  { href: "/newspapers", label: "Digital Paper" },
+  { href: "/articles", label: "Browse News" },
+  { href: "/directory", label: "Directory" },
+  { href: "/about", label: "About" },
+];
+
 export default function Header() {
   const { user, isAdmin, logout } = useAuth();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const authLinks = (onNavigate?: () => void) => (
+    <>
+      {!user && (
+        <Link
+          href="/login"
+          onClick={onNavigate}
+          className="block px-3 sm:px-4 py-2.5 hover:bg-newspaper-red transition-colors"
+        >
+          Login
+        </Link>
+      )}
+      {user && isAdmin && (
+        <>
+          <Link
+            href="/admin"
+            onClick={onNavigate}
+            className="block px-3 sm:px-4 py-2.5 hover:bg-newspaper-red transition-colors"
+          >
+            Admin Dashboard
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              onNavigate?.();
+            }}
+            className="block w-full text-left px-3 sm:px-4 py-2.5 hover:bg-newspaper-red transition-colors"
+          >
+            Logout
+          </button>
+        </>
+      )}
+      {user && !isAdmin && (
+        <>
+          <span className="block px-3 sm:px-4 py-2.5 text-white/90">
+            {user.name || user.email}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              onNavigate?.();
+            }}
+            className="block w-full text-left px-3 sm:px-4 py-2.5 hover:bg-newspaper-red transition-colors"
+          >
+            Logout
+          </button>
+        </>
+      )}
+    </>
+  );
 
   return (
     <header>
@@ -23,90 +85,51 @@ export default function Header() {
         id="main-navigation"
       >
         <div className="max-w-6xl mx-auto px-2 sm:px-4">
-          <ul className="flex items-center justify-start gap-0 text-xs sm:text-sm font-medium overflow-x-auto whitespace-nowrap">
-            <li>
-              <Link
-                href="/"
-                className="block px-3 sm:px-4 py-2.5 hover:bg-newspaper-red transition-colors"
-              >
-                Home
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/newspapers"
-                className="block px-3 sm:px-4 py-2.5 hover:bg-newspaper-red transition-colors"
-              >
-                Digital Paper
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/communities"
-                className="block px-3 sm:px-4 py-2.5 hover:bg-newspaper-red transition-colors"
-              >
-                Communities
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/localities"
-                className="block px-3 sm:px-4 py-2.5 hover:bg-newspaper-red transition-colors"
-              >
-                Localities
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/categories"
-                className="block px-3 sm:px-4 py-2.5 hover:bg-newspaper-red transition-colors"
-              >
-                Categories
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/articles"
-                className="block px-3 sm:px-4 py-2.5 hover:bg-newspaper-red transition-colors"
-              >
-                Recent News
-              </Link>
-            </li>
+          <div className="flex items-center justify-between md:justify-start">
+            <button
+              type="button"
+              onClick={() => setMobileOpen((open) => !open)}
+              className="md:hidden p-3 -ml-1"
+              aria-label="Toggle navigation menu"
+              aria-expanded={mobileOpen}
+            >
+              <span className="block w-5 h-0.5 bg-white mb-1.5" />
+              <span className="block w-5 h-0.5 bg-white mb-1.5" />
+              <span className="block w-5 h-0.5 bg-white" />
+            </button>
 
-            <li className="ml-auto flex items-center">
-              {!user && (
-                <Link
-                  href="/login"
-                  className="block px-3 sm:px-4 py-2.5 hover:bg-newspaper-red transition-colors"
-                >
-                  Login
-                </Link>
-              )}
-              {user && (
-                <span className="flex items-center">
-                  <span className="px-3 sm:px-4 py-2.5 text-white/90">
-                    {user.name || user.email}
-                  </span>
-                  {isAdmin && (
-                    <Link
-                      href="/admin"
-                      className="block px-3 sm:px-4 py-2.5 hover:bg-newspaper-red transition-colors"
-                    >
-                      Admin Dashboard
-                    </Link>
-                  )}
-                  <button
-                    type="button"
-                    onClick={logout}
+            <ul className="hidden md:flex items-center gap-0 text-xs sm:text-sm font-medium overflow-x-auto whitespace-nowrap w-full">
+              {navLinks.map((link) => (
+                <li key={link.href}>
+                  <Link
+                    href={link.href}
                     className="block px-3 sm:px-4 py-2.5 hover:bg-newspaper-red transition-colors"
                   >
-                    Logout
-                  </button>
-                </span>
-              )}
-            </li>
-          </ul>
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+              <li className="ml-auto flex items-center">{authLinks()}</li>
+            </ul>
+          </div>
         </div>
+
+        {mobileOpen && (
+          <ul className="md:hidden border-t border-white/10 text-sm font-medium">
+            {navLinks.map((link) => (
+              <li key={link.href} className="border-b border-white/10">
+                <Link
+                  href={link.href}
+                  onClick={() => setMobileOpen(false)}
+                  className="block px-4 py-2.5 hover:bg-newspaper-red transition-colors"
+                >
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+            <li>{authLinks(() => setMobileOpen(false))}</li>
+          </ul>
+        )}
       </nav>
     </header>
   );

@@ -6,12 +6,14 @@ interface SearchBarProps {
   onSearch: (query: string) => void;
   onFilterClick?: () => void;
   placeholder?: string;
+  filterButtonClassName?: string;
 }
 
 export default function SearchBar({
   onSearch,
   onFilterClick,
   placeholder = "Search news...",
+  filterButtonClassName = "",
 }: SearchBarProps) {
   const [query, setQuery] = useState("");
 
@@ -51,7 +53,7 @@ export default function SearchBar({
       {onFilterClick && (
         <button
           onClick={onFilterClick}
-          className="inline-flex items-center justify-center gap-2 rounded-lg border border-charcoal bg-charcoal px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-newspaper-red whitespace-nowrap"
+          className={`inline-flex items-center justify-center gap-2 rounded-lg border border-charcoal bg-charcoal px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-newspaper-red whitespace-nowrap ${filterButtonClassName}`}
         >
           <span aria-hidden="true">⚙</span>
           Filter

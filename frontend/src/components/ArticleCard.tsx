@@ -10,12 +10,12 @@ export default function ArticleCard({
   article,
   variant = "default",
 }: ArticleCardProps) {
-  const dateStr = new Date(article.createdAt).toLocaleDateString("hi-IN", {
+  const dateStr = new Date(article.createdAt).toLocaleDateString("en-IN", {
     day: "numeric",
     month: "long",
     year: "numeric",
   });
-  const authorLabel = article.author ? `लेखक: ${article.author}` : null;
+  const authorLabel = article.author ? `By ${article.author}` : null;
 
   if (variant === "featured") {
     return (

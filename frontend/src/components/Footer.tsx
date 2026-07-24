@@ -46,22 +46,6 @@ export default function Footer() {
                   Recent News
                 </Link>
               </li>
-              <li>
-                <Link
-                  href="/communities"
-                  className="text-gray-400 hover:text-white transition-colors"
-                >
-                  Communities
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/localities"
-                  className="text-gray-400 hover:text-white transition-colors"
-                >
-                  Localities
-                </Link>
-              </li>
             </ul>
           </div>
 
