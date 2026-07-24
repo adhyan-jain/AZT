@@ -1,16 +1,21 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import ArticlesClient from "./ArticlesClient";
 
 export const metadata: Metadata = {
-  title: "समाचार — सभी लेख",
+  title: "News — All Articles",
   description:
-    "ऑल ज़ोन टाइम्स के सभी समाचार लेख। राजस्थान और भारत की ताज़ा खबरें पढ़ें।",
+    "All news articles from All Zone Times. Read the latest news from Rajasthan and India.",
   openGraph: {
-    title: "समाचार — ऑल ज़ोन टाइम्स",
-    description: "सभी समाचार लेख — ऑल ज़ोन टाइम्स मासिक हिंदी समाचार पत्र",
+    title: "News — All Zone Times",
+    description: "All news articles — All Zone Times monthly Hindi newspaper",
   },
 };
 
 export default function ArticlesPage() {
-  return <ArticlesClient />;
+  return (
+    <Suspense fallback={null}>
+      <ArticlesClient />
+    </Suspense>
+  );
 }
