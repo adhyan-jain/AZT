@@ -1,212 +1,93 @@
 import { Metadata } from "next";
-import Link from "next/link";
 import { directoryPdfs } from "@/lib/site-data";
 
 export const metadata: Metadata = {
   title: "Directory",
-  description: "ऑल ज़ोन टाइम्स की contact directories and PDF issues",
+  description: "All published directory releases from All Zone Times",
 };
 
 export default function DirectoryPage() {
-  const offices = [
-    {
-      id: 1,
-      city: "Delhi",
-      address: "Connaught Place, New Delhi - 110001",
-      phone: "+91-11-23456789",
-      email: "delhi@allzonetimes.com",
-    },
-    {
-      id: 2,
-      city: "Noida",
-      address: "Sector 62, Noida - 201309",
-      phone: "+91-120-2345678",
-      email: "noida@allzonetimes.com",
-    },
-    {
-      id: 3,
-      city: "Gurugram",
-      address: "Cyber City, Gurugram - 122002",
-      phone: "+91-124-2345678",
-      email: "gurugram@allzonetimes.com",
-    },
-    {
-      id: 4,
-      city: "Ghaziabad",
-      address: "Vaishali, Ghaziabad - 201010",
-      phone: "+91-120-3345678",
-      email: "ghaziabad@allzonetimes.com",
-    },
-    {
-      id: 5,
-      city: "Faridabad",
-      address: "NIT, Faridabad - 121001",
-      phone: "+91-129-2345678",
-      email: "faridabad@allzonetimes.com",
-    },
-  ];
+  const allReleases = [...directoryPdfs].sort(
+    (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
+  );
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
       {/* Page Header */}
       <section className="mb-8">
-        <h1 className="text-4xl font-bold text-newspaper-red mb-2">
-          Directory
-        </h1>
+        <h1 className="text-4xl font-bold text-newspaper-red mb-2">Directory</h1>
         <p className="text-muted">
-          ऑफिस संपर्क के साथ newspaper-launched PDF directories और Digital Paper
-          listings.
+          All published directory releases from All Zone Times are available
+          here.
         </p>
       </section>
 
       <hr className="newspaper-divider" />
 
+      {/* Releases Grid */}
       <section className="py-8">
-        <h2 className="text-2xl font-bold text-charcoal mb-4">
-          Office & Contacts
-        </h2>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white border-2 border-newspaper-red p-6 rounded-lg">
-            <h3 className="text-xl font-bold text-newspaper-red mb-4">
-              Head Office - Delhi
-            </h3>
-            <div className="space-y-3 text-sm sm:text-base">
-              <p className="flex items-start gap-3">
-                <span className="text-newspaper-red font-bold mt-1">📍</span>
-                <span>Connaught Place, New Delhi - 110001</span>
-              </p>
-              <p className="flex items-center gap-3">
-                <span className="text-newspaper-red font-bold">📞</span>
-                <a
-                  href="tel:+911412345678"
-                  className="text-newspaper-red hover:underline"
-                >
-                  +91-11-23456789
-                </a>
-              </p>
-              <p className="flex items-center gap-3">
-                <span className="text-newspaper-red font-bold">✉</span>
-                <a
-                  href="mailto:delhi@allzonetimes.com"
-                  className="text-newspaper-red hover:underline"
-                >
-                  delhi@allzonetimes.com
-                </a>
-              </p>
-            </div>
-          </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {allReleases.map((release) => {
+            const publishedStr = new Date(release.publishedAt).toLocaleDateString(
+              "en-IN",
+              { day: "numeric", month: "short", year: "numeric" },
+            );
 
-          <div className="bg-cream border border-border p-6 rounded-lg">
-            <h3 className="text-lg font-bold text-charcoal mb-3">
-              Newspaper PDFs
-            </h3>
-            <p className="text-sm text-muted mb-4">
-              These are downloadable directories released by the newspaper
-              company.
-            </p>
-            <div className="space-y-3">
-              {directoryPdfs.map((pdf) => (
-                <a
-                  key={pdf.id}
-                  href={pdf.pdfUrl}
-                  className="block rounded-lg border border-border bg-white p-4 hover:border-newspaper-red transition-colors"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h4 className="font-semibold text-charcoal">
-                        {pdf.title}
-                      </h4>
-                      <p className="text-sm text-muted mt-1">{pdf.subtitle}</p>
-                    </div>
-                    <span className="text-xs font-semibold text-newspaper-red whitespace-nowrap">
-                      Open Digital Paper
-                    </span>
+            return (
+              <div
+                key={release.id}
+                className="bg-white border-2 border-newspaper-red overflow-hidden card-hover h-full flex flex-col"
+              >
+                <div className="aspect-[4/5] max-h-[380px] bg-cream-dark relative flex items-center justify-center">
+                  <div className="text-center">
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      className="w-16 h-16 text-muted opacity-20 mx-auto"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={1}
+                        d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"
+                      />
+                    </svg>
+                    <p className="text-muted text-sm mt-2">Cover page</p>
                   </div>
-                </a>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <hr className="newspaper-divider" />
-
-      {/* Regional Offices */}
-      <section className="py-8">
-        <h2 className="text-2xl font-bold text-charcoal mb-6">
-          Regional Offices
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {offices.slice(1).map((office) => (
-            <div
-              key={office.id}
-              className="bg-white border border-border p-4 hover:shadow-lg transition-shadow rounded-lg"
-            >
-              <h3 className="text-lg font-bold text-newspaper-red mb-3">
-                {office.city}
-              </h3>
-              <div className="space-y-2 text-sm">
-                <p className="flex items-start gap-2">
-                  <span className="text-newspaper-red font-bold mt-0.5">
-                    📍
-                  </span>
-                  <span>{office.address}</span>
-                </p>
-                <p className="flex items-center gap-2">
-                  <span className="text-newspaper-red font-bold">📞</span>
-                  <a
-                    href={`tel:${office.phone.replace(/[^0-9+]/g, "")}`}
-                    className="text-newspaper-red hover:underline"
-                  >
-                    {office.phone}
-                  </a>
-                </p>
-                <p className="flex items-center gap-2">
-                  <span className="text-newspaper-red font-bold">✉</span>
-                  <a
-                    href={`mailto:${office.email}`}
-                    className="text-newspaper-red hover:underline"
-                  >
-                    {office.email}
-                  </a>
-                </p>
+                </div>
+                <div className="p-4 flex-1 flex flex-col">
+                  <h3 className="font-heading text-lg sm:text-xl font-bold text-charcoal">
+                    {release.title}
+                  </h3>
+                  <p className="text-sm text-muted mt-1">
+                    Released {publishedStr}
+                  </p>
+                  <p className="text-sm text-charcoal-light mt-2 line-clamp-2">
+                    {release.subtitle}
+                  </p>
+                  <div className="flex gap-2 mt-auto pt-3">
+                    <a
+                      href={release.pdfUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex-1 bg-newspaper-red text-white text-center py-2 text-sm font-semibold hover:bg-newspaper-red-dark transition-colors rounded"
+                    >
+                      Open Release
+                    </a>
+                  </div>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
-      </section>
 
-      <hr className="newspaper-divider" />
-
-      {/* Contact Section */}
-      <section className="py-8">
-        <h2 className="text-2xl font-bold text-charcoal mb-4">Contact</h2>
-        <div className="bg-cream border border-border p-6 rounded-lg">
-          <p className="text-charcoal mb-4">
-            किसी भी प्रश्न, सुझाव, directory request, या media inquiry के लिए
-            हमसे संपर्क करें:
-          </p>
-          <div className="space-y-2">
-            <p className="text-sm">
-              <span className="font-bold">ईमेल:</span>{" "}
-              <a
-                href="mailto:info@allzonetimes.com"
-                className="text-newspaper-red hover:underline"
-              >
-                info@allzonetimes.com
-              </a>
-            </p>
-            <p className="text-sm">
-              <span className="font-bold">टोल फ्री:</span>{" "}
-              <a
-                href="tel:+911412345678"
-                className="text-newspaper-red hover:underline"
-              >
-                +91-141-2345678
-              </a>
-            </p>
+        {allReleases.length === 0 && (
+          <div className="text-center py-12">
+            <p className="text-muted text-lg">No directory releases are available.</p>
           </div>
-        </div>
+        )}
       </section>
     </div>
   );
