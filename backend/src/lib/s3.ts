@@ -1,4 +1,5 @@
-import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client } from "@aws-sdk/client-s3";
+import { Upload } from "@aws-sdk/lib-storage";
 
 const region = process.env.AWS_REGION;
 const bucket = process.env.S3_BUCKET_NAME;
@@ -27,14 +28,48 @@ export async function uploadBufferToS3(
     throw new Error("S3_BUCKET_NAME is not configured");
   }
 
-  await s3Client.send(
-    new PutObjectCommand({
-      Bucket: bucket,
-      Key: key,
-      Body: buffer,
-      ContentType: contentType,
-    }),
-  );
+  const sizeMb = (buffer.length / 1024 / 1024).toFixed(2);
+  console.log(`[s3] uploading ${key} (${sizeMb} MB, ${contentType}) to ${bucket}...`);
+  const startedAt = Date.now();
+
+  try {
+    const upload = new Upload({
+      client: s3Client,
+      params: {
+        Bucket: bucket,
+        Key: key,
+        Body: buffer,
+        ContentType: contentType,
+      },
+      // Only kicks in multipart above ~5MB; smaller files still go through
+      // as a single part.
+      partSize: 10 * 1024 * 1024,
+      queueSize: 4,
+    });
+
+    let lastLoggedPercent = -1;
+    upload.on("httpUploadProgress", (progress) => {
+      if (!progress.total) return;
+      const percent = Math.round((progress.loaded! / progress.total) * 100);
+      // Log every 10% instead of every part to keep the console readable.
+      if (percent >= lastLoggedPercent + 10) {
+        lastLoggedPercent = percent;
+        const elapsedSec = (Date.now() - startedAt) / 1000;
+        console.log(
+          `[s3] ${key}: ${percent}% (${(progress.loaded! / 1024 / 1024).toFixed(1)}/${(progress.total / 1024 / 1024).toFixed(1)} MB, ${elapsedSec.toFixed(1)}s elapsed)`,
+        );
+      }
+    });
+
+    await upload.done();
+  } catch (err) {
+    console.error(`[s3] upload FAILED for ${key} after ${Date.now() - startedAt}ms:`, err);
+    throw err;
+  }
+
+  const elapsedMs = Date.now() - startedAt;
+  const mbps = ((buffer.length / 1024 / 1024) / (elapsedMs / 1000)).toFixed(2);
+  console.log(`[s3] uploaded ${key} in ${elapsedMs}ms (${mbps} MB/s)`);
 
   const publicBase = process.env.S3_PUBLIC_URL;
   if (publicBase) {
