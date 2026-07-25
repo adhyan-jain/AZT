@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import EditionCard from "@/components/EditionCard";
-import { mockEditions } from "@/lib/mock-data";
+import { fetchEditions } from "@/lib/api";
+import { Edition } from "@/types";
 
 export const metadata: Metadata = {
   title: "Digital Paper Archive",
@@ -13,10 +14,13 @@ export const metadata: Metadata = {
   },
 };
 
-export default function ArchivePage() {
+export default async function ArchivePage() {
+  const res = await fetchEditions().catch(() => ({ data: [] as Edition[] }));
+  const editions: Edition[] = res.data ?? [];
+
   // Group editions by year
-  const editionsByYear: Record<string, typeof mockEditions> = {};
-  mockEditions.forEach((edition) => {
+  const editionsByYear: Record<string, Edition[]> = {};
+  editions.forEach((edition: Edition) => {
     const year = new Date(edition.startDate).getFullYear().toString();
     if (!editionsByYear[year]) {
       editionsByYear[year] = [];

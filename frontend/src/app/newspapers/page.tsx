@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { Metadata } from "next";
 import EditionCard from "@/components/EditionCard";
-import { mockEditions } from "@/lib/mock-data";
+import { fetchEditions } from "@/lib/api";
+import { Edition } from "@/types";
 
 export const metadata: Metadata = {
   title: "Digital Paper",
   description: "Browse all published editions of All Zone Times",
 };
 
-export default function NewspapersPage() {
-  const allEditions = [...mockEditions].sort(
+export default async function NewspapersPage() {
+  const res = await fetchEditions().catch(() => ({ data: [] as Edition[] }));
+  const allEditions = [...(res.data ?? [])].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   );
 

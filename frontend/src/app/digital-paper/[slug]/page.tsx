@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { mockEditions } from "@/lib/mock-data";
+import { fetchEdition } from "@/lib/api";
 import { notFound } from "next/navigation";
 import EpaperViewerClient from "./EpaperViewerClient";
 
@@ -7,9 +7,18 @@ interface EpaperPageProps {
   params: Promise<{ slug: string }>;
 }
 
+async function loadEdition(slug: string) {
+  try {
+    const res = await fetchEdition(slug);
+    return res.data ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function generateMetadata({ params }: EpaperPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const edition = mockEditions.find((e) => e.slug === slug);
+  const edition = await loadEdition(slug);
   if (!edition) return { title: "Edition not found" };
 
   return {
@@ -22,15 +31,9 @@ export async function generateMetadata({ params }: EpaperPageProps): Promise<Met
   };
 }
 
-export async function generateStaticParams() {
-  return mockEditions.map((edition) => ({
-    slug: edition.slug,
-  }));
-}
-
 export default async function EpaperPage({ params }: EpaperPageProps) {
   const { slug } = await params;
-  const edition = mockEditions.find((e) => e.slug === slug);
+  const edition = await loadEdition(slug);
 
   if (!edition) {
     notFound();
