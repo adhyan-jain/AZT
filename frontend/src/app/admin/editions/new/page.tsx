@@ -22,11 +22,12 @@ export default function NewEditionPage() {
   const [slug, setSlug] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [description, setDescription] = useState("");
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
+  const [stage, setStage] = useState("");
+  const [progress, setProgress] = useState(0);
 
   // Auto-generate slug from title
   function handleTitleChange(value: string) {
@@ -44,6 +45,7 @@ export default function NewEditionPage() {
     e.preventDefault();
     setSubmitting(true);
     setMessage("");
+    setProgress(0);
 
     try {
       if (!pdfFile) {
@@ -52,22 +54,53 @@ export default function NewEditionPage() {
         return;
       }
 
-      const pdfUrl = await uploadFile("pdf", pdfFile);
-      const coverImage = coverFile ? await uploadFile("image", coverFile) : undefined;
+      const pdfSizeMb = (pdfFile.size / 1024 / 1024).toFixed(1);
+      setStage(`Uploading PDF to server (${pdfSizeMb} MB)...`);
+      const pdfUrl = await uploadFile("pdf", pdfFile, {
+        onProgress: (percent) => {
+          setProgress(percent);
+          // Once the browser->server transfer is done, the server is still
+          // pushing the file up to S3 — that leg has no progress events, so
+          // switch the copy rather than leave a full bar sitting still.
+          if (percent >= 100) {
+            setStage(
+              `Saving to cloud storage (${pdfSizeMb} MB) — this can take a few minutes on slower connections...`,
+            );
+          }
+        },
+      });
 
+      let coverImage: string | undefined;
+      if (coverFile) {
+        const coverSizeMb = (coverFile.size / 1024 / 1024).toFixed(1);
+        setStage(`Uploading cover image to server (${coverSizeMb} MB)...`);
+        setProgress(0);
+        coverImage = await uploadFile("image", coverFile, {
+          onProgress: (percent) => {
+            setProgress(percent);
+            if (percent >= 100) {
+              setStage(`Saving cover image to cloud storage (${coverSizeMb} MB)...`);
+            }
+          },
+        });
+      }
+
+      setStage("Saving edition...");
+      setProgress(100);
       await api.post("/api/editions", {
         title,
         slug,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
-        description,
         pdfUrl,
         coverImage,
       });
 
+      setStage("");
       setMessage("Edition created successfully!");
       router.push("/admin/editions");
     } catch (err: any) {
+      setStage("");
       setMessage(err.message || "An error occurred. Please try again.");
     } finally {
       setSubmitting(false);
@@ -171,21 +204,6 @@ export default function NewEditionPage() {
           </p>
         )}
 
-        {/* Description */}
-        <div>
-          <label htmlFor="edition-description" className="block text-sm font-semibold text-charcoal mb-1">
-            Description
-          </label>
-          <textarea
-            id="edition-description"
-            rows={3}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Highlights of this edition..."
-            className="w-full border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red resize-vertical"
-          />
-        </div>
-
         {/* PDF Upload */}
         <div>
           <label htmlFor="edition-pdf" className="block text-sm font-semibold text-charcoal mb-1">
@@ -215,6 +233,21 @@ export default function NewEditionPage() {
           />
         </div>
 
+        {/* Upload progress */}
+        {submitting && stage && (
+          <div className="bg-cream-dark border border-border px-4 py-3 text-sm space-y-2">
+            <p className="text-charcoal">{stage}</p>
+            <div className="h-1.5 w-full bg-border rounded-full overflow-hidden">
+              <div
+                className={`h-full bg-newspaper-red transition-all duration-150 ${
+                  progress >= 100 ? "animate-pulse" : ""
+                }`}
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+          </div>
+        )}
+
         {/* Message */}
         {message && (
           <div className="bg-cream-dark border border-border px-4 py-3 text-sm">
@@ -229,7 +262,7 @@ export default function NewEditionPage() {
             disabled={submitting}
             className="bg-newspaper-red text-white px-6 py-2.5 text-sm font-semibold hover:bg-newspaper-red-dark transition-colors disabled:opacity-50"
           >
-            {submitting ? "Saving..." : "Create Edition"}
+            {submitting ? (stage || "Saving...") : "Create Edition"}
           </button>
           <Link
             href="/admin/editions"

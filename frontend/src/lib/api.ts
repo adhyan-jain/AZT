@@ -141,11 +141,40 @@ export const api = {
 export async function uploadFile(
   kind: "pdf" | "image",
   file: File,
-  options?: { folder?: "directory" },
+  options?: { folder?: "directory"; onProgress?: (percent: number) => void },
 ): Promise<string> {
   const formData = new FormData();
   formData.append("file", file);
   const query = options?.folder ? `?folder=${options.folder}` : "";
-  const result = await api.post<{ url: string }>(`/api/upload/${kind}${query}`, formData);
-  return result.url;
+  const token = getToken();
+
+  return new Promise<string>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_ROOT}/api/upload/${kind}${query}`);
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && options?.onProgress) {
+        options.onProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onload = () => {
+      let body: any = null;
+      try {
+        body = JSON.parse(xhr.responseText);
+      } catch {
+        // non-JSON response, fall through to status check below
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && body?.url) {
+        resolve(body.url);
+      } else {
+        reject(new ApiError(body?.error || `Upload failed (${xhr.status})`, xhr.status));
+      }
+    };
+
+    xhr.onerror = () => reject(new ApiError("Upload failed — network error", 0));
+
+    xhr.send(formData);
+  });
 }
