@@ -158,7 +158,7 @@ export default function HomePage() {
         </div>
 
         <aside className="xl:col-span-3 order-2">
-          <div className="bg-white border border-border p-4 h-full">
+          <div className="bg-white border border-border p-4 h-full flex flex-col">
             <div className="flex items-center justify-between mb-3">
               <h2 className="section-title text-base mb-0">Digital Paper</h2>
               <Link
@@ -169,7 +169,9 @@ export default function HomePage() {
               </Link>
             </div>
             {latestEdition && (
-              <EditionCard edition={latestEdition} variant="large" />
+              <div className="flex-1 min-h-0">
+                <EditionCard edition={latestEdition} variant="large" />
+              </div>
             )}
           </div>
         </aside>
