@@ -4,12 +4,19 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import ArticleCard from "@/components/ArticleCard";
 import EditionCard from "@/components/EditionCard";
-import { fetchArticles, fetchEditions, fetchRegions } from "@/lib/api";
-import { directoryPdfs } from "@/lib/site-data";
+import { fetchArticles, fetchEditions, fetchRegions, fetchDirectoryReleases } from "@/lib/api";
 import { Article, Edition, Region } from "@/types";
 
 const HERO_SIZE = 4;
 const LOAD_MORE_STEP = 8;
+
+interface DirectoryRelease {
+  id: number;
+  title: string;
+  description: string | null;
+  releaseDate: string | null;
+  pdfUrl: string;
+}
 
 function byNewest(a: Article, b: Article) {
   return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
@@ -19,6 +26,7 @@ export default function HomePage() {
   const [articles, setArticles] = useState<Article[]>([]);
   const [editions, setEditions] = useState<Edition[]>([]);
   const [regions, setRegions] = useState<Region[]>([]);
+  const [directoryReleases, setDirectoryReleases] = useState<DirectoryRelease[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -26,20 +34,23 @@ export default function HomePage() {
 
     async function load() {
       try {
-        const [articlesRes, editionsRes, regionsRes] = await Promise.all([
+        const [articlesRes, editionsRes, regionsRes, directoryRes] = await Promise.all([
           fetchArticles({ limit: 100 }),
           fetchEditions(),
           fetchRegions(),
+          fetchDirectoryReleases(),
         ]);
         if (!active) return;
         setArticles(articlesRes.data ?? []);
         setEditions(editionsRes.data ?? []);
         setRegions(regionsRes.data ?? []);
+        setDirectoryReleases(directoryRes.data ?? []);
       } catch {
         if (active) {
           setArticles([]);
           setEditions([]);
           setRegions([]);
+          setDirectoryReleases([]);
         }
       } finally {
         if (active) setLoading(false);
@@ -299,7 +310,7 @@ export default function HomePage() {
           </Link>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {directoryPdfs.map((dir) => (
+          {directoryReleases.slice(0, 3).map((dir) => (
             <div
               key={dir.id}
               className="bg-white border border-border p-4 flex flex-col h-full"
@@ -307,11 +318,15 @@ export default function HomePage() {
               <h3 className="font-semibold text-sm text-charcoal">
                 {dir.title}
               </h3>
-              <p className="text-xs text-muted mt-1">{dir.subtitle}</p>
-              <p className="text-xs text-muted mt-2">
-                Published:{" "}
-                {new Date(dir.publishedAt).toLocaleDateString("en-GB")}
-              </p>
+              {dir.description && (
+                <p className="text-xs text-muted mt-1">{dir.description}</p>
+              )}
+              {dir.releaseDate && (
+                <p className="text-xs text-muted mt-2">
+                  Published:{" "}
+                  {new Date(dir.releaseDate).toLocaleDateString("en-GB")}
+                </p>
+              )}
               <div className="mt-3">
                 <a
                   href={dir.pdfUrl}
@@ -324,6 +339,11 @@ export default function HomePage() {
               </div>
             </div>
           ))}
+          {directoryReleases.length === 0 && (
+            <p className="text-sm text-muted col-span-full">
+              No directory releases yet.
+            </p>
+          )}
         </div>
       </section>
     </div>

@@ -1,219 +1,284 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { api, uploadFile } from "@/lib/api";
 
-const defaultDirectory = [
-  {
-    id: 1,
-    city: "Jaipur",
-    address: "Raj Path, Jaipur - 302001",
-    phone: "+91-141-2345678",
-    email: "jaipur@allzonetimes.com",
-  },
-  {
-    id: 2,
-    city: "Jodhpur",
-    address: "Uchch Road, Jodhpur - 342001",
-    phone: "+91-291-2345678",
-    email: "jodhpur@allzonetimes.com",
-  },
-  {
-    id: 3,
-    city: "Udaipur",
-    address: "Lake Side, Udaipur - 313001",
-    phone: "+91-294-2345678",
-    email: "udaipur@allzonetimes.com",
-  },
-  {
-    id: 4,
-    city: "Ajmer",
-    address: "Dargah Road, Ajmer - 305001",
-    phone: "+91-145-2345678",
-    email: "ajmer@allzonetimes.com",
-  },
-  {
-    id: 5,
-    city: "Kota",
-    address: "Railway Road, Kota - 324001",
-    phone: "+91-744-2345678",
-    email: "kota@allzonetimes.com",
-  },
-];
+interface DirectoryRelease {
+  id: number;
+  title: string;
+  slug: string;
+  description: string | null;
+  releaseDate: string | null;
+  pdfUrl: string;
+  createdAt: string;
+}
 
 export default function AdminDirectoryPage() {
-  const [offices, setOffices] = useState(defaultDirectory);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [editForm, setEditForm] = useState({
-    city: "",
-    address: "",
-    phone: "",
-    email: "",
-  });
-  const [addingNew, setAddingNew] = useState(false);
-  const [newForm, setNewForm] = useState({
-    city: "",
-    address: "",
-    phone: "",
-    email: "",
-  });
+  const [releases, setReleases] = useState<DirectoryRelease[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const startEditing = (office: any) => {
-    setEditingId(office.id);
-    setEditForm({
-      city: office.city,
-      address: office.address,
-      phone: office.phone,
-      email: office.email,
-    });
-  };
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [releaseDate, setReleaseDate] = useState("");
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [stage, setStage] = useState("");
+  const [progress, setProgress] = useState(0);
+  const [formError, setFormError] = useState("");
 
-  const saveEdit = (id: number) => {
-    setOffices(
-      offices.map((office) =>
-        office.id === id ? { ...office, ...editForm } : office,
-      ),
-    );
-    setEditingId(null);
-  };
+  async function load() {
+    setLoading(true);
+    try {
+      const res = await api.get<{ data: DirectoryRelease[] }>("/api/directory");
+      setReleases(res.data);
+    } catch (err: any) {
+      setError(err.message || "Could not load directory releases.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
-  const deleteOffice = (id: number) => {
-    setOffices(offices.filter((office) => office.id !== id));
-  };
+  useEffect(() => {
+    load();
+  }, []);
 
-  const addNewOffice = () => {
-    const newId = Math.max(...offices.map((o) => o.id), 0) + 1;
-    setOffices([
-      ...offices,
-      {
-        id: newId,
-        ...newForm,
-      },
-    ]);
-    setNewForm({ city: "", address: "", phone: "", email: "" });
-    setAddingNew(false);
-  };
+  function resetForm() {
+    setTitle("");
+    setDescription("");
+    setReleaseDate("");
+    setPdfFile(null);
+    setFormError("");
+    setStage("");
+    setProgress(0);
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!pdfFile) {
+      setFormError("Please select a PDF file.");
+      return;
+    }
+    setSubmitting(true);
+    setFormError("");
+    try {
+      const pdfSizeMb = (pdfFile.size / 1024 / 1024).toFixed(1);
+      setStage(`Uploading PDF to server (${pdfSizeMb} MB)...`);
+      const pdfUrl = await uploadFile("pdf", pdfFile, {
+        folder: "directory",
+        onProgress: (percent) => {
+          setProgress(percent);
+          if (percent >= 100) {
+            setStage(`Saving to cloud storage (${pdfSizeMb} MB)...`);
+          }
+        },
+      });
+
+      setStage("Saving release...");
+      await api.post("/api/directory", {
+        title,
+        description: description || undefined,
+        releaseDate: releaseDate || undefined,
+        pdfUrl,
+      });
+
+      resetForm();
+      setShowForm(false);
+      await load();
+    } catch (err: any) {
+      setFormError(err.message || "Could not create release.");
+    } finally {
+      setSubmitting(false);
+      setStage("");
+    }
+  }
+
+  async function handleDelete(id: number) {
+    if (!confirm("Delete this directory release? This can't be undone.")) return;
+    try {
+      await api.delete(`/api/directory/${id}`);
+      setReleases((prev) => prev.filter((r) => r.id !== id));
+    } catch (err: any) {
+      alert(err.message || "Error deleting release.");
+    }
+  }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
-      <h1 className="text-4xl font-bold text-newspaper-red mb-2">Admin — Directory Management</h1>
-      <p className="text-muted mb-8">Manage regional offices and contact information.</p>
+    <div className="max-w-4xl mx-auto px-4 py-6">
+      <nav className="text-sm text-muted mb-4">
+        <Link href="/admin" className="hover:text-newspaper-red">
+          Admin
+        </Link>
+        <span className="mx-2">›</span>
+        <span className="text-charcoal font-medium">Directory</span>
+      </nav>
 
-      {addingNew ? (
-        <div className="bg-cream border-2 border-newspaper-red p-6 mb-8">
-          <h2 className="text-xl font-bold text-charcoal mb-4">Add New Office</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
-            <div>
-              <label htmlFor="new-city" className="sr-only">City</label>
-              <input
-                id="new-city"
-                type="text"
-                placeholder="City"
-                value={newForm.city}
-                onChange={(e) => setNewForm({ ...newForm, city: e.target.value })}
-                className="w-full px-4 py-2 border border-border rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-newspaper-red"
-              />
-            </div>
-            <div>
-              <label htmlFor="new-address" className="sr-only">Address</label>
-              <input
-                id="new-address"
-                type="text"
-                placeholder="Address"
-                value={newForm.address}
-                onChange={(e) => setNewForm({ ...newForm, address: e.target.value })}
-                className="w-full px-4 py-2 border border-border rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-newspaper-red"
-              />
-            </div>
-            <div>
-              <label htmlFor="new-phone" className="sr-only">Phone</label>
-              <input
-                id="new-phone"
-                type="tel"
-                placeholder="Phone"
-                value={newForm.phone}
-                onChange={(e) => setNewForm({ ...newForm, phone: e.target.value })}
-                className="w-full px-4 py-2 border border-border rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-newspaper-red"
-              />
-            </div>
-            <div>
-              <label htmlFor="new-email" className="sr-only">Email</label>
-              <input
-                id="new-email"
-                type="email"
-                placeholder="Email"
-                value={newForm.email}
-                onChange={(e) => setNewForm({ ...newForm, email: e.target.value })}
-                className="w-full px-4 py-2 border border-border rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-newspaper-red"
-              />
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <button onClick={addNewOffice} className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-green-600">Add</button>
-            <button onClick={() => setAddingNew(false)} className="px-4 py-2 bg-gray-400 text-white rounded hover:bg-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-gray-500">Cancel</button>
-          </div>
+      <h1 className="text-3xl sm:text-4xl font-bold text-newspaper-red mb-2">
+        Admin — Directory Management
+      </h1>
+      <p className="text-muted mb-6">
+        Publish a new Directory PDF release: a title, optional description,
+        release date, and the PDF file.
+      </p>
+
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2.5 text-sm mb-4">
+          {error}
         </div>
-      ) : (
-        <button onClick={() => setAddingNew(true)} className="mb-8 px-6 py-2 bg-newspaper-red text-white rounded hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-newspaper-red">+ Add New Office</button>
       )}
 
-      {/* Offices List */}
-      <div className="space-y-4">
-        {offices.map((office) => (
-          <div key={office.id} className="border border-border p-4 rounded">
-                {editingId === office.id ? (
-              // Edit Mode
-              <div>
-                <h3 className="font-bold text-charcoal mb-3">Edit Mode</h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
-                  <div>
-                    <label htmlFor={`edit-city-${office.id}`} className="sr-only">City</label>
-                    <input id={`edit-city-${office.id}`} type="text" value={editForm.city} onChange={(e) => setEditForm({ ...editForm, city: e.target.value })} className="w-full px-3 py-2 border border-border rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-newspaper-red" />
-                  </div>
-                  <div>
-                    <label htmlFor={`edit-address-${office.id}`} className="sr-only">Address</label>
-                    <input id={`edit-address-${office.id}`} type="text" value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} className="w-full px-3 py-2 border border-border rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-newspaper-red" />
-                  </div>
-                  <div>
-                    <label htmlFor={`edit-phone-${office.id}`} className="sr-only">Phone</label>
-                    <input id={`edit-phone-${office.id}`} type="tel" value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} className="w-full px-3 py-2 border border-border rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-newspaper-red" />
-                  </div>
-                  <div>
-                    <label htmlFor={`edit-email-${office.id}`} className="sr-only">Email</label>
-                    <input id={`edit-email-${office.id}`} type="email" value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} className="w-full px-3 py-2 border border-border rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-newspaper-red" />
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <button onClick={() => saveEdit(office.id)} className="px-3 py-1 bg-green-600 text-white text-sm rounded hover:bg-green-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-green-600">Save</button>
-                  <button onClick={() => setEditingId(null)} className="px-3 py-1 bg-gray-400 text-white text-sm rounded hover:bg-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-gray-500">Cancel</button>
-                </div>
-              </div>
-            ) : (
-              // View Mode
-              <div className="flex justify-between items-start">
-                <div className="flex-1">
-                  <h3 className="text-lg font-bold text-newspaper-red mb-2">{office.city}</h3>
-                  <p className="text-sm text-charcoal mb-1"><span aria-hidden="true">📍</span> {office.address}</p>
-                  <p className="text-sm text-charcoal mb-1"><span aria-hidden="true">📞</span> {office.phone}</p>
-                  <p className="text-sm text-charcoal"><span aria-hidden="true">✉</span> {office.email}</p>
-                </div>
-                <div className="flex gap-2">
-                  <button onClick={() => startEditing(office)} className="px-3 py-1 bg-newspaper-red text-white text-sm rounded hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-newspaper-red" aria-label={`Edit ${office.city} office`}>Edit</button>
-                  <button onClick={() => deleteOffice(office.id)} className="px-3 py-1 bg-red-500 text-white text-sm rounded hover:bg-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-red-500" aria-label={`Delete ${office.city} office`}>Delete</button>
-                </div>
-              </div>
-            )}
+      {showForm ? (
+        <form onSubmit={handleSubmit} className="bg-cream border-2 border-newspaper-red p-4 sm:p-6 mb-8 space-y-4">
+          <div>
+            <label htmlFor="dir-title" className="block text-sm font-semibold text-charcoal mb-1">
+              Title *
+            </label>
+            <input
+              id="dir-title"
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. Directory Release — July 2026"
+              className="w-full border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red"
+            />
           </div>
-        ))}
-      </div>
 
-      <div className="mt-8 p-4 bg-cream border border-border rounded">
-        <h3 className="font-bold text-charcoal mb-2">Note:</h3>
-        <p className="text-sm text-muted">
-          • These changes are currently local only. Database integration is
-          required for permanent changes.
-          <br />• Changes will appear on the directory page.
-        </p>
-      </div>
+          <div>
+            <label htmlFor="dir-description" className="block text-sm font-semibold text-charcoal mb-1">
+              Description
+            </label>
+            <textarea
+              id="dir-description"
+              rows={2}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="What's in this release..."
+              className="w-full border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red resize-vertical"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="dir-date" className="block text-sm font-semibold text-charcoal mb-1">
+              Release Date
+            </label>
+            <input
+              id="dir-date"
+              type="date"
+              value={releaseDate}
+              onChange={(e) => setReleaseDate(e.target.value)}
+              className="w-full sm:w-64 border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="dir-pdf" className="block text-sm font-semibold text-charcoal mb-1">
+              PDF *
+            </label>
+            <input
+              id="dir-pdf"
+              type="file"
+              accept=".pdf"
+              required
+              onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
+              className="w-full border border-border px-3 py-2 text-sm bg-white file:mr-3 file:py-1 file:px-3 file:border-0 file:bg-newspaper-red file:text-white file:text-xs file:font-semibold file:cursor-pointer"
+            />
+          </div>
+
+          {submitting && stage && (
+            <div className="bg-white border border-border px-4 py-3 text-sm space-y-2">
+              <p className="text-charcoal">{stage}</p>
+              <div className="h-1.5 w-full bg-border rounded-full overflow-hidden">
+                <div
+                  className={`h-full bg-newspaper-red transition-all duration-150 ${
+                    progress >= 100 ? "animate-pulse" : ""
+                  }`}
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {formError && (
+            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2.5 text-sm">
+              {formError}
+            </div>
+          )}
+
+          <div className="flex gap-3">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="bg-newspaper-red text-white px-6 py-2.5 text-sm font-semibold hover:bg-newspaper-red-dark transition-colors disabled:opacity-50"
+            >
+              {submitting ? (stage || "Saving...") : "Publish Release"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowForm(false);
+                resetForm();
+              }}
+              disabled={submitting}
+              className="px-6 py-2.5 text-sm font-medium text-muted border border-border hover:bg-cream-dark transition-colors"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : (
+        <button
+          onClick={() => setShowForm(true)}
+          className="mb-8 px-6 py-2 bg-newspaper-red text-white rounded hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-newspaper-red"
+        >
+          + New Directory Release
+        </button>
+      )}
+
+      {loading ? (
+        <p className="text-center text-muted py-12">Loading...</p>
+      ) : (
+        <div className="space-y-4">
+          {releases.map((release) => (
+            <div key={release.id} className="border border-border p-4 rounded flex justify-between items-start gap-3">
+              <div className="flex-1 min-w-0">
+                <h3 className="text-lg font-bold text-newspaper-red mb-1">{release.title}</h3>
+                {release.description && (
+                  <p className="text-sm text-charcoal mb-1">{release.description}</p>
+                )}
+                <p className="text-xs text-muted">
+                  {release.releaseDate
+                    ? new Date(release.releaseDate).toLocaleDateString("en-IN", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })
+                    : "No release date set"}
+                </p>
+                <a
+                  href={release.pdfUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs text-newspaper-red hover:underline"
+                >
+                  View PDF →
+                </a>
+              </div>
+              <button
+                onClick={() => handleDelete(release.id)}
+                className="shrink-0 px-3 py-1 bg-gray-500 text-white text-xs rounded hover:bg-gray-600"
+              >
+                Delete
+              </button>
+            </div>
+          ))}
+          {releases.length === 0 && (
+            <p className="text-center text-muted py-12">No directory releases yet.</p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

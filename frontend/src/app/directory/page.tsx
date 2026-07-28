@@ -1,18 +1,34 @@
 import { Metadata } from "next";
-import { directoryPdfs } from "@/lib/site-data";
+import Link from "next/link";
+import { fetchDirectoryReleases } from "@/lib/api";
+
+interface DirectoryRelease {
+  id: number;
+  title: string;
+  slug: string;
+  description: string | null;
+  releaseDate: string | null;
+  pdfUrl: string;
+}
 
 export const metadata: Metadata = {
   title: "Directory",
   description: "All published directory releases from All Zone Times",
 };
 
-export default function DirectoryPage() {
-  const allReleases = [...directoryPdfs].sort(
-    (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
+export default async function DirectoryPage() {
+  const res = await fetchDirectoryReleases().catch(() => ({ data: [] as DirectoryRelease[] }));
+  const allReleases = [...(res.data ?? [])].sort(
+    (a, b) => new Date(b.releaseDate ?? 0).getTime() - new Date(a.releaseDate ?? 0).getTime(),
   );
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
+      <nav className="text-sm text-muted mb-4">
+        <Link href="/" className="hover:text-newspaper-red">
+          ← Home
+        </Link>
+      </nav>
       {/* Page Header */}
       <section className="mb-8">
         <h1 className="text-4xl font-bold text-newspaper-red mb-2">Directory</h1>
@@ -28,10 +44,13 @@ export default function DirectoryPage() {
       <section className="py-8">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {allReleases.map((release) => {
-            const publishedStr = new Date(release.publishedAt).toLocaleDateString(
-              "en-IN",
-              { day: "numeric", month: "short", year: "numeric" },
-            );
+            const publishedStr = release.releaseDate
+              ? new Date(release.releaseDate).toLocaleDateString("en-IN", {
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                })
+              : null;
 
             return (
               <div
@@ -61,12 +80,14 @@ export default function DirectoryPage() {
                   <h3 className="font-heading text-lg sm:text-xl font-bold text-charcoal">
                     {release.title}
                   </h3>
-                  <p className="text-sm text-muted mt-1">
-                    Released {publishedStr}
-                  </p>
-                  <p className="text-sm text-charcoal-light mt-2 line-clamp-2">
-                    {release.subtitle}
-                  </p>
+                  {publishedStr && (
+                    <p className="text-sm text-muted mt-1">Released {publishedStr}</p>
+                  )}
+                  {release.description && (
+                    <p className="text-sm text-charcoal-light mt-2 line-clamp-2">
+                      {release.description}
+                    </p>
+                  )}
                   <div className="flex gap-2 mt-auto pt-3">
                     <a
                       href={release.pdfUrl}

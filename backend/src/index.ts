@@ -11,6 +11,8 @@ import communitiesRouter from "@/routes/communities";
 import categoriesRouter from "@/routes/categories";
 import uploadRouter from "@/routes/upload";
 import authRouter from "@/routes/auth";
+import directoryRouter from "@/routes/directory";
+import usersRouter from "@/routes/users";
 import { notFound, errorHandler } from "@/middleware/errorHandler";
 
 const app = express();
@@ -30,6 +32,8 @@ app.use("/api/communities", communitiesRouter);
 app.use("/api/categories", categoriesRouter);
 app.use("/api/upload", uploadRouter);
 app.use("/api/auth", authRouter);
+app.use("/api/directory", directoryRouter);
+app.use("/api/users", usersRouter);
 
 app.get("/health", (req, res) => res.json({ status: "ok" }));
 

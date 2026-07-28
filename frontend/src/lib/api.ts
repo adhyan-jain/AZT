@@ -13,6 +13,12 @@ export async function fetchEdition(slug: string) {
   return res.json();
 }
 
+export async function fetchDirectoryReleases() {
+  const res = await fetch(`${API_BASE}/directory`, { next: { revalidate: 60 } });
+  if (!res.ok) throw new Error("Failed to fetch directory releases");
+  return res.json();
+}
+
 export async function fetchArticles(params?: { editionId?: string; regionId?: string; communityId?: string; featured?: boolean; limit?: number; page?: number }) {
   const searchParams = new URLSearchParams();
   if (params?.editionId) searchParams.set("editionId", params.editionId);

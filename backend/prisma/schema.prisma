@@ -23,6 +23,16 @@ model User {
   createdAt    DateTime @default(now())
 }
 
+model DirectoryRelease {
+  id          Int      @id @default(autoincrement())
+  title       String
+  slug        String   @unique
+  description String?
+  releaseDate DateTime?
+  pdfUrl      String
+  createdAt   DateTime @default(now())
+}
+
 model Edition {
   id          Int       @id @default(autoincrement())
   title       String
