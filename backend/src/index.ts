@@ -18,10 +18,26 @@ import { notFound, errorHandler } from "@/middleware/errorHandler";
 const app = express();
 const port = process.env.PORT || 4000;
 
+// CORS_ORIGIN is a comma-separated list of exact allowed origins (e.g. your
+// custom domain, or "http://localhost:3000" for local dev). On top of that,
+// always allow any Vercel preview/production URL for this project — Vercel
+// assigns every deployment a new random hash URL, so pinning CORS_ORIGIN to
+// one specific deploy breaks on the very next deploy.
+const allowedOrigins = (process.env.CORS_ORIGIN || "http://localhost:3000")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const vercelPreviewPattern = /^https:\/\/azt(-[a-z0-9]+)*-adhyan-jains-projects\.vercel\.app$/;
+
 app.use(express.json());
 app.use(
   cors({
-    origin: process.env.CORS_ORIGIN || "http://localhost:3000",
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin) || vercelPreviewPattern.test(origin)) {
+        return callback(null, true);
+      }
+      callback(new Error(`Origin ${origin} not allowed by CORS`));
+    },
   }),
 );
 
