@@ -17,6 +17,11 @@ export default async function NewspapersPage() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
+      <nav className="text-sm text-muted mb-4">
+        <Link href="/" className="hover:text-newspaper-red">
+          ← Home
+        </Link>
+      </nav>
       {/* Page Header */}
       <section className="mb-8">
         <h1 className="text-4xl font-bold text-newspaper-red mb-2">Digital Paper</h1>

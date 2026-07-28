@@ -84,6 +84,11 @@ export default function LoginPage() {
 
   return (
     <div className="max-w-md mx-auto px-4 py-10">
+      <nav className="text-sm text-muted mb-4">
+        <Link href="/" className="hover:text-newspaper-red">
+          ← Home
+        </Link>
+      </nav>
       <h1 className="font-heading text-2xl font-bold text-charcoal mb-6">
         {mode === "login" ? "Log In" : "Create Account"}
       </h1>

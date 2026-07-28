@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import ArticleCard from "@/components/ArticleCard";
 import SearchBar from "@/components/SearchBar";
 import NewsFiltersModal, {
@@ -284,6 +285,11 @@ export default function ArticlesClient() {
 
   return (
     <div className="max-w-6xl mx-auto px-3 sm:px-4 py-5 sm:py-8">
+      <nav className="text-sm text-muted mb-4">
+        <Link href="/" className="hover:text-newspaper-red">
+          ← Home
+        </Link>
+      </nav>
       <section className="mb-6 sm:mb-8">
         <h1 className="text-3xl sm:text-4xl font-bold text-newspaper-red mb-2">
           News

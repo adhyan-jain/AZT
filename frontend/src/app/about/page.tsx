@@ -36,6 +36,11 @@ export default async function AboutPage() {
 
   return (
     <div className="max-w-6xl mx-auto px-3 sm:px-4 py-6 sm:py-8">
+      <nav className="text-sm text-muted mb-4">
+        <Link href="/" className="hover:text-newspaper-red">
+          ← Home
+        </Link>
+      </nav>
       <section className="mb-8">
         <h1 className="text-3xl sm:text-4xl font-bold text-newspaper-red mb-2">
           About
