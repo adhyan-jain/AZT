@@ -46,12 +46,13 @@ model Article {
   pdfPageNumber Int?
   isPublished   Boolean   @default(false)
   isHighlighted Boolean   @default(false)
+  standalone    Boolean   @default(false)
   author        String?
   score         Int       @default(0)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   editionId     Int?
-  edition       Edition?  @relation(fields: [editionId], references: [id])
+  edition       Edition?  @relation(fields: [editionId], references: [id], onDelete: SetNull)
   regions       ArticleRegion[]
   communities   ArticleCommunity[]
   categories    ArticleCategory[]
@@ -72,18 +73,18 @@ model Community {
 }
 
 model ArticleRegion {
-  article   Article @relation(fields: [articleId], references: [id])
+  article   Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
   articleId Int
-  region    Region  @relation(fields: [regionId], references: [id])
+  region    Region  @relation(fields: [regionId], references: [id], onDelete: Cascade)
   regionId  Int
 
   @@id([articleId, regionId])
 }
 
 model ArticleCommunity {
-  article     Article   @relation(fields: [articleId], references: [id])
+  article     Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
   articleId   Int
-  community   Community @relation(fields: [communityId], references: [id])
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
   communityId Int
 
   @@id([articleId, communityId])
@@ -97,9 +98,9 @@ model Category {
 }
 
 model ArticleCategory {
-  article    Article  @relation(fields: [articleId], references: [id])
+  article    Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
   articleId  Int
-  category   Category @relation(fields: [categoryId], references: [id])
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   categoryId Int
 
   @@id([articleId, categoryId])

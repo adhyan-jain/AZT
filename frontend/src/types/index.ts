@@ -20,6 +20,7 @@ export interface Article {
   pdfPageNumber: number | null;
   isPublished: boolean;
   isHighlighted: boolean;
+  standalone: boolean;
   createdAt: string;
   updatedAt: string;
   editionId: string;

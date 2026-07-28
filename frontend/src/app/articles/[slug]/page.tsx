@@ -108,10 +108,16 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
               <>
                 <span>|</span>
                 <Link
-                  href={`/digital-paper/${article.edition.slug}`}
+                  href={
+                    article.pdfPageNumber
+                      ? `/digital-paper/${article.edition.slug}?page=${article.pdfPageNumber}`
+                      : `/digital-paper/${article.edition.slug}`
+                  }
                   className="text-newspaper-red font-medium hover:underline"
                 >
-                  Edition: {article.edition.title}
+                  {article.pdfPageNumber
+                    ? `Read in Digital Paper — page ${article.pdfPageNumber}`
+                    : `Edition: ${article.edition.title}`}
                 </Link>
               </>
             )}

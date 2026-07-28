@@ -76,6 +76,7 @@ export async function createArticle(req: Request, res: Response) {
       pdfPageNumber,
       isPublished,
       isHighlighted,
+      standalone,
       author,
       score,
       editionId,
@@ -94,9 +95,10 @@ export async function createArticle(req: Request, res: Response) {
         pdfPageNumber: pdfPageNumber ? Number(pdfPageNumber) : null,
         isPublished: !!isPublished,
         isHighlighted: !!isHighlighted,
+        standalone: !!standalone,
         author: author || null,
         score: score !== undefined ? Number(score) : 0,
-        edition: editionId ? { connect: { id: Number(editionId) } } : undefined,
+        edition: editionId && !standalone ? { connect: { id: Number(editionId) } } : undefined,
       },
     });
 
@@ -147,6 +149,11 @@ export async function updateArticle(req: Request, res: Response) {
     const { id } = req.params;
     const data = req.body;
     if (data.pdfPageNumber) data.pdfPageNumber = Number(data.pdfPageNumber);
+    if (data.editionId !== undefined) data.editionId = data.editionId ? Number(data.editionId) : null;
+    if (data.standalone) {
+      data.editionId = null;
+      data.pdfPageNumber = null;
+    }
     const article = await prisma.article.update({
       where: { id: Number(id) },
       data,
