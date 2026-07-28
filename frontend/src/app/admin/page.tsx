@@ -108,7 +108,16 @@ export default function AdminDashboard() {
         >
           <h3 className="text-lg font-bold mb-1">📍 Manage Directory</h3>
           <p className="text-sm text-white/80">
-            Edit contact and office information
+            Publish directory PDF releases
+          </p>
+        </Link>
+        <Link
+          href="/admin/users"
+          className="bg-teal-600 text-white p-5 hover:bg-teal-700 transition-colors group"
+        >
+          <h3 className="text-lg font-bold mb-1">🔑 Admin Access</h3>
+          <p className="text-sm text-white/80">
+            Grant or remove admin access by email
           </p>
         </Link>
       </div>
