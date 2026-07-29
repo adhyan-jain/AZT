@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { fetchArticle, fetchArticles } from "@/lib/api";
+import { fetchArticle, fetchArticles, getImageUrl } from "@/lib/api";
 import { notFound } from "next/navigation";
 import { Article } from "@/types";
 
@@ -155,22 +155,31 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
           <hr className="newspaper-divider-thin mt-4" />
         </header>
 
-        {/* Featured Image Placeholder */}
-        <div className="aspect-[16/9] bg-cream-dark mb-6 flex items-center justify-center">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="w-20 h-20 text-muted opacity-20"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={1}
-              d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+        {/* Featured Image */}
+        <div className="aspect-[16/9] max-h-70 sm:max-h-100 lg:max-h-120 bg-cream-dark mb-6 flex items-center justify-center overflow-hidden">
+          {article.featuredImage ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={getImageUrl(article.featuredImage)}
+              alt={article.title}
+              className="w-full h-full object-cover"
             />
-          </svg>
+          ) : (
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="w-20 h-20 text-muted opacity-20"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={1}
+                d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+              />
+            </svg>
+          )}
         </div>
 
         {/* Excerpt */}

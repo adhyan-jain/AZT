@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Article } from "@/types";
+import { getImageUrl } from "@/lib/api";
 
 interface ArticleCardProps {
   article: Article;
@@ -25,24 +26,33 @@ export default function ArticleCard({
         id={`article-featured-${article.id}`}
       >
         <article className="bg-white border border-border card-hover overflow-hidden h-full">
-          {/* Featured image placeholder (moderate size) */}
+          {/* Featured image */}
           <div className="aspect-[4/3] max-h-[340px] bg-cream-dark relative overflow-hidden">
-            <div className="absolute inset-0 flex items-center justify-center text-muted">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                className="w-12 h-12 opacity-30"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1}
-                  d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"
-                />
-              </svg>
-            </div>
+            {article.featuredImage ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={getImageUrl(article.featuredImage)}
+                alt={article.title}
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+            ) : (
+              <div className="absolute inset-0 flex items-center justify-center text-muted">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="w-12 h-12 opacity-30"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={1}
+                    d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"
+                  />
+                </svg>
+              </div>
+            )}
             {article.edition && (
               <span className="gold-badge absolute top-3 left-3">
                 {article.edition.title}
@@ -85,22 +95,31 @@ export default function ArticleCard({
         id={`article-compact-${article.id}`}
       >
         <article className="flex gap-3 py-3 border-b border-border last:border-b-0 min-w-0">
-          {/* Small thumbnail placeholder */}
-          <div className="w-16 h-16 sm:w-20 sm:h-20 bg-cream-dark flex-shrink-0 flex items-center justify-center">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              className="w-6 h-6 text-muted opacity-30"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={1}
-                d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"
+          {/* Small thumbnail */}
+          <div className="w-16 h-16 sm:w-20 sm:h-20 bg-cream-dark flex-shrink-0 flex items-center justify-center overflow-hidden">
+            {article.featuredImage ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={getImageUrl(article.featuredImage)}
+                alt={article.title}
+                className="w-full h-full object-cover"
               />
-            </svg>
+            ) : (
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                className="w-6 h-6 text-muted opacity-30"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={1}
+                  d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"
+                />
+              </svg>
+            )}
           </div>
           <div className="flex-1 min-w-0">
             <h4 className="font-semibold text-sm text-charcoal leading-snug group-hover:text-newspaper-red transition-colors line-clamp-2">
@@ -126,22 +145,31 @@ export default function ArticleCard({
       id={`article-card-${article.id}`}
     >
       <article className="bg-white border border-border card-hover overflow-hidden h-full flex flex-col">
-        {/* Image placeholder (moderate) */}
-        <div className="aspect-[4/3] bg-cream-dark relative flex items-center justify-center max-h-[260px]">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="w-10 h-10 text-muted opacity-30"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={1}
-              d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"
+        {/* Image */}
+        <div className="aspect-[4/3] bg-cream-dark relative flex items-center justify-center max-h-[260px] overflow-hidden">
+          {article.featuredImage ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={getImageUrl(article.featuredImage)}
+              alt={article.title}
+              className="w-full h-full object-cover"
             />
-          </svg>
+          ) : (
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="w-10 h-10 text-muted opacity-30"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={1}
+                d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"
+              />
+            </svg>
+          )}
         </div>
         <div className="p-3 flex-1 flex flex-col">
           <h3 className="font-heading text-sm sm:text-base font-bold text-charcoal leading-snug group-hover:text-newspaper-red transition-colors line-clamp-2">
