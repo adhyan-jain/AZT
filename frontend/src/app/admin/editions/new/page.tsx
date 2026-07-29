@@ -54,9 +54,19 @@ export default function NewEditionPage() {
         return;
       }
 
+      // Shared across both uploads so the PDF and its cover image land in
+      // the same Epaper/<batchId>/ folder instead of the cover ending up in
+      // a generic Articles/ bucket with no link back to its edition.
+      const batchId =
+        typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
       const pdfSizeMb = (pdfFile.size / 1024 / 1024).toFixed(1);
       setStage(`Uploading PDF to server (${pdfSizeMb} MB)...`);
       const pdfUrl = await uploadFile("pdf", pdfFile, {
+        folder: "epaper",
+        batchId,
         onProgress: (percent) => {
           setProgress(percent);
           // Once the browser->server transfer is done, the server is still
@@ -76,6 +86,8 @@ export default function NewEditionPage() {
         setStage(`Uploading cover image to server (${coverSizeMb} MB)...`);
         setProgress(0);
         coverImage = await uploadFile("image", coverFile, {
+          folder: "epaper",
+          batchId,
           onProgress: (percent) => {
             setProgress(percent);
             if (percent >= 100) {

@@ -147,11 +147,18 @@ export const api = {
 export async function uploadFile(
   kind: "pdf" | "image",
   file: File,
-  options?: { folder?: "directory"; onProgress?: (percent: number) => void },
+  options?: {
+    folder?: "directory" | "epaper";
+    batchId?: string;
+    onProgress?: (percent: number) => void;
+  },
 ): Promise<string> {
   const formData = new FormData();
   formData.append("file", file);
-  const query = options?.folder ? `?folder=${options.folder}` : "";
+  const params = new URLSearchParams();
+  if (options?.folder) params.set("folder", options.folder);
+  if (options?.batchId) params.set("batchId", options.batchId);
+  const query = params.toString() ? `?${params.toString()}` : "";
   const token = getToken();
 
   return new Promise<string>((resolve, reject) => {
