@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
@@ -30,17 +31,41 @@ export default function PDFViewerInner({
   onLoadSuccess,
   onLoadError,
 }: PDFViewerInnerProps) {
+  const [progress, setProgress] = useState<{ loaded: number; total: number } | null>(null);
+
+  const percent =
+    progress && progress.total > 0 ? Math.round((progress.loaded / progress.total) * 100) : null;
+  const loadedMb = progress ? (progress.loaded / 1024 / 1024).toFixed(1) : null;
+  const totalMb = progress ? (progress.total / 1024 / 1024).toFixed(1) : null;
+
   return (
     <Document
       file={fileUrl}
       options={documentOptions}
+      onLoadProgress={setProgress}
       onLoadSuccess={({ numPages }) => onLoadSuccess(numPages)}
       onLoadError={onLoadError}
       loading={
         <div className="flex items-center justify-center p-12">
-          <div className="text-center">
+          <div className="text-center w-64">
             <div className="w-10 h-10 border-4 border-newspaper-red border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-            <p className="text-sm text-muted">Loading PDF...</p>
+            <p className="text-sm text-muted">
+              {percent !== null ? `Loading PDF... ${percent}%` : "Loading PDF..."}
+            </p>
+            {loadedMb && totalMb && (
+              <>
+                <div className="h-1.5 w-full bg-border rounded-full overflow-hidden mt-2">
+                  <div
+                    className="h-full bg-newspaper-red transition-all duration-150"
+                    style={{ width: `${percent}%` }}
+                  />
+                </div>
+                <p className="text-xs text-muted mt-1.5">
+                  {loadedMb} / {totalMb} MB — this page has a large embedded
+                  image, so the first load can take a while
+                </p>
+              </>
+            )}
           </div>
         </div>
       }
