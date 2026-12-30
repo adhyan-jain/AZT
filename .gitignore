@@ -1,0 +1,6 @@
+# Local-only design extracts, sample issues, secrets
+/.local/
+.env
+.env.local
+__pycache__/
+.venv/
