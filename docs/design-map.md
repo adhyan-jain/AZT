@@ -32,8 +32,8 @@ Shell for all: `components/admin/admin-shell.tsx`; page parts in `components/adm
 | 01 Queue | `/admin/articles` | partial | Workflow states and filters; no assignee or topic |
 | 02 Quick article | `/admin/articles/new`, `/admin/articles/[id]` | partial | No delete draft |
 | 03 Media / phone handoff | `/admin/media` | landing | |
-| 04 Upload | `/admin/editions/new`, `/admin/editions/[id]` | partial | Resume, checks, cover, approve, release, replace the PDF of a live issue, withdraw; no import of stories from pages |
-| 05-07 Import and page checks | `/admin/checks` | landing | Needs import pipeline |
+| 04 Upload | `/admin/editions/new`, `/admin/editions/[id]` | partial | Resume, checks, cover, approve, release, replace the PDF of a live issue, withdraw; starts, lists, cancels and retries text extraction |
+| 05-07 Import and page checks | `/admin/imports/[id]` (from the issue page); `/admin/checks` | partial | Proof desk: page regions, edit, reorder, split, merge, exclude, verify, make drafts (`components/admin/desk-item.tsx`, `extraction-runs.tsx`). No list of all runs, so `/admin/checks` is still a landing page; no drawing of regions by hand or linking to an existing story. Built without comparing to the frames; awaiting approval |
 | 08 Schedule | none (`/admin/editions` lists issues; a story is scheduled from its editor) | not built | |
 | 09 Conflict | `/admin/articles/[id]` | built | |
 | 10 Revisions | `/admin/articles/[id]/revisions` | built | `/admin/changes` is still a landing page |

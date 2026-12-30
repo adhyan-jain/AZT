@@ -98,3 +98,78 @@ export type SearchResult = {
   editionLabel?: string;
   pageNumber?: number;
 };
+
+// --- Extraction and proof desk ---
+
+export type RunState = "QUEUED" | "RUNNING" | "REVIEW_READY" | "PARTIAL" | "COMPLETED" | "FAILED" | "CANCELLED";
+export type PageState = "PENDING" | "RUNNING" | "DONE" | "FAILED";
+export type CandidateState = "NEEDS_REVIEW" | "VERIFIED" | "EXCLUDED" | "DRAFT_CREATED" | "LINKED" | "SPLIT" | "MERGED";
+export type CandidateKind = "STORY" | "AD" | "NOTICE" | "UNCERTAIN";
+export type BlockRole = "HEADLINE" | "DECK" | "BYLINE" | "BODY" | "CAPTION" | "IMAGE";
+
+export type Counts = { total: number; needsReview: number; unresolved: number; ads: number; verified: number; excluded: number; drafted: number };
+export type Flag = { code: string; message?: string; messageHi?: string; page?: number };
+
+export type Block = {
+  id: number;
+  pageNumber: number;
+  /** [x0, y0, x1, y1] as fractions of the page, origin top left. */
+  bbox: [number, number, number, number];
+  role: BlockRole;
+  text: string;
+  source: "TEXT" | "OCR" | "MANUAL";
+  confidence: number | null;
+  order: number;
+};
+
+export type CandidateSummary = {
+  id: number;
+  runId: number;
+  state: CandidateState;
+  kind: CandidateKind;
+  title: string | null;
+  byline: string | null;
+  confidence: number | null;
+  flags: Flag[] | null;
+  order: number;
+  articleId: number | null;
+  version: number;
+  pages: number[];
+};
+
+export type Candidate = CandidateSummary & { blocks: Block[] };
+
+export type RunListItem = {
+  id: number;
+  editionFileId: number;
+  state: RunState;
+  createdAt: string;
+  pageCount: number;
+  pagesDone: number;
+  failedPages: number[];
+  counts: Counts;
+};
+
+export type Run = {
+  id: number;
+  editionFileId: number;
+  editionId: number;
+  state: RunState;
+  createdAt: string;
+  counts: Counts;
+  pages: { pageNumber: number; state: PageState; error: string | null; counts: Counts }[];
+  candidates: CandidateSummary[];
+};
+
+export type RunPage = {
+  runId: number;
+  runState: RunState;
+  pageNumber: number;
+  pageCount: number;
+  state: PageState;
+  error: string | null;
+  widthPt: number | null;
+  heightPt: number | null;
+  image: { preview: string; thumb: string };
+  candidates: Candidate[];
+};

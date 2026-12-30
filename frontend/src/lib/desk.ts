@@ -1,0 +1,75 @@
+import type { BlockRole, Candidate, CandidateKind, CandidateState, PageState, RunState } from "@/types/api";
+import type { Status } from "@/components/ui/chip";
+
+export const runStates: Record<RunState, [Status, string]> = {
+  QUEUED: ["processing", "कतार में"],
+  RUNNING: ["processing", "निष्कर्षण चल रहा है"],
+  REVIEW_READY: ["check", "जाँच के लिए तैयार"],
+  PARTIAL: ["importFailed", "अधूरा"],
+  COMPLETED: ["published", "जाँच पूरी"],
+  FAILED: ["importFailed", "विफल"],
+  CANCELLED: ["withdrawn", "रद्द"],
+};
+export const pageStates: Record<PageState, string> = { PENDING: "कतार में", RUNNING: "चल रहा है", DONE: "पढ़ा गया", FAILED: "विफल" };
+export const itemStates: Record<CandidateState, [Status, string]> = {
+  NEEDS_REVIEW: ["check", "जाँच बाकी"],
+  VERIFIED: ["approved", "सत्यापित"],
+  EXCLUDED: ["withdrawn", "हटाया गया"],
+  DRAFT_CREATED: ["draft", "ड्राफ़्ट बना"],
+  LINKED: ["draft", "खबर से जुड़ा"],
+  SPLIT: ["draft", "बाँटा गया"],
+  MERGED: ["draft", "जोड़ा गया"],
+};
+export const kinds: Record<CandidateKind, string> = { STORY: "खबर", AD: "विज्ञापन", NOTICE: "सूचना", UNCERTAIN: "तय नहीं" };
+export const roles: Record<BlockRole, string> = { HEADLINE: "शीर्षक", DECK: "उपशीर्षक", BYLINE: "लेखक", BODY: "मुख्य पाठ", CAPTION: "तस्वीर का विवरण", IMAGE: "तस्वीर" };
+
+export const isActive = (state: RunState) => state === "QUEUED" || state === "RUNNING";
+
+export const itemName = (c: { title: string | null; blocks?: Candidate["blocks"] }) =>
+  c.title || c.blocks?.find((b) => b.text.trim())?.text.trim().slice(0, 60) || "बिना शीर्षक";
+
+/** Below this the editor is asked to compare with the image. */
+export const unsure = (confidence: number | null) => confidence != null && confidence < 0.8;
+
+export type ItemDraft = {
+  title: string;
+  byline: string;
+  kind: CandidateKind;
+  blocks: { id: number; role: BlockRole; text: string }[];
+};
+
+export const toDraft = (c: Candidate): ItemDraft => ({
+  title: c.title ?? "",
+  byline: c.byline ?? "",
+  kind: c.kind,
+  blocks: c.blocks.map(({ id, role, text }) => ({ id, role, text })),
+});
+
+/**
+ * Only what the editor changed against the version they started from, so saving over a
+ * newer version keeps the other person's changes to everything else. Null when nothing changed.
+ */
+export function changes(base: ItemDraft, draft: ItemDraft) {
+  const out: Partial<Pick<ItemDraft, "title" | "byline" | "kind">> & { blocks?: { id: number; role?: BlockRole; text?: string; order?: number }[] } = {};
+  if (draft.title !== base.title) out.title = draft.title;
+  if (draft.byline !== base.byline) out.byline = draft.byline;
+  if (draft.kind !== base.kind) out.kind = draft.kind;
+  const moved = draft.blocks.some((b, i) => b.id !== base.blocks[i]?.id);
+  const blocks = draft.blocks.flatMap((b, order) => {
+    const old = base.blocks.find((o) => o.id === b.id);
+    const change = {
+      ...(b.role !== old?.role && { role: b.role }),
+      ...(b.text !== old?.text && { text: b.text }),
+      ...(moved && { order }),
+    };
+    return Object.keys(change).length ? [{ id: b.id, ...change }] : [];
+  });
+  if (blocks.length) out.blocks = blocks;
+  return Object.keys(out).length ? out : null;
+}
+
+export function move<T>(list: T[], from: number, by: -1 | 1) {
+  const next = [...list];
+  [next[from], next[from + by]] = [next[from + by], next[from]];
+  return next;
+}

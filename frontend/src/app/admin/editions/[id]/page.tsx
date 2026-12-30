@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import ActionDialog, { type Ask } from "@/components/admin/action-dialog";
+import ExtractionRuns from "@/components/admin/extraction-runs";
 import FileUpload from "@/components/admin/file-upload";
 import { ErrorState, LoadingState, Notice, PageHeader } from "@/components/admin/page-parts";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -153,6 +154,8 @@ export default function AdminEditionPage() {
             </a>
           </section>
         )}
+
+        {ready && <ExtractionRuns key={ready.id} fileId={ready.id} />}
 
         {blockers.length > 0 && (
           <Notice tone="warning">
