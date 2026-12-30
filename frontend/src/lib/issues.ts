@@ -6,9 +6,9 @@ export const formatDate = (value: string | Date, opts: Intl.DateTimeFormatOption
   new Intl.DateTimeFormat("hi-IN", { timeZone: TZ, ...opts }).format(new Date(value));
 
 /** endDate is exclusive (13th 00:00), so the last day covered is just before it. */
-export const lastDay = (e: Edition) => new Date(+new Date(e.endDate) - 1);
+export const lastDay = (e: Pick<Edition, "endDate">) => new Date(+new Date(e.endDate) - 1);
 
-export function issueRange(e: Edition): string {
+export function issueRange(e: Pick<Edition, "title" | "startDate" | "endDate">): string {
   if (!e.startDate || !e.endDate) return e.title;
   const year = (v: string) => formatDate(v, { year: "numeric" });
   const day: Intl.DateTimeFormatOptions = { day: "numeric", month: "long" };
@@ -30,4 +30,20 @@ export function currentIssue(editions: Edition[], now: Date = new Date()) {
   const edition = started[0];
   if (!edition) return null;
   return { edition, late: !!edition.endDate && day(lastDay(edition)) < day(now) };
+}
+
+const DAY = 86_400_000;
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+/** Default last day of an issue that starts on `start` (YYYY-MM-DD): one month later, minus a day. */
+export function defaultLastDay(start: string) {
+  const d = new Date(`${start}T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + 1);
+  return iso(new Date(d.getTime() - DAY));
+}
+
+/** Form dates (both inclusive) to the stored window: IST midnight, end exclusive. */
+export function issueWindow(start: string, last: string) {
+  const after = iso(new Date(new Date(`${last}T00:00:00Z`).getTime() + DAY));
+  return { startDate: `${start}T00:00:00+05:30`, endDate: `${after}T00:00:00+05:30` };
 }

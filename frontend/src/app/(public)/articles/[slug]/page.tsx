@@ -10,6 +10,7 @@ import { fetchArticle, fetchArticles, getImageUrl } from "@/lib/api";
 import { loadArticles } from "@/lib/content";
 import { formatDate, issueRange } from "@/lib/issues";
 import { correction, site } from "@/lib/nav";
+import { articleHtml } from "@/lib/sanitize";
 import { Article } from "@/types";
 import ShareActions from "./ShareActions";
 
@@ -128,7 +129,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
             <img src={getImageUrl(article.featuredImage)} alt="" width={1360} height={765} className="mb-4 aspect-video w-full bg-cream-dark object-cover" />
           )}
 
-          <div className="article-content" dangerouslySetInnerHTML={{ __html: article.content ?? "" }} />
+          <div className="article-content" dangerouslySetInnerHTML={{ __html: articleHtml(article.content ?? "") }} />
 
           <p className="mt-6 border-t border-border-dark pt-2">
             इस खबर में कोई गलती दिखी?{" "}

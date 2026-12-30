@@ -74,7 +74,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       </nav>
       </div>
 
-      <div className="on-dark sticky top-0 z-30 flex min-h-14 items-center justify-between bg-charcoal px-2 text-white md:hidden">
+      <header className="on-dark sticky top-0 z-30 flex min-h-14 items-center justify-between bg-charcoal px-2 text-white md:hidden">
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger aria-label="पूरा मेन्यू" className="flex size-11 items-center justify-center">
             <MenuIcon aria-hidden />
@@ -89,7 +89,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         <Link href="/" aria-label="वेबसाइट देखें" className="flex size-11 items-center justify-center">
           <Eye aria-hidden />
         </Link>
-      </div>
+      </header>
 
       <main id="main" className="min-w-0 p-4 pb-24 md:p-7">
         <OfflineState />

@@ -1,0 +1,23 @@
+import sanitizeHtml from "sanitize-html";
+
+const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Stored article body to safe HTML. Text typed without tags becomes paragraphs at blank lines. */
+export function articleHtml(content: string) {
+  const html = /<\/?[a-z][^>]*>/i.test(content)
+    ? content
+    : content
+        .split(/\n\s*\n/)
+        .filter((p) => p.trim())
+        .map((p) => `<p>${escape(p.trim()).replace(/\n/g, "<br>")}</p>`)
+        .join("");
+
+  return sanitizeHtml(html, {
+    allowedTags: ["p", "br", "h2", "h3", "h4", "ul", "ol", "li", "blockquote", "a", "img", "figure", "figcaption", "strong", "b", "em", "i"],
+    allowedAttributes: { a: ["href", "title", "rel"], img: ["src", "alt", "width", "height", "loading"] },
+    allowedSchemes: ["http", "https", "mailto", "tel"],
+    allowedSchemesByTag: { img: ["http", "https"] },
+    allowProtocolRelative: false,
+    transformTags: { h1: "h2", a: sanitizeHtml.simpleTransform("a", { rel: "noopener noreferrer nofollow" }) },
+  });
+}

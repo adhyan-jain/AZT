@@ -181,6 +181,16 @@
     color: var(--color-charcoal-light);
   }
 
+  .article-content a {
+    color: var(--color-newspaper-red);
+    text-decoration: underline;
+  }
+
+  .article-content figcaption {
+    color: var(--color-muted);
+    font-size: 0.85em;
+  }
+
   .article-content img {
     max-width: 100%;
     height: auto;

@@ -1,298 +1,252 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { api, uploadFile, errorMessage } from "@/lib/api";
-import TagPicker, { TaxonomyOption } from "@/components/TagPicker";
+import { useEffect, useState } from "react";
+import { Notice, PageHeader } from "@/components/admin/page-parts";
+import TagPicker, { type TaxonomyOption } from "@/components/TagPicker";
+import { Button } from "@/components/ui/button";
+import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/fields";
+import { useToast } from "@/components/ui/toast";
+import { api, errorMessage, errorStatus, uploadFile } from "@/lib/api";
+import { slugFrom } from "@/lib/slug";
+import { focusFirstInvalid, useUnsaved } from "@/lib/use-unsaved";
 
 interface EditionOption {
   id: number;
   title: string;
 }
 
+const NO_EDITION = "none";
+
+const empty = {
+  title: "",
+  slug: "",
+  excerpt: "",
+  content: "",
+  editionId: NO_EDITION,
+  pdfPageNumber: "",
+  standalone: false,
+  isHighlighted: false,
+};
+
+type Errors = Partial<Record<"title" | "slug" | "excerpt" | "content" | "pdfPageNumber", string>>;
+
 export default function NewArticlePage() {
   const router = useRouter();
-  const [title, setTitle] = useState("");
-  const [slug, setSlug] = useState("");
-  const [excerpt, setExcerpt] = useState("");
-  const [content, setContent] = useState("");
-  const [editionId, setEditionId] = useState("");
-  const [pdfPageNumber, setPdfPageNumber] = useState("");
-  const [standalone, setStandalone] = useState(false);
+  const toast = useToast();
+  const [form, setForm] = useState(empty);
+  // Used in the address when the title has no Latin letters.
+  const [fallbackSlug] = useState(() => `khabar-${Date.now().toString(36)}`);
+  const [slugEdited, setSlugEdited] = useState(false);
   const [imageFile, setImageFile] = useState<File | null>(null);
-  const [selectedRegions, setSelectedRegions] = useState<string[]>([]);
-  const [selectedCommunities, setSelectedCommunities] = useState<string[]>([]);
-  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
-  const [isPublished, setIsPublished] = useState(false);
-  const [isHighlighted, setIsHighlighted] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [message, setMessage] = useState("");
+  const [regionIds, setRegionIds] = useState<string[]>([]);
+  const [communityIds, setCommunityIds] = useState<string[]>([]);
+  const [categoryIds, setCategoryIds] = useState<string[]>([]);
+  const [errors, setErrors] = useState<Errors>({});
+  const [failure, setFailure] = useState("");
+  const [saving, setSaving] = useState<"publish" | "draft" | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const [editions, setEditions] = useState<EditionOption[]>([]);
   const [regions, setRegions] = useState<TaxonomyOption[]>([]);
   const [communities, setCommunities] = useState<TaxonomyOption[]>([]);
   const [categories, setCategories] = useState<TaxonomyOption[]>([]);
-  const [optionErrors, setOptionErrors] = useState<string[]>([]);
-  const [loadingOptions, setLoadingOptions] = useState(true);
+  const [optionsFailed, setOptionsFailed] = useState(false);
 
-  async function loadOptions() {
-    const results = await Promise.allSettled([
-      api.get<{ data: EditionOption[] }>("/api/editions"),
-      api.get<{ data: TaxonomyOption[] }>("/api/regions"),
-      api.get<{ data: TaxonomyOption[] }>("/api/communities"),
-      api.get<{ data: TaxonomyOption[] }>("/api/categories"),
-    ]);
-
-    const [editionsRes, regionsRes, communitiesRes, categoriesRes] = results;
-    const errors: string[] = [];
-    const labels = ["editions", "regions", "communities", "categories"];
-
-    if (editionsRes.status === "fulfilled") setEditions(editionsRes.value.data);
-    else errors.push(labels[0]);
-
-    if (regionsRes.status === "fulfilled") setRegions(regionsRes.value.data);
-    else errors.push(labels[1]);
-
-    if (communitiesRes.status === "fulfilled") setCommunities(communitiesRes.value.data);
-    else errors.push(labels[2]);
-
-    if (categoriesRes.status === "fulfilled") setCategories(categoriesRes.value.data);
-    else errors.push(labels[3]);
-
-    setOptionErrors(errors);
-    setLoadingOptions(false);
+  function loadOptions() {
+    const get = <T,>(path: string, set: (data: T[]) => void) => api.get<{ data: T[] }>(path).then((r) => set(r.data));
+    return Promise.all([
+      get("/api/editions", setEditions),
+      get("/api/regions", setRegions),
+      get("/api/communities", setCommunities),
+      get("/api/categories", setCategories),
+    ]).then(
+      () => setOptionsFailed(false),
+      () => setOptionsFailed(true),
+    );
   }
 
   useEffect(() => {
-    void Promise.resolve().then(loadOptions);
+    void loadOptions();
   }, []);
 
-  function handleTitleChange(value: string) {
-    setTitle(value);
-    const generated = value.toLowerCase().replace(/[^\w\s-]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-").trim();
-    setSlug(generated);
+  const dirty =
+    !saved &&
+    (!!(form.title || form.excerpt || form.content || imageFile) || regionIds.length + communityIds.length + categoryIds.length > 0);
+  useUnsaved(dirty);
+
+  const slug = slugEdited ? form.slug : slugFrom(form.title, fallbackSlug);
+  const change = (patch: Partial<typeof empty>) => {
+    setForm((f) => ({ ...f, ...patch }));
+    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !(k in patch))));
+  };
+
+  function validate(): Errors {
+    const found: Errors = {};
+    if (!form.title.trim()) found.title = "शीर्षक लिखिए।";
+    if (!form.content.trim()) found.content = "खबर लिखिए।";
+    if (!form.excerpt.trim()) found.excerpt = "दो-तीन पंक्तियों का सारांश लिखिए।";
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) found.slug = "पते में केवल छोटे अंग्रेज़ी अक्षर, अंक और - चलेंगे।";
+    if (form.pdfPageNumber && !/^[1-9]\d*$/.test(form.pdfPageNumber)) found.pdfPageNumber = "पृष्ठ संख्या 1 या उससे बड़ी होनी चाहिए।";
+    return found;
   }
 
-  function handleStandaloneChange(checked: boolean) {
-    setStandalone(checked);
-    if (checked) {
-      setEditionId("");
-      setPdfPageNumber("");
+  async function save(isPublished: boolean) {
+    if (saving) return;
+    const found = validate();
+    setErrors(found);
+    setFailure("");
+    if (Object.keys(found).length) {
+      if (found.excerpt || found.slug || found.pdfPageNumber) setMoreOpen(true);
+      focusFirstInvalid();
+      return;
     }
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setSubmitting(true);
-    setMessage("");
+    setSaving(isPublished ? "publish" : "draft");
     try {
       const featuredImage = imageFile ? await uploadFile("image", imageFile) : undefined;
-
+      const edition = form.standalone || form.editionId === NO_EDITION ? undefined : form.editionId;
       await api.post("/api/articles", {
-        title,
+        title: form.title.trim(),
         slug,
-        excerpt,
-        content,
+        excerpt: form.excerpt.trim(),
+        content: form.content,
         featuredImage,
-        editionId: standalone ? undefined : (editionId || undefined),
-        pdfPageNumber: standalone ? undefined : (pdfPageNumber || undefined),
-        standalone,
+        editionId: edition,
+        pdfPageNumber: form.standalone ? undefined : form.pdfPageNumber || undefined,
+        standalone: form.standalone,
         isPublished,
-        isHighlighted,
-        regionIds: selectedRegions,
-        communityIds: selectedCommunities,
-        categoryIds: selectedCategories,
+        isHighlighted: form.isHighlighted,
+        regionIds,
+        communityIds,
+        categoryIds,
       });
-
-      setMessage("Article created successfully!");
+      setSaved(true);
+      toast({ message: isPublished ? "खबर प्रकाशित हुई" : "मसौदा सहेजा गया" });
       router.push("/admin/articles");
     } catch (err) {
-      setMessage(errorMessage(err, "An error occurred."));
-    } finally {
-      setSubmitting(false);
+      if (errorStatus(err) === 409) {
+        setErrors({ slug: "यह पता पहले से किसी खबर का है। इसे बदलिए।" });
+        setMoreOpen(true);
+        focusFirstInvalid();
+      } else {
+        setFailure(errorMessage(err, "खबर सहेजी नहीं जा सकी। फिर कोशिश करें।"));
+      }
+      setSaving(null);
     }
   }
 
+  const tag = [...communities.filter((c) => communityIds.includes(String(c.id))), ...regions.filter((r) => regionIds.includes(String(r.id)))][0];
+
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6">
-      <nav className="text-sm text-muted mb-4">
-        <Link href="/admin" className="hover:text-newspaper-red">Admin</Link>
-        <span className="mx-2">›</span>
-        <Link href="/admin/articles" className="hover:text-newspaper-red">Articles</Link>
-        <span className="mx-2">›</span>
-        <span className="text-charcoal font-medium">New Article</span>
-      </nav>
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save(true);
+      }}
+    >
+      <PageHeader title="नई खबर" />
 
-      <h1 className="font-heading text-2xl font-bold text-charcoal mb-6">Write New Article</h1>
-
-      {optionErrors.length > 0 && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 text-sm mb-4 flex items-center justify-between gap-3">
-          <span>
-            Couldn&apos;t load {optionErrors.join(", ")} — the list below may be
-            incomplete. This is usually a slow/asleep database waking up; try again.
-          </span>
-          <button
-            type="button"
-            onClick={loadOptions}
-            className="shrink-0 px-3 py-1.5 bg-red-600 text-white text-xs font-semibold rounded hover:bg-red-700"
-          >
-            Retry
-          </button>
+      {optionsFailed && (
+        <div className="mb-4">
+          <Notice tone="warning" action={<Button variant="secondary" onClick={loadOptions}>फिर कोशिश करें</Button>}>
+            अंक और विषयों की सूची पूरी लोड नहीं हुई।
+          </Notice>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-5">
-        {/* Title */}
-        <div>
-          <label htmlFor="article-title" className="block text-sm font-semibold text-charcoal mb-1">Title *</label>
-          <input id="article-title" type="text" required value={title} onChange={(e) => handleTitleChange(e.target.value)}
-            placeholder="Article title" className="w-full border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red" />
-        </div>
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Field label="शीर्षक" error={errors.title} help={form.title ? `${[...form.title].length} अक्षर` : undefined}>
+            {(p) => (
+              <Textarea {...p} rows={2} value={form.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, " ") })} className="font-heading text-headline-story" />
+            )}
+          </Field>
 
-        {/* Slug */}
-        <div>
-          <label htmlFor="article-slug" className="block text-sm font-semibold text-charcoal mb-1">Slug</label>
-          <input id="article-slug" type="text" value={slug} onChange={(e) => setSlug(e.target.value)}
-            className="w-full border border-border px-3 py-2 text-sm bg-cream-dark font-mono focus:outline-none focus:border-newspaper-red" />
-          <p className="text-xs text-muted mt-1">URL: /articles/{slug || "..."}</p>
-        </div>
+          <Field label="खबर" error={errors.content} help="नया अनुच्छेद शुरू करने के लिए बीच में एक पंक्ति खाली छोड़ें।">
+            {(p) => <Textarea {...p} rows={12} value={form.content} onChange={(e) => change({ content: e.target.value })} className="leading-[1.9]" />}
+          </Field>
 
-        {/* Excerpt */}
-        <div>
-          <label htmlFor="article-excerpt" className="block text-sm font-semibold text-charcoal mb-1">Summary *</label>
-          <textarea id="article-excerpt" rows={2} required value={excerpt} onChange={(e) => setExcerpt(e.target.value)}
-            placeholder="Brief summary of the article..." className="w-full border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red resize-vertical" />
-        </div>
+          <Field label="तस्वीर (ज़रूरी नहीं)">
+            {(p) => <Input {...p} type="file" accept="image/*" onChange={(e) => setImageFile(e.target.files?.[0] ?? null)} />}
+          </Field>
 
-        {/* Content */}
-        <div>
-          <label htmlFor="article-content" className="block text-sm font-semibold text-charcoal mb-1">
-            Content * <span className="text-xs text-muted font-normal">(HTML supported)</span>
-          </label>
-          <textarea id="article-content" rows={10} required value={content} onChange={(e) => setContent(e.target.value)}
-            placeholder="<p>Write the full article content here...</p>" className="w-full border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red resize-vertical font-mono" />
-        </div>
+          <TagPicker label="समाज" options={communities} selectedIds={communityIds} onSelectedChange={setCommunityIds} onOptionsChange={setCommunities} endpoint="/api/communities" />
+          <TagPicker label="इलाका" options={regions} selectedIds={regionIds} onSelectedChange={setRegionIds} onOptionsChange={setRegions} endpoint="/api/regions" />
+          <TagPicker label="विषय" options={categories} selectedIds={categoryIds} onSelectedChange={setCategoryIds} onOptionsChange={setCategories} endpoint="/api/categories" />
 
-        {/* Featured Image */}
-        <div>
-          <label htmlFor="article-image" className="block text-sm font-semibold text-charcoal mb-1">Featured Image</label>
-          <input id="article-image" type="file" accept="image/*"
-            onChange={(e) => setImageFile(e.target.files?.[0] || null)}
-            className="w-full border border-border px-3 py-2 text-sm bg-white file:mr-3 file:py-1 file:px-3 file:border-0 file:bg-charcoal file:text-white file:text-xs file:font-semibold file:cursor-pointer" />
-        </div>
-
-        {/* Standalone toggle */}
-        <div className="flex items-start gap-3 bg-cream-dark border border-border px-4 py-3">
-          <input
-            id="article-standalone"
-            type="checkbox"
-            checked={standalone}
-            onChange={(e) => handleStandaloneChange(e.target.checked)}
-            className="mt-0.5"
-          />
-          <label htmlFor="article-standalone" className="text-sm text-charcoal">
-            <span className="font-semibold">This article doesn&apos;t belong to any Digital Paper edition.</span>
-            <br />
-            <span className="text-xs text-muted">
-              Use this for web-only stories that will never be added to a PDF
-              edition. Leave unchecked if the edition just hasn&apos;t been
-              published yet — you can tag it later from the article list.
-            </span>
-          </label>
-        </div>
-
-        {/* Edition + PDF Page */}
-        {!standalone && (
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="article-edition" className="block text-sm font-semibold text-charcoal mb-1">
-                Edition <span className="text-xs text-muted font-normal">(optional — tag later if not yet published)</span>
-              </label>
-              <select id="article-edition" value={editionId} onChange={(e) => setEditionId(e.target.value)}
-                disabled={loadingOptions}
-                className="w-full border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red disabled:opacity-50">
-                <option value="">No edition yet...</option>
-                {editions.map((ed) => (
-                  <option key={ed.id} value={ed.id}>{ed.title}</option>
-                ))}
-              </select>
+          <details open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)} className="border border-border bg-paper px-4">
+            <summary className="min-h-12 cursor-pointer py-3 font-bold">और जानकारी: सारांश, अंक, पृष्ठ और पता</summary>
+            <div className="flex flex-col gap-4 pb-4">
+              <Field label="सारांश" error={errors.excerpt}>
+                {(p) => <Textarea {...p} rows={3} value={form.excerpt} onChange={(e) => change({ excerpt: e.target.value })} />}
+              </Field>
+              <Checkbox label="यह खबर किसी छपे अंक की नहीं है" checked={form.standalone} onCheckedChange={(v) => change({ standalone: v === true })} />
+              {!form.standalone && (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="अंक">
+                    {(p) => (
+                      <Select
+                        {...p}
+                        value={form.editionId}
+                        onValueChange={(editionId) => change({ editionId })}
+                        options={[{ value: NO_EDITION, label: "अभी तय नहीं" }, ...editions.map((ed) => ({ value: String(ed.id), label: ed.title }))]}
+                      />
+                    )}
+                  </Field>
+                  <Field label="छपा पृष्ठ" error={errors.pdfPageNumber}>
+                    {(p) => <Input {...p} inputMode="numeric" value={form.pdfPageNumber} onChange={(e) => change({ pdfPageNumber: e.target.value })} />}
+                  </Field>
+                </div>
+              )}
+              <Field label="खबर का पता (अंग्रेज़ी में)" error={errors.slug} help={`/articles/${slug}`}>
+                {(p) => (
+                  <Input
+                    {...p}
+                    value={slug}
+                    spellCheck={false}
+                    onChange={(e) => {
+                      setSlugEdited(true);
+                      change({ slug: e.target.value });
+                    }}
+                  />
+                )}
+              </Field>
+              <Checkbox label="मुखपृष्ठ पर सबसे ऊपर दिखाएँ" checked={form.isHighlighted} onCheckedChange={(v) => change({ isHighlighted: v === true })} />
             </div>
-            <div>
-              <label htmlFor="article-page" className="block text-sm font-semibold text-charcoal mb-1">PDF Page Number</label>
-              <input id="article-page" type="number" min={1} value={pdfPageNumber} onChange={(e) => setPdfPageNumber(e.target.value)}
-                placeholder="e.g. 5" className="w-full border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red" />
-            </div>
+          </details>
+        </div>
+
+        <aside aria-label="झलक" className="min-w-0">
+          <p className="mb-1.5 font-bold">मोबाइल पर ऐसी दिखेगी</p>
+          <div className="break-words border border-border-dark p-4">
+            {tag && <p className="text-meta font-bold text-newspaper-red">{tag.name}</p>}
+            <p className="font-heading text-headline-story">{form.title || "शीर्षक यहाँ दिखेगा"}</p>
+            <p className="mt-2 line-clamp-12 whitespace-pre-line leading-[1.9]">{form.content.replace(/<[^>]*>/g, "")}</p>
+          </div>
+        </aside>
+      </div>
+
+      <div className="mt-8 border-t-2 border-charcoal pt-4">
+        {failure && (
+          <div className="mb-4">
+            <Notice tone="error">{failure}</Notice>
           </div>
         )}
-
-        {/* Regions */}
-        <TagPicker
-          label="Region"
-          options={regions}
-          selectedIds={selectedRegions}
-          onSelectedChange={setSelectedRegions}
-          onOptionsChange={setRegions}
-          endpoint="/api/regions"
-          chipClassName="bg-newspaper-red text-white border-newspaper-red"
-        />
-
-        {/* Communities */}
-        <TagPicker
-          label="Community"
-          options={communities}
-          selectedIds={selectedCommunities}
-          onSelectedChange={setSelectedCommunities}
-          onOptionsChange={setCommunities}
-          endpoint="/api/communities"
-          chipClassName="bg-gold text-white border-gold"
-        />
-
-        {/* Categories */}
-        <TagPicker
-          label="Categories"
-          options={categories}
-          selectedIds={selectedCategories}
-          onSelectedChange={setSelectedCategories}
-          onOptionsChange={setCategories}
-          endpoint="/api/categories"
-          chipClassName="bg-charcoal text-white border-charcoal"
-        />
-
-        {/* Publish toggle */}
-        <div className="flex items-center gap-3">
-          <label htmlFor="article-publish" className="text-sm font-semibold text-charcoal">Publish</label>
-          <button id="article-publish" type="button" onClick={() => setIsPublished(!isPublished)}
-            className={`w-12 h-6 rounded-full relative transition-colors ${isPublished ? "bg-newspaper-red" : "bg-border"}`}>
-            <span className={`block w-5 h-5 bg-white rounded-full absolute top-0.5 transition-transform ${isPublished ? "translate-x-6" : "translate-x-0.5"}`} />
-          </button>
-          <span className="text-xs text-muted">{isPublished ? "Yes" : "No"}</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" busy={saving === "publish"} disabled={saving === "draft"}>
+            अभी प्रकाशित करें
+          </Button>
+          <Button variant="secondary" busy={saving === "draft"} disabled={saving === "publish"} onClick={() => save(false)}>
+            मसौदा सहेजें
+          </Button>
+          <Button asChild variant="text" className="sm:ml-auto">
+            <Link href="/admin/articles">रद्द करें</Link>
+          </Button>
         </div>
-
-        {/* Highlight toggle */}
-        <div className="flex items-center gap-3">
-          <label htmlFor="article-highlight" className="text-sm font-semibold text-charcoal">Highlight this article</label>
-          <button id="article-highlight" type="button" onClick={() => setIsHighlighted(!isHighlighted)}
-            className={`w-12 h-6 rounded-full relative transition-colors ${isHighlighted ? "bg-newspaper-red" : "bg-border"}`}>
-            <span className={`block w-5 h-5 bg-white rounded-full absolute top-0.5 transition-transform ${isHighlighted ? "translate-x-6" : "translate-x-0.5"}`} />
-          </button>
-          <span className="text-xs text-muted">{isHighlighted ? "Yes" : "No"}</span>
-        </div>
-
-        {/* Message */}
-        {message && <div className="bg-cream-dark border border-border px-4 py-3 text-sm">{message}</div>}
-
-        {/* Submit */}
-        <div className="flex gap-3">
-          <button type="submit" disabled={submitting}
-            className="bg-newspaper-red text-white px-6 py-2.5 text-sm font-semibold hover:bg-newspaper-red-dark transition-colors disabled:opacity-50">
-            {submitting ? "Saving..." : "Create Article"}
-          </button>
-          <Link href="/admin/articles" className="px-6 py-2.5 text-sm font-medium text-muted border border-border hover:bg-cream-dark transition-colors">
-            Cancel
-          </Link>
-        </div>
-      </form>
-    </div>
+      </div>
+    </form>
   );
 }

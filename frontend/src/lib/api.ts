@@ -93,6 +93,8 @@ class ApiError extends Error {
   }
 }
 
+export const errorStatus = (err: unknown) => (err instanceof ApiError ? err.status : undefined);
+
 export const errorMessage = (err: unknown, fallback: string) => (err instanceof Error && err.message) || fallback;
 
 /** Reads the message from an error body, in the contract shape or the older flat one. */

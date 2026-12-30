@@ -1,7 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { Lock, Plus } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import ConfirmDialog from "@/components/admin/confirm-dialog";
+import { DataTable, ErrorState, PageHeader, type Column } from "@/components/admin/page-parts";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Field, Input } from "@/components/ui/fields";
+import { useToast } from "@/components/ui/toast";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
@@ -10,170 +16,158 @@ interface AdminUser {
   email: string;
   name: string | null;
   role: "ADMIN" | "VIEWER";
-  createdAt: string;
 }
 
-export default function AdminUsersPage() {
-  const { user: currentUser } = useAuth();
-  const [users, setUsers] = useState<AdminUser[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+const roles = { ADMIN: "संपादक", VIEWER: "पाठक" };
 
+function AddPerson({ onDone }: { onDone: (email: string) => void }) {
   const [email, setEmail] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [formMessage, setFormMessage] = useState("");
-  const [formError, setFormError] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  async function load() {
-    try {
-      const res = await api.get<{ data: AdminUser[] }>("/api/users");
-      setUsers(res.data);
-    } catch (err) {
-      setError(errorMessage(err, "Could not load users."));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    void Promise.resolve().then(load);
-  }, []);
-
-  async function handlePromote(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setSubmitting(true);
-    setFormMessage("");
-    setFormError("");
+    if (busy) return;
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError("सही ईमेल लिखिए।");
+    setBusy(true);
     try {
-      const res = await api.put<{ data: AdminUser }>("/api/users/role", {
-        email: email.trim(),
-        role: "ADMIN",
-      });
-      setFormMessage(`${res.data.email} is now an admin.`);
-      setEmail("");
-      await load();
+      await api.put("/api/users/role", { email: email.trim(), role: "ADMIN" });
+      onDone(email.trim());
     } catch (err) {
-      setFormError(errorMessage(err, "Could not update access."));
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function handleRevoke(target: AdminUser) {
-    if (!confirm(`Remove admin access from ${target.email}?`)) return;
-    try {
-      await api.put("/api/users/role", { email: target.email, role: "VIEWER" });
-      await load();
-    } catch (err) {
-      alert(errorMessage(err, "Could not update access."));
+      setError(errorMessage(err, "अनुमति नहीं दी जा सकी।"));
+      setBusy(false);
     }
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6">
-      <nav className="text-sm text-muted mb-4">
-        <Link href="/admin" className="hover:text-newspaper-red">
-          Admin
-        </Link>
-        <span className="mx-2">›</span>
-        <span className="text-charcoal font-medium">Users</span>
-      </nav>
+    <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+      <Field label="ईमेल" error={error}>
+        {(p) => (
+          <Input
+            {...p}
+            type="email"
+            autoComplete="off"
+            spellCheck={false}
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setError("");
+            }}
+          />
+        )}
+      </Field>
+      <Button type="submit" busy={busy}>
+        संपादक बनाएँ
+      </Button>
+    </form>
+  );
+}
 
-      <h1 className="font-heading text-2xl font-bold text-charcoal mb-2">
-        Admin Access
-      </h1>
-      <p className="text-muted mb-6 text-sm">
-        Grant admin access to an account by email. The person must already
-        have signed up — this doesn&apos;t create an account for them.
-      </p>
+export default function AdminUsersPage() {
+  const { user: me } = useAuth();
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [state, setState] = useState<"loading" | "ready">("loading");
+  const [error, setError] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [doomed, setDoomed] = useState<AdminUser | null>(null);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
 
-      <form onSubmit={handlePromote} className="flex flex-col sm:flex-row gap-2 mb-4">
-        <input
-          type="email"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="someone@example.com"
-          className="flex-1 border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red"
-        />
-        <button
-          type="submit"
-          disabled={submitting}
-          className="bg-newspaper-red text-white px-5 py-2 text-sm font-semibold hover:bg-newspaper-red-dark transition-colors disabled:opacity-50"
-        >
-          {submitting ? "Saving..." : "Make Admin"}
-        </button>
-      </form>
+  const load = useCallback(
+    () =>
+      api.get<{ data: AdminUser[] }>("/api/users").then(
+        (res) => {
+          setUsers(res.data);
+          setError("");
+          setState("ready");
+        },
+        (err) => {
+          setError(errorMessage(err, "लोगों की सूची लोड नहीं हो सकी।"));
+          setState("ready");
+        },
+      ),
+    [],
+  );
 
-      {formMessage && (
-        <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-2.5 text-sm mb-4">
-          {formMessage}
-        </div>
-      )}
-      {formError && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2.5 text-sm mb-4">
-          {formError}
-        </div>
-      )}
-      {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2.5 text-sm mb-4">
-          {error}
-        </div>
-      )}
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-      {loading ? (
-        <p className="text-center text-muted py-12">Loading...</p>
+  async function revoke() {
+    if (!doomed) return;
+    setBusy(true);
+    try {
+      await api.put("/api/users/role", { email: doomed.email, role: "VIEWER" });
+      toast({ message: "संपादन की अनुमति हटा दी गई" });
+      await load();
+    } catch (err) {
+      toast({ message: errorMessage(err, "अनुमति हटाई नहीं जा सकी।") });
+    } finally {
+      setBusy(false);
+      setDoomed(null);
+    }
+  }
+
+  const columns: Column<AdminUser>[] = [
+    {
+      label: "नाम",
+      plain: true,
+      cell: (u) => (
+        <>
+          <span className="block font-bold">{u.name || u.email}</span>
+          {u.name && <span className="block break-all text-meta text-muted">{u.email}</span>}
+        </>
+      ),
+    },
+    { label: "काम", cell: (u) => roles[u.role] },
+    {
+      label: "बदलाव",
+      plain: true,
+      cell: (u) =>
+        u.id === me?.id ? (
+          <span className="inline-flex items-center gap-1.5 text-meta text-muted">
+            <Lock aria-hidden className="size-4" /> यह आप हैं
+          </span>
+        ) : u.role === "ADMIN" ? (
+          <Button variant="text" onClick={() => setDoomed(u)} aria-label={`${u.name || u.email} की अनुमति हटाएँ`}>
+            हटाएँ
+          </Button>
+        ) : null,
+    },
+  ];
+
+  return (
+    <>
+      <PageHeader title="लोग और अनुमति" text="जिसे जोड़ना है उसका खाता पहले से बना होना चाहिए।">
+        <Button onClick={() => setAdding(true)}>
+          <Plus aria-hidden className="size-5" /> व्यक्ति जोड़ें
+        </Button>
+      </PageHeader>
+      {error ? (
+        <ErrorState message={error} onRetry={load} />
       ) : (
-        <div className="border border-border overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-cream-dark">
-              <tr>
-                <th className="text-left px-4 py-2.5 font-semibold text-charcoal">Email</th>
-                <th className="text-left px-4 py-2.5 font-semibold text-charcoal">Name</th>
-                <th className="text-left px-4 py-2.5 font-semibold text-charcoal">Role</th>
-                <th className="text-left px-4 py-2.5 font-semibold text-charcoal">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => (
-                <tr key={u.id} className="border-t border-border">
-                  <td className="px-4 py-2.5 font-medium">{u.email}</td>
-                  <td className="px-4 py-2.5 text-muted">{u.name || "—"}</td>
-                  <td className="px-4 py-2.5">
-                    {u.role === "ADMIN" ? (
-                      <span className="text-xs bg-newspaper-red text-white px-2 py-0.5 font-medium rounded">
-                        Admin
-                      </span>
-                    ) : (
-                      <span className="text-xs bg-cream-dark text-muted px-2 py-0.5 font-medium rounded">
-                        Viewer
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    {u.role === "ADMIN" ? (
-                      <button
-                        onClick={() => handleRevoke(u)}
-                        disabled={u.id === currentUser?.id}
-                        className="text-xs text-red-600 hover:underline disabled:opacity-40 disabled:cursor-not-allowed"
-                        title={u.id === currentUser?.id ? "You can't remove your own access" : undefined}
-                      >
-                        Remove admin
-                      </button>
-                    ) : (
-                      <span className="text-xs text-muted">—</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable caption="लोग और उनकी अनुमति" columns={columns} rows={users} rowKey={(u) => u.id} state={state} empty={{ title: "अभी कोई नहीं है" }} />
       )}
-
-      {!loading && users.length === 0 && (
-        <p className="text-center text-muted py-12">No users yet.</p>
-      )}
-    </div>
+      <Dialog open={adding} onOpenChange={setAdding}>
+        <DialogContent title="व्यक्ति जोड़ें">
+          <AddPerson
+            onDone={(email) => {
+              setAdding(false);
+              toast({ message: `${email} अब संपादक हैं` });
+              void load();
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+      <ConfirmDialog
+        open={!!doomed}
+        title="अनुमति हटाएँ?"
+        text={`${doomed?.email} अब खबरें और अंक नहीं बदल सकेंगे।`}
+        confirmLabel="अनुमति हटाएँ"
+        busy={busy}
+        onConfirm={revoke}
+        onClose={() => setDoomed(null)}
+      />
+    </>
   );
 }

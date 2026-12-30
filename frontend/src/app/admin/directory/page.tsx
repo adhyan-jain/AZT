@@ -1,283 +1,207 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { api, uploadFile, errorMessage } from "@/lib/api";
+import { Plus } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import ConfirmDialog from "@/components/admin/confirm-dialog";
+import { DataTable, ErrorState, Notice, PageHeader, type Column } from "@/components/admin/page-parts";
+import UploadSteps, { type UploadState } from "@/components/admin/upload-steps";
+import { Button, buttonClass } from "@/components/ui/button";
+import { Field, Input, Textarea } from "@/components/ui/fields";
+import { useToast } from "@/components/ui/toast";
+import { api, errorMessage, getPdfUrl, uploadFile } from "@/lib/api";
+import { formatDate } from "@/lib/issues";
+import { focusFirstInvalid, useUnsaved } from "@/lib/use-unsaved";
 
-interface DirectoryRelease {
+interface Release {
   id: number;
   title: string;
-  slug: string;
   description: string | null;
   releaseDate: string | null;
   pdfUrl: string;
-  createdAt: string;
 }
 
-export default function AdminDirectoryPage() {
-  const [releases, setReleases] = useState<DirectoryRelease[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+const empty = { title: "", description: "", releaseDate: "" };
 
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [releaseDate, setReleaseDate] = useState("");
+function ReleaseForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+  const [form, setForm] = useState(empty);
   const [pdfFile, setPdfFile] = useState<File | null>(null);
-  const [showForm, setShowForm] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [stage, setStage] = useState("");
-  const [progress, setProgress] = useState(0);
-  const [formError, setFormError] = useState("");
+  const [errors, setErrors] = useState<{ title?: string; pdf?: string }>({});
+  const [failure, setFailure] = useState("");
+  const [upload, setUpload] = useState<UploadState | null>(null);
+  const toast = useToast();
+  const dirty = !!(form.title || form.description || form.releaseDate || pdfFile);
+  useUnsaved(dirty);
 
-  async function load() {
-    try {
-      const res = await api.get<{ data: DirectoryRelease[] }>("/api/directory");
-      setReleases(res.data);
-    } catch (err) {
-      setError(errorMessage(err, "Could not load directory releases."));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    void Promise.resolve().then(load);
-  }, []);
-
-  function resetForm() {
-    setTitle("");
-    setDescription("");
-    setReleaseDate("");
-    setPdfFile(null);
-    setFormError("");
-    setStage("");
-    setProgress(0);
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!pdfFile) {
-      setFormError("Please select a PDF file.");
-      return;
-    }
-    setSubmitting(true);
-    setFormError("");
+    if (upload) return;
+    const found = {
+      title: form.title.trim() ? undefined : "नाम लिखिए।",
+      pdf: pdfFile ? undefined : "PDF चुनिए।",
+    };
+    setErrors(found);
+    setFailure("");
+    if (!pdfFile || found.title) return void focusFirstInvalid();
     try {
-      const pdfSizeMb = (pdfFile.size / 1024 / 1024).toFixed(1);
-      setStage(`Uploading PDF to server (${pdfSizeMb} MB)...`);
-      const pdfUrl = await uploadFile("pdf", pdfFile, {
-        folder: "directory",
-        onProgress: (percent) => {
-          setProgress(percent);
-          if (percent >= 100) {
-            setStage(`Saving to cloud storage (${pdfSizeMb} MB)...`);
-          }
-        },
-      });
-
-      setStage("Saving release...");
+      setUpload({ step: 0, percent: 0 });
+      const pdfUrl = await uploadFile("pdf", pdfFile, { folder: "directory", onProgress: (percent) => setUpload({ step: 0, percent }) });
+      setUpload({ step: 1, percent: 0 });
       await api.post("/api/directory", {
-        title,
-        description: description || undefined,
-        releaseDate: releaseDate || undefined,
+        title: form.title.trim(),
+        description: form.description || undefined,
+        releaseDate: form.releaseDate || undefined,
         pdfUrl,
       });
-
-      resetForm();
-      setShowForm(false);
-      await load();
+      toast({ message: "निर्देशिका जोड़ दी गई" });
+      onDone();
     } catch (err) {
-      setFormError(errorMessage(err, "Could not create release."));
-    } finally {
-      setSubmitting(false);
-      setStage("");
-    }
-  }
-
-  async function handleDelete(id: number) {
-    if (!confirm("Delete this directory release? This can't be undone.")) return;
-    try {
-      await api.delete(`/api/directory/${id}`);
-      setReleases((prev) => prev.filter((r) => r.id !== id));
-    } catch (err) {
-      alert(errorMessage(err, "Error deleting release."));
+      setUpload(null);
+      setFailure(errorMessage(err, "निर्देशिका जोड़ी नहीं जा सकी।"));
     }
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-6">
-      <nav className="text-sm text-muted mb-4">
-        <Link href="/admin" className="hover:text-newspaper-red">
-          Admin
-        </Link>
-        <span className="mx-2">›</span>
-        <span className="text-charcoal font-medium">Directory</span>
-      </nav>
+    <form noValidate onSubmit={submit} className="mb-6 flex max-w-2xl flex-col gap-4 border border-border bg-paper p-5">
+      <h2 className="font-heading text-headline-list">नई निर्देशिका</h2>
+      {failure && <Notice tone="error">{failure}</Notice>}
+      <Field label="नाम" error={errors.title}>
+        {(p) => <Input {...p} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />}
+      </Field>
+      <Field label="विवरण (ज़रूरी नहीं)">
+        {(p) => <Textarea {...p} rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />}
+      </Field>
+      <Field label="जारी होने की तारीख (ज़रूरी नहीं)">
+        {(p) => <Input {...p} type="date" value={form.releaseDate} onChange={(e) => setForm({ ...form, releaseDate: e.target.value })} />}
+      </Field>
+      <Field label="PDF" error={errors.pdf}>
+        {(p) => <Input {...p} type="file" accept="application/pdf" onChange={(e) => setPdfFile(e.target.files?.[0] ?? null)} />}
+      </Field>
+      {upload && <UploadSteps steps={["PDF अपलोड", "निर्देशिका सहेजना"]} state={upload} />}
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" busy={!!upload}>
+          प्रकाशित करें
+        </Button>
+        {!upload && (
+          <Button variant="secondary" onClick={() => (!dirty || window.confirm("भरी हुई जानकारी हट जाएगी। रद्द करें?")) && onCancel()}>
+            रद्द करें
+          </Button>
+        )}
+      </div>
+    </form>
+  );
+}
 
-      <h1 className="text-3xl sm:text-4xl font-bold text-newspaper-red mb-2">
-        Admin — Directory Management
-      </h1>
-      <p className="text-muted mb-6">
-        Publish a new Directory PDF release: a title, optional description,
-        release date, and the PDF file.
-      </p>
+export default function AdminDirectoryPage() {
+  const [releases, setReleases] = useState<Release[]>([]);
+  const [state, setState] = useState<"loading" | "ready">("loading");
+  const [error, setError] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [doomed, setDoomed] = useState<Release | null>(null);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
 
-      {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2.5 text-sm mb-4">
-          {error}
+  const load = useCallback(
+    () =>
+      api.get<{ data: Release[] }>("/api/directory").then(
+        (res) => {
+          setReleases(res.data);
+          setError("");
+          setState("ready");
+        },
+        (err) => {
+          setError(errorMessage(err, "निर्देशिका लोड नहीं हो सकी।"));
+          setState("ready");
+        },
+      ),
+    [],
+  );
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function remove() {
+    if (!doomed) return;
+    setBusy(true);
+    try {
+      await api.delete(`/api/directory/${doomed.id}`);
+      setReleases((all) => all.filter((r) => r.id !== doomed.id));
+      toast({ message: "निर्देशिका मिटा दी गई" });
+    } catch (err) {
+      toast({ message: errorMessage(err, "मिटाया नहीं जा सका।") });
+    } finally {
+      setBusy(false);
+      setDoomed(null);
+    }
+  }
+
+  const columns: Column<Release>[] = [
+    {
+      label: "नाम",
+      plain: true,
+      cell: (r) => (
+        <>
+          <span className="font-heading text-headline-list">{r.title}</span>
+          {r.description && <span className="block text-meta text-muted">{r.description}</span>}
+        </>
+      ),
+    },
+    { label: "तारीख", cell: (r) => (r.releaseDate ? formatDate(r.releaseDate) : "तय नहीं") },
+    {
+      label: "काम",
+      plain: true,
+      cell: (r) => (
+        <div className="flex flex-wrap gap-2">
+          <a href={getPdfUrl(r.pdfUrl)} target="_blank" rel="noreferrer" className={buttonClass("secondary")} aria-label={`${r.title} की PDF देखें`}>
+            PDF देखें
+          </a>
+          <Button variant="text" onClick={() => setDoomed(r)} aria-label={`${r.title} मिटाएँ`}>
+            मिटाएँ
+          </Button>
         </div>
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <PageHeader title="निर्देशिका">
+        {!adding && (
+          <Button onClick={() => setAdding(true)}>
+            <Plus aria-hidden className="size-5" /> नई निर्देशिका
+          </Button>
+        )}
+      </PageHeader>
+      {adding && (
+        <ReleaseForm
+          onCancel={() => setAdding(false)}
+          onDone={() => {
+            setAdding(false);
+            void load();
+          }}
+        />
       )}
-
-      {showForm ? (
-        <form onSubmit={handleSubmit} className="bg-cream border-2 border-newspaper-red p-4 sm:p-6 mb-8 space-y-4">
-          <div>
-            <label htmlFor="dir-title" className="block text-sm font-semibold text-charcoal mb-1">
-              Title *
-            </label>
-            <input
-              id="dir-title"
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Directory Release — July 2026"
-              className="w-full border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="dir-description" className="block text-sm font-semibold text-charcoal mb-1">
-              Description
-            </label>
-            <textarea
-              id="dir-description"
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="What's in this release..."
-              className="w-full border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red resize-vertical"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="dir-date" className="block text-sm font-semibold text-charcoal mb-1">
-              Release Date
-            </label>
-            <input
-              id="dir-date"
-              type="date"
-              value={releaseDate}
-              onChange={(e) => setReleaseDate(e.target.value)}
-              className="w-full sm:w-64 border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="dir-pdf" className="block text-sm font-semibold text-charcoal mb-1">
-              PDF *
-            </label>
-            <input
-              id="dir-pdf"
-              type="file"
-              accept=".pdf"
-              required
-              onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
-              className="w-full border border-border px-3 py-2 text-sm bg-white file:mr-3 file:py-1 file:px-3 file:border-0 file:bg-newspaper-red file:text-white file:text-xs file:font-semibold file:cursor-pointer"
-            />
-          </div>
-
-          {submitting && stage && (
-            <div className="bg-white border border-border px-4 py-3 text-sm space-y-2">
-              <p className="text-charcoal">{stage}</p>
-              <div className="h-1.5 w-full bg-border rounded-full overflow-hidden">
-                <div
-                  className={`h-full bg-newspaper-red transition-all duration-150 ${
-                    progress >= 100 ? "animate-pulse" : ""
-                  }`}
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-            </div>
-          )}
-
-          {formError && (
-            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2.5 text-sm">
-              {formError}
-            </div>
-          )}
-
-          <div className="flex gap-3">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="bg-newspaper-red text-white px-6 py-2.5 text-sm font-semibold hover:bg-newspaper-red-dark transition-colors disabled:opacity-50"
-            >
-              {submitting ? (stage || "Saving...") : "Publish Release"}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowForm(false);
-                resetForm();
-              }}
-              disabled={submitting}
-              className="px-6 py-2.5 text-sm font-medium text-muted border border-border hover:bg-cream-dark transition-colors"
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
+      {error ? (
+        <ErrorState message={error} onRetry={load} />
       ) : (
-        <button
-          onClick={() => setShowForm(true)}
-          className="mb-8 px-6 py-2 bg-newspaper-red text-white rounded hover:bg-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-newspaper-red"
-        >
-          + New Directory Release
-        </button>
+        <DataTable
+          caption="प्रकाशित निर्देशिकाएँ"
+          columns={columns}
+          rows={releases}
+          rowKey={(r) => r.id}
+          state={state}
+          empty={{ title: "अभी कोई निर्देशिका नहीं है" }}
+        />
       )}
-
-      {loading ? (
-        <p className="text-center text-muted py-12">Loading...</p>
-      ) : (
-        <div className="space-y-4">
-          {releases.map((release) => (
-            <div key={release.id} className="border border-border p-4 rounded flex justify-between items-start gap-3">
-              <div className="flex-1 min-w-0">
-                <h3 className="text-lg font-bold text-newspaper-red mb-1">{release.title}</h3>
-                {release.description && (
-                  <p className="text-sm text-charcoal mb-1">{release.description}</p>
-                )}
-                <p className="text-xs text-muted">
-                  {release.releaseDate
-                    ? new Date(release.releaseDate).toLocaleDateString("en-IN", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })
-                    : "No release date set"}
-                </p>
-                <a
-                  href={release.pdfUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs text-newspaper-red hover:underline"
-                >
-                  View PDF →
-                </a>
-              </div>
-              <button
-                onClick={() => handleDelete(release.id)}
-                className="shrink-0 px-3 py-1 bg-gray-500 text-white text-xs rounded hover:bg-gray-600"
-              >
-                Delete
-              </button>
-            </div>
-          ))}
-          {releases.length === 0 && (
-            <p className="text-center text-muted py-12">No directory releases yet.</p>
-          )}
-        </div>
-      )}
-    </div>
+      <ConfirmDialog
+        open={!!doomed}
+        title="निर्देशिका मिटाएँ?"
+        text={`"${doomed?.title}" वेबसाइट से हट जाएगी। इसे वापस नहीं लाया जा सकता।`}
+        confirmLabel="मिटाएँ"
+        busy={busy}
+        onConfirm={remove}
+        onClose={() => setDoomed(null)}
+      />
+    </>
   );
 }

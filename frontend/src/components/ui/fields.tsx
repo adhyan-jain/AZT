@@ -41,7 +41,10 @@ export function Field({
 }
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
-  return <input className={cn(controlClass, className)} {...props} />;
+  const file =
+    props.type === "file" &&
+    "py-2 file:mr-3 file:cursor-pointer file:rounded-control file:border-0 file:bg-charcoal file:px-3 file:py-1 file:font-semibold file:text-white";
+  return <input className={cn(controlClass, file, className)} {...props} />;
 }
 
 export function Textarea({ className, ...props }: ComponentProps<"textarea">) {

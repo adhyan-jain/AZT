@@ -45,7 +45,7 @@ export function Button({
       aria-busy={busy || undefined}
       aria-disabled={busy || undefined}
       {...props}
-      onClick={busy ? undefined : props.onClick}
+      onClick={busy ? (e) => e.preventDefault() : props.onClick}
     >
       {busy && <LoaderCircle aria-hidden className="size-5 animate-spin" />}
       {children}

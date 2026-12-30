@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Document, Page, Thumbnail, pdfjs } from "react-pdf";
+import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 import PageThumbnails from "@/components/azt/page-thumbnails";
@@ -17,6 +17,9 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.m
 const documentOptions = {
   rangeChunkSize: 1024 * 1024, // 1MB
 };
+
+// react-pdf's <Thumbnail> wraps the page in a link, which cannot sit inside the page button.
+const thumbnail = (p: number) => <Page pageNumber={p} width={60} renderTextLayer={false} renderAnnotationLayer={false} />;
 
 interface PDFViewerInnerProps {
   fileUrl: string;
@@ -79,13 +82,18 @@ export default function PDFViewerInner({
     >
       <div className="order-2 lg:order-none lg:overflow-y-auto">
         <div className="lg:hidden">
-          <PageThumbnails pages={nearby} current={pageNumber} onSelect={onSelectPage} render={(p) => <Thumbnail pageNumber={p} width={60} />} />
+          <PageThumbnails pages={nearby} current={pageNumber} onSelect={onSelectPage} render={thumbnail} />
         </div>
         <div className="hidden lg:block">
-          <PageThumbnails vertical pages={nearby} current={pageNumber} onSelect={onSelectPage} render={(p) => <Thumbnail pageNumber={p} width={60} />} />
+          <PageThumbnails vertical pages={nearby} current={pageNumber} onSelect={onSelectPage} render={thumbnail} />
         </div>
       </div>
-      <div className="order-1 flex min-h-[60dvh] min-w-0 lg:min-h-0 flex-1 overflow-auto bg-charcoal-light p-3 lg:order-none">
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label={`पृष्ठ ${pageNumber}`}
+        className="order-1 flex min-h-[60dvh] min-w-0 lg:min-h-0 flex-1 overflow-auto bg-charcoal-light p-3 lg:order-none"
+      >
         <div className="m-auto h-fit">
           <Page pageNumber={pageNumber} width={fit * zoom} renderTextLayer renderAnnotationLayer />
         </div>

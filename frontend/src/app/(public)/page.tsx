@@ -10,6 +10,7 @@ import { buttonClass } from "@/components/ui/button";
 import { loadArticles, loadEditions } from "@/lib/content";
 import { currentIssue, formatDate, issueRange, lastDay } from "@/lib/issues";
 import { navGroups, site, submitNews } from "@/lib/nav";
+import { sectionStories } from "@/lib/sections";
 import type { Article } from "@/types";
 
 export const revalidate = 60;
@@ -59,8 +60,7 @@ export default async function HomePage() {
   const [lead, second, third, ...others] = published;
   const latest = others.slice(0, 5);
   const top = new Set([lead, second, third, ...latest].filter(Boolean).map((a) => a.id));
-  const rest = published.filter((a) => !top.has(a.id));
-
+  
   const detail = issue
     ? `${issue.late ? "नवीनतम उपलब्ध अंक: " : ""}${issueRange(issue.edition)}`
     : editions
@@ -134,8 +134,8 @@ export default async function HomePage() {
 
         {published.length > 0 && (
           <>
-            <TopicSection title="समाज" articles={rest.filter((a) => a.communities?.length)} />
-            <TopicSection title="दिल्ली" articles={rest.filter((a) => a.regions?.length)} />
+            <TopicSection title="समाज" articles={sectionStories(published, top, (a) => !!a.communities?.length)} />
+            <TopicSection title="दिल्ली" articles={sectionStories(published, top, (a) => !!a.regions?.length)} />
           </>
         )}
 

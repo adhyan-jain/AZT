@@ -9,13 +9,13 @@ frame needs data or an API that does not exist yet; **landing** = honest empty s
 
 | Frame | Route | Components | Status | Gaps |
 |---|---|---|---|---|
-| 01 Home | `/` | shell, LeadingActions, IssueCover, StoryItem, SectionTitle | partial | Sections are not filtered by topic data; photo gallery and revolutionaries bands omitted (no content) |
-| 02 Topic group | `/topics/[slug]` | Breadcrumb, EmptyState | landing | No topic model |
+| 01 Home | `/` | shell, LeadingActions, IssueCover, StoryItem, SectionTitle | partial | समाज and दिल्ली sections show tagged stories, repeating lead stories if needed; photo gallery and revolutionaries bands omitted (no content) |
+| 02 Topic group | `/topics/[slug]` | Breadcrumb, StoryList, EmptyState | partial | Lists stories by community, region or category tag; no topic model |
 | 03, 04 Article | `/articles/[slug]` | TextSizer, ShareActions, StoryItem | partial | No page-jump between two print pages |
 | 05 Search | `/articles` | Input, FilterChip, NewsFiltersModal, StoryItem | partial | Client-side search over 200 stories |
 | 06 Archive | `/archive` | YearTabs, IssueCover | built | |
 | 07 Paper reader | `/digital-paper/[slug]` (`current` redirects) | EpaperViewerClient, PDFViewerInner, PageThumbnails | partial | No story regions on the page (no region data) |
-| 08 Krantikari, 09 Gallery, 11 Achievements | `/topics/...` | EmptyState | landing | No models |
+| 08 Krantikari, 09 Gallery, 11 Achievements | `/topics/...` | StoryList, EmptyState | landing | No models beyond tagged stories |
 | 10 Directory | `/directory` | LoadError, EmptyState | partial | Shows released PDFs only, no member listing |
 | 12 Team | `/about` | EmptyState | landing | No approved people data; invented people removed |
 | 13 Submit news | `/about/samachar-bhejein` | EmptyState | landing | No submissions API |
@@ -30,14 +30,14 @@ Shell for all: `components/admin/admin-shell.tsx`; page parts in `components/adm
 | Frame | Route | Status | Gaps |
 |---|---|---|---|
 | 01 Queue | `/admin/articles` | partial | Only draft and published exist; no assignee, topic or workflow states |
-| 02 Quick article | `/admin/articles/new` | not built | Old form works inside the new shell |
+| 02 Quick article | `/admin/articles/new` | partial | No rich-text toolbar, scheduling, review, delete draft or save indicator |
 | 03 Media / phone handoff | `/admin/media` | landing | |
-| 04 Upload | `/admin/editions/new` | not built | Old form works inside the shell |
+| 04 Upload | `/admin/editions/new` | partial | No page counts, import checks, cancel, year or issue number |
 | 05-07 Import and page checks | `/admin/checks` | landing | Needs import pipeline |
 | 08 Schedule | none (`/admin/editions` lists issues) | not built | |
 | 09 Conflict | none | not built | |
 | 10 Revisions | `/admin/changes` | landing | |
-| 11 People and permissions | `/admin/users` | not built | Old page works inside the shell |
+| 11 People and permissions | `/admin/users` | partial | Two roles only; no permission matrix or last-seen |
 | 12 Recovery | `/admin/restore` | landing | |
 
 ## States, components, tokens (frames 5, 6, 7)
@@ -60,5 +60,6 @@ Shell for all: `components/admin/admin-shell.tsx`; page parts in `components/adm
 
 These have no drawing. Build them from the shell, `PageHeader`, `Toolbar`, `DataTable` and the
 state components, and get the owner's approval on the result:
-events, competitions, advertising, inbox, analytics, directory administration (`/admin/directory`
-keeps its old page), operations, login and MFA (`/login` keeps its old page).
+events, competitions, advertising, inbox, analytics, directory administration (`/admin/directory`,
+restyled, awaiting approval), operations, login and MFA (`/login` restyled, awaiting approval; MFA
+not built).

@@ -1,289 +1,154 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { api, uploadFile, errorMessage } from "@/lib/api";
+import { useEffect, useState } from "react";
+import { Notice, PageHeader } from "@/components/admin/page-parts";
+import UploadSteps, { type UploadState } from "@/components/admin/upload-steps";
+import { Button } from "@/components/ui/button";
+import { Field, Input } from "@/components/ui/fields";
+import { useToast } from "@/components/ui/toast";
+import { api, errorMessage, errorStatus, uploadFile } from "@/lib/api";
+import { defaultLastDay, issueRange, issueWindow } from "@/lib/issues";
+import { slugFrom } from "@/lib/slug";
+import { focusFirstInvalid, useUnsaved } from "@/lib/use-unsaved";
 
-function shiftDate(dateStr: string, days: number): string {
-  const date = new Date(dateStr);
-  if (Number.isNaN(date.getTime())) return "";
-  date.setDate(date.getDate() + days);
-  return date.toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
+const empty = { title: "", slug: "", start: "", last: "" };
+type Errors = Partial<Record<keyof typeof empty | "pdf", string>>;
 
 export default function NewEditionPage() {
   const router = useRouter();
-  const [title, setTitle] = useState("");
-  const [slug, setSlug] = useState("");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  const toast = useToast();
+  const [form, setForm] = useState(empty);
+  const [edited, setEdited] = useState({ title: false, slug: false, last: false });
   const [pdfFile, setPdfFile] = useState<File | null>(null);
-  const [coverFile, setCoverFile] = useState<File | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [message, setMessage] = useState("");
-  const [stage, setStage] = useState("");
-  const [progress, setProgress] = useState(0);
+  const [cover, setCover] = useState<{ file: File; preview: string } | null>(null);
+  const [errors, setErrors] = useState<Errors>({});
+  const [failure, setFailure] = useState("");
+  const [upload, setUpload] = useState<UploadState | null>(null);
+  const [saved, setSaved] = useState(false);
 
-  // Auto-generate slug from title
-  function handleTitleChange(value: string) {
-    setTitle(value);
-    const generated = value
-      .toLowerCase()
-      .replace(/[^\w\s-]/g, "")
-      .replace(/\s+/g, "-")
-      .replace(/-+/g, "-")
-      .trim();
-    setSlug(generated);
-  }
+  useUnsaved(!saved && !!(form.title || form.start || pdfFile || cover));
+  useEffect(() => () => void (cover && URL.revokeObjectURL(cover.preview)), [cover]);
 
-  async function handleSubmit(e: React.FormEvent) {
+  // Untouched fields follow the start date.
+  const last = edited.last ? form.last : form.start && defaultLastDay(form.start);
+  const range = form.start && last ? issueRange({ title: "", ...issueWindow(form.start, last) }) : "";
+  const title = edited.title ? form.title : range;
+  const slug = edited.slug ? form.slug : form.start ? slugFrom(title, `ank-${form.start}`) : "";
+
+  const change = (key: keyof typeof empty, value: string) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    if (key !== "start") setEdited((e) => ({ ...e, [key]: true }));
+    setErrors((e) => ({ ...e, [key]: undefined }));
+  };
+
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setSubmitting(true);
-    setMessage("");
-    setProgress(0);
+    if (upload) return;
+    const found: Errors = {};
+    if (!pdfFile) found.pdf = "अख़बार की PDF चुनिए।";
+    if (!form.start) found.start = "शुरू की तारीख चुनिए।";
+    if (form.start && (!last || last < form.start)) found.last = "आख़िरी तारीख शुरू की तारीख के बाद होनी चाहिए।";
+    if (!title.trim()) found.title = "अंक का नाम लिखिए।";
+    if (slug && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) found.slug = "पते में केवल छोटे अंग्रेज़ी अक्षर, अंक और - चलेंगे।";
+    setErrors(found);
+    setFailure("");
+    if (!pdfFile || Object.values(found).some(Boolean)) return void focusFirstInvalid();
+
+    // Shared by both uploads so the PDF and its cover land in the same folder.
+    const batchId = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    const send = (step: number, kind: "pdf" | "image", file: File) => {
+      setUpload({ step, percent: 0 });
+      return uploadFile(kind, file, { folder: "epaper", batchId, onProgress: (percent) => setUpload({ step, percent }) });
+    };
 
     try {
-      if (!pdfFile) {
-        setMessage("Please select a PDF file.");
-        setSubmitting(false);
-        return;
-      }
-
-      // Shared across both uploads so the PDF and its cover image land in
-      // the same Epaper/<batchId>/ folder instead of the cover ending up in
-      // a generic Articles/ bucket with no link back to its edition.
-      const batchId =
-        typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-
-      const pdfSizeMb = (pdfFile.size / 1024 / 1024).toFixed(1);
-      setStage(`Uploading PDF to server (${pdfSizeMb} MB)...`);
-      const pdfUrl = await uploadFile("pdf", pdfFile, {
-        folder: "epaper",
-        batchId,
-        onProgress: (percent) => {
-          setProgress(percent);
-          // Once the browser->server transfer is done, the server is still
-          // pushing the file up to S3 — that leg has no progress events, so
-          // switch the copy rather than leave a full bar sitting still.
-          if (percent >= 100) {
-            setStage(
-              `Saving to cloud storage (${pdfSizeMb} MB) — this can take a few minutes on slower connections...`,
-            );
-          }
-        },
-      });
-
-      let coverImage: string | undefined;
-      if (coverFile) {
-        const coverSizeMb = (coverFile.size / 1024 / 1024).toFixed(1);
-        setStage(`Uploading cover image to server (${coverSizeMb} MB)...`);
-        setProgress(0);
-        coverImage = await uploadFile("image", coverFile, {
-          folder: "epaper",
-          batchId,
-          onProgress: (percent) => {
-            setProgress(percent);
-            if (percent >= 100) {
-              setStage(`Saving cover image to cloud storage (${coverSizeMb} MB)...`);
-            }
-          },
-        });
-      }
-
-      setStage("Saving edition...");
-      setProgress(100);
-      await api.post("/api/editions", {
-        title,
-        slug,
-        startDate: startDate || undefined,
-        endDate: endDate || undefined,
-        pdfUrl,
-        coverImage,
-      });
-
-      setStage("");
-      setMessage("Edition created successfully!");
+      const pdfUrl = await send(0, "pdf", pdfFile);
+      const coverImage = cover ? await send(1, "image", cover.file) : undefined;
+      setUpload({ step: cover ? 2 : 1, percent: 0 });
+      await api.post("/api/editions", { title: title.trim(), slug, ...issueWindow(form.start, last), pdfUrl, coverImage });
+      setSaved(true);
+      toast({ message: "अंक जोड़ दिया गया" });
       router.push("/admin/editions");
     } catch (err) {
-      setStage("");
-      setMessage(errorMessage(err, "An error occurred. Please try again."));
-    } finally {
-      setSubmitting(false);
+      setUpload(null);
+      if (errorStatus(err) === 409) {
+        setErrors({ slug: "यह पता पहले से किसी अंक का है। इसे बदलिए।" });
+        focusFirstInvalid();
+      } else {
+        setFailure(errorMessage(err, "अंक अपलोड नहीं हो सका।"));
+      }
     }
   }
 
+  const steps = ["PDF अपलोड", ...(cover ? ["मुखपृष्ठ अपलोड"] : []), "अंक सहेजना"];
+
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6">
-      <nav className="text-sm text-muted mb-4">
-        <Link href="/admin" className="hover:text-newspaper-red">
-          Admin
-        </Link>
-        <span className="mx-2">›</span>
-        <Link href="/admin/editions" className="hover:text-newspaper-red">
-          Editions
-        </Link>
-        <span className="mx-2">›</span>
-        <span className="text-charcoal font-medium">New Edition</span>
-      </nav>
-
-      <h1 className="font-heading text-2xl font-bold text-charcoal mb-6">
-        Create New Edition
-      </h1>
-
-      <form onSubmit={handleSubmit} className="space-y-5">
-        {/* Title */}
-        <div>
-          <label htmlFor="edition-title" className="block text-sm font-semibold text-charcoal mb-1">
-            Edition Title *
-          </label>
-          <input
-            id="edition-title"
-            type="text"
-            required
-            value={title}
-            onChange={(e) => handleTitleChange(e.target.value)}
-            placeholder="e.g. 13 May – 12 June 2026"
-            className="w-full border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red"
-          />
-        </div>
-
-        {/* Slug */}
-        <div>
-          <label htmlFor="edition-slug" className="block text-sm font-semibold text-charcoal mb-1">
-            Slug
-          </label>
-          <input
-            id="edition-slug"
-            type="text"
-            value={slug}
-            onChange={(e) => setSlug(e.target.value)}
-            placeholder="auto-generated"
-            className="w-full border border-border px-3 py-2 text-sm bg-cream-dark font-mono focus:outline-none focus:border-newspaper-red"
-          />
-          <p className="text-xs text-muted mt-1">URL: /digital-paper/{slug || "..."}</p>
-        </div>
-
-        {/* Date range */}
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="start-date" className="block text-sm font-semibold text-charcoal mb-1">
-              Start Date *
-            </label>
-            <input
-              id="start-date"
-              type="date"
-              required
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="w-full border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red"
-            />
-          </div>
-          <div>
-            <label htmlFor="end-date" className="block text-sm font-semibold text-charcoal mb-1">
-              End Date *
-            </label>
-            <input
-              id="end-date"
-              type="date"
-              required
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="w-full border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red"
-            />
-          </div>
-        </div>
-
-        {/* Article date-lag hint (informational only, not a filter/validation) */}
-        {startDate && endDate && (
-          <p className="text-xs text-muted -mt-2">
-            Articles for this edition are typically dated between{" "}
-            <span className="font-semibold text-charcoal">
-              {shiftDate(startDate, -30)}
-            </span>{" "}
-            and{" "}
-            <span className="font-semibold text-charcoal">
-              {shiftDate(endDate, -30)}
-            </span>{" "}
-            — most of your linked articles will likely fall in this window
-            (typical ~30-day editorial/print lag).
-          </p>
-        )}
-
-        {/* PDF Upload */}
-        <div>
-          <label htmlFor="edition-pdf" className="block text-sm font-semibold text-charcoal mb-1">
-            Upload PDF *
-          </label>
-          <input
-            id="edition-pdf"
-            type="file"
-            accept=".pdf"
-            required
-            onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
-            className="w-full border border-border px-3 py-2 text-sm bg-white file:mr-3 file:py-1 file:px-3 file:border-0 file:bg-newspaper-red file:text-white file:text-xs file:font-semibold file:cursor-pointer"
-          />
-        </div>
-
-        {/* Cover Image Upload */}
-        <div>
-          <label htmlFor="edition-cover" className="block text-sm font-semibold text-charcoal mb-1">
-            Upload Cover Image
-          </label>
-          <input
-            id="edition-cover"
-            type="file"
-            accept="image/*"
-            onChange={(e) => setCoverFile(e.target.files?.[0] || null)}
-            className="w-full border border-border px-3 py-2 text-sm bg-white file:mr-3 file:py-1 file:px-3 file:border-0 file:bg-charcoal file:text-white file:text-xs file:font-semibold file:cursor-pointer"
-          />
-        </div>
-
-        {/* Upload progress */}
-        {submitting && stage && (
-          <div className="bg-cream-dark border border-border px-4 py-3 text-sm space-y-2">
-            <p className="text-charcoal">{stage}</p>
-            <div className="h-1.5 w-full bg-border rounded-full overflow-hidden">
-              <div
-                className={`h-full bg-newspaper-red transition-all duration-150 ${
-                  progress >= 100 ? "animate-pulse" : ""
-                }`}
-                style={{ width: `${progress}%` }}
+    <form noValidate onSubmit={submit}>
+      <PageHeader title="अंक अपलोड" />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="flex min-w-0 flex-col gap-4">
+          {failure && <Notice tone="error">{failure} आपकी भरी जानकारी बनी हुई है, फिर कोशिश करें।</Notice>}
+          <Field label="अख़बार की PDF" error={errors.pdf} help="बड़ी फ़ाइल में कुछ मिनट लग सकते हैं। पूरा होने तक यह पेज खुला रखें।">
+            {(p) => (
+              <Input
+                {...p}
+                type="file"
+                accept="application/pdf"
+                onChange={(e) => {
+                  setPdfFile(e.target.files?.[0] ?? null);
+                  setErrors((x) => ({ ...x, pdf: undefined }));
+                }}
               />
-            </div>
+            )}
+          </Field>
+          {upload && <UploadSteps steps={steps} state={upload} />}
+          <div className="flex flex-wrap gap-3">
+            <Button type="submit" busy={!!upload}>
+              {failure ? "फिर अपलोड करें" : "अंक अपलोड करें"}
+            </Button>
+            {!upload && (
+              <Button asChild variant="secondary">
+                <Link href="/admin/editions">रद्द करें</Link>
+              </Button>
+            )}
           </div>
-        )}
-
-        {/* Message */}
-        {message && (
-          <div className="bg-cream-dark border border-border px-4 py-3 text-sm">
-            {message}
-          </div>
-        )}
-
-        {/* Submit */}
-        <div className="flex gap-3">
-          <button
-            type="submit"
-            disabled={submitting}
-            className="bg-newspaper-red text-white px-6 py-2.5 text-sm font-semibold hover:bg-newspaper-red-dark transition-colors disabled:opacity-50"
-          >
-            {submitting ? (stage || "Saving...") : "Create Edition"}
-          </button>
-          <Link
-            href="/admin/editions"
-            className="px-6 py-2.5 text-sm font-medium text-muted border border-border hover:bg-cream-dark transition-colors"
-          >
-            Cancel
-          </Link>
         </div>
-      </form>
-    </div>
+
+        <section aria-label="अंक की जानकारी" className="flex min-w-0 flex-col gap-4 border border-border bg-paper p-5">
+          <h2 className="font-heading text-headline-list">अंक की जानकारी</h2>
+          <Field label="शुरू" error={errors.start}>
+            {(p) => <Input {...p} type="date" value={form.start} onChange={(e) => change("start", e.target.value)} />}
+          </Field>
+          <Field label="आख़िर" error={errors.last} help="शुरू की तारीख चुनते ही आख़िर की तारीख अपने आप भरती है।">
+            {(p) => <Input {...p} type="date" value={last} onChange={(e) => change("last", e.target.value)} />}
+          </Field>
+          <Field label="अंक का नाम" error={errors.title}>
+            {(p) => <Input {...p} value={title} onChange={(e) => change("title", e.target.value)} />}
+          </Field>
+          <Field label="अंक का पता (अंग्रेज़ी में)" error={errors.slug} help={slug ? `/digital-paper/${slug}` : undefined}>
+            {(p) => <Input {...p} value={slug} spellCheck={false} onChange={(e) => change("slug", e.target.value)} />}
+          </Field>
+          <Field label="मुखपृष्ठ की तस्वीर (ज़रूरी नहीं)">
+            {(p) => (
+              <Input
+                {...p}
+                type="file"
+                accept="image/*"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  setCover(file ? { file, preview: URL.createObjectURL(file) } : null);
+                }}
+              />
+            )}
+          </Field>
+          {cover && (
+            // eslint-disable-next-line @next/next/no-img-element -- local preview of the chosen file
+            <img src={cover.preview} alt="चुना हुआ मुखपृष्ठ" className="w-36 border border-border-dark" />
+          )}
+        </section>
+      </div>
+    </form>
   );
 }

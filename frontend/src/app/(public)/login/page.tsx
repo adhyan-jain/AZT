@@ -1,10 +1,14 @@
 "use client";
 
-import { errorMessage } from "@/lib/api";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { Notice } from "@/components/azt/messages";
+import { Button } from "@/components/ui/button";
+import { Field, Input } from "@/components/ui/fields";
+import { errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { focusFirstInvalid } from "@/lib/use-unsaved";
 
 declare global {
   interface Window {
@@ -28,6 +32,7 @@ export default function LoginPage() {
   const [name, setName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const googleButtonRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -54,7 +59,7 @@ export default function LoginPage() {
             await loginWithGoogle(response.credential);
             router.replace("/");
           } catch (err) {
-            setError(errorMessage(err, "Google sign-in failed"));
+            setError(errorMessage(err, "Google से लॉगिन नहीं हो सका।"));
           }
         },
       });
@@ -74,8 +79,15 @@ export default function LoginPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setSubmitting(true);
+    if (submitting) return;
+    const found = {
+      email: /^\S+@\S+\.\S+$/.test(email) ? undefined : "सही ईमेल लिखिए।",
+      password: password.length >= (mode === "login" ? 1 : 8) ? undefined : mode === "login" ? "पासवर्ड लिखिए।" : "कम से कम 8 अक्षर का पासवर्ड रखिए।",
+    };
+    setErrors(found);
     setError("");
+    if (found.email || found.password) return void focusFirstInvalid();
+    setSubmitting(true);
     try {
       if (mode === "login") {
         await login(email, password);
@@ -84,112 +96,59 @@ export default function LoginPage() {
       }
       router.replace("/");
     } catch (err) {
-      setError(errorMessage(err, "Something went wrong. Please try again."));
+      setError(errorMessage(err, "लॉगिन नहीं हो सका। फिर कोशिश करें।"));
     } finally {
       setSubmitting(false);
     }
   }
 
+  const heading = mode === "login" ? "लॉगिन" : "नया खाता";
+
   return (
-    <div className="max-w-md mx-auto px-4 py-10">
-      <nav className="text-sm text-muted mb-4">
-        <Link href="/" className="hover:text-newspaper-red">
-          ← Home
-        </Link>
-      </nav>
-      <h1 className="font-heading text-2xl font-bold text-charcoal mb-6">
-        {mode === "login" ? "Log In" : "Create Account"}
-      </h1>
+    <div className="mx-auto max-w-md px-4 py-8">
+      <h1 className="mb-6 border-b-2 border-charcoal pb-2 font-heading text-headline-story">{heading}</h1>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {error && <Notice tone="error">{error}</Notice>}
         {mode === "register" && (
-          <div>
-            <label htmlFor="name" className="block text-sm font-semibold text-charcoal mb-1">
-              Name
-            </label>
-            <input
-              id="name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red"
+          <Field label="नाम">{(p) => <Input {...p} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+        )}
+        <Field label="ईमेल" error={errors.email}>
+          {(p) => <Input {...p} type="email" autoComplete="email" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} />}
+        </Field>
+        <Field label="पासवर्ड" error={errors.password}>
+          {(p) => (
+            <Input
+              {...p}
+              type="password"
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
             />
-          </div>
-        )}
-
-        <div>
-          <label htmlFor="email" className="block text-sm font-semibold text-charcoal mb-1">
-            Email *
-          </label>
-          <input
-            id="email"
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red"
-          />
-        </div>
-
-        <div>
-          <label htmlFor="password" className="block text-sm font-semibold text-charcoal mb-1">
-            Password *
-          </label>
-          <input
-            id="password"
-            type="password"
-            required
-            minLength={6}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full border border-border px-3 py-2 text-sm bg-white focus:outline-none focus:border-newspaper-red"
-          />
-        </div>
-
-        {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2.5 text-sm">
-            {error}
-          </div>
-        )}
-
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full bg-newspaper-red text-white px-6 py-2.5 text-sm font-semibold hover:bg-newspaper-red-dark transition-colors disabled:opacity-50"
-        >
-          {submitting ? "Please wait..." : mode === "login" ? "Log In" : "Create Account"}
-        </button>
+          )}
+        </Field>
+        <Button type="submit" busy={submitting}>
+          {mode === "login" ? "लॉगिन करें" : "खाता बनाएँ"}
+        </Button>
       </form>
 
-      <p className="text-sm text-muted mt-4 text-center">
-        {mode === "login" ? (
-          <>
-            Don&apos;t have an account?{" "}
-            <button type="button" className="text-newspaper-red hover:underline" onClick={() => setMode("register")}>
-              Create new account
-            </button>
-          </>
-        ) : (
-          <>
-            Already have an account?{" "}
-            <button type="button" className="text-newspaper-red hover:underline" onClick={() => setMode("login")}>
-              Log In
-            </button>
-          </>
-        )}
-      </p>
+      <Button
+        variant="link"
+        className="mt-2"
+        onClick={() => {
+          setMode(mode === "login" ? "register" : "login");
+          setErrors({});
+          setError("");
+        }}
+      >
+        {mode === "login" ? "खाता नहीं है? नया खाता बनाएँ" : "खाता पहले से है? लॉगिन करें"}
+      </Button>
 
-      <div className="my-6 flex items-center gap-3">
-        <div className="h-px flex-1 bg-border" />
-        <span className="text-xs text-muted">or</span>
-        <div className="h-px flex-1 bg-border" />
-      </div>
+      <div className="mt-4 flex justify-center" ref={googleButtonRef} />
 
-      <div className="flex justify-center" ref={googleButtonRef} />
-
-      <p className="text-center mt-6">
-        <Link href="/" className="text-sm text-muted hover:text-newspaper-red">
-          ← Back to Home
+      <p className="mt-4 text-center">
+        <Link href="/" className="inline-flex min-h-11 items-center underline underline-offset-4">
+          मुखपृष्ठ पर लौटें
         </Link>
       </p>
     </div>
