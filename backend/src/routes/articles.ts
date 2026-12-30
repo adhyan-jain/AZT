@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { asyncHandler } from "@/lib/http";
 import {
   listArticles,
   getArticle,
@@ -10,10 +11,10 @@ import { authenticate, optionalAuthenticate, requireAdmin } from "@/middleware/a
 
 const router = Router();
 
-router.get("/", optionalAuthenticate, listArticles);
-router.get("/:slug", optionalAuthenticate, getArticle);
-router.post("/", authenticate, requireAdmin, createArticle);
-router.put("/:id", authenticate, requireAdmin, updateArticle);
-router.delete("/:id", authenticate, requireAdmin, deleteArticle);
+router.get("/", optionalAuthenticate, asyncHandler(listArticles));
+router.get("/:slug", optionalAuthenticate, asyncHandler(getArticle));
+router.post("/", authenticate, requireAdmin, asyncHandler(createArticle));
+router.put("/:id", authenticate, requireAdmin, asyncHandler(updateArticle));
+router.delete("/:id", authenticate, requireAdmin, asyncHandler(deleteArticle));
 
 export default router;

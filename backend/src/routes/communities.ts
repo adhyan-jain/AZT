@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { asyncHandler } from "@/lib/http";
 import {
   listCommunities,
   createCommunity,
@@ -9,9 +10,9 @@ import { authenticate, requireAdmin } from "@/middleware/auth";
 
 const router = Router();
 
-router.get("/", listCommunities);
-router.post("/", authenticate, requireAdmin, createCommunity);
-router.put("/:id", authenticate, requireAdmin, updateCommunity);
-router.delete("/:id", authenticate, requireAdmin, deleteCommunity);
+router.get("/", asyncHandler(listCommunities));
+router.post("/", authenticate, requireAdmin, asyncHandler(createCommunity));
+router.put("/:id", authenticate, requireAdmin, asyncHandler(updateCommunity));
+router.delete("/:id", authenticate, requireAdmin, asyncHandler(deleteCommunity));
 
 export default router;

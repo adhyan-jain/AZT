@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { ApiError } from "@/lib/errors";
 import path from "path";
 import crypto from "crypto";
 import { uploadBufferToS3, S3Folder } from "@/lib/s3";
@@ -38,7 +39,7 @@ function buildKey(
 
 export async function uploadPdf(req: Request, res: Response) {
   const startedAt = Date.now();
-  if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+  if (!req.file) throw new ApiError("VALIDATION", "No file uploaded");
 
   console.log(
     `[upload] received PDF "${req.file.originalname}" (${(req.file.size / 1024 / 1024).toFixed(2)} MB)`,
@@ -56,7 +57,7 @@ export async function uploadPdf(req: Request, res: Response) {
 
 export async function uploadImage(req: Request, res: Response) {
   const startedAt = Date.now();
-  if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+  if (!req.file) throw new ApiError("VALIDATION", "No file uploaded");
 
   console.log(
     `[upload] received image "${req.file.originalname}" (${(req.file.size / 1024 / 1024).toFixed(2)} MB)`,

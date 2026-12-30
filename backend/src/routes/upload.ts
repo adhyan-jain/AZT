@@ -1,4 +1,6 @@
 import { Router, Request, Response, NextFunction } from "express";
+import { asyncHandler } from "@/lib/http";
+import { ApiError } from "@/lib/errors";
 import { upload } from "@/middleware/upload";
 import { uploadPdf, uploadImage } from "@/controllers/uploadController";
 import { authenticate, requireAdmin } from "@/middleware/auth";
@@ -12,16 +14,9 @@ function handleUploadErrors(
   next: NextFunction,
 ) {
   if (err) {
-    return res.status(400).json({ error: err.message || "Upload failed" });
+    return next(new ApiError("VALIDATION", err.message || "Upload failed"));
   }
   next();
-}
-
-function asyncHandler(
-  fn: (req: Request, res: Response, next: NextFunction) => Promise<any>,
-) {
-  return (req: Request, res: Response, next: NextFunction) =>
-    fn(req, res, next).catch(next);
 }
 
 router.post(

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { asyncHandler } from "@/lib/http";
 import {
   listEditions,
   getEdition,
@@ -6,14 +7,14 @@ import {
   updateEdition,
   deleteEdition,
 } from "@/controllers/editionsController";
-import { authenticate, requireAdmin } from "@/middleware/auth";
+import { authenticate, optionalAuthenticate, requireAdmin } from "@/middleware/auth";
 
 const router = Router();
 
-router.get("/", listEditions);
-router.get("/:slug", getEdition);
-router.post("/", authenticate, requireAdmin, createEdition);
-router.put("/:id", authenticate, requireAdmin, updateEdition);
-router.delete("/:id", authenticate, requireAdmin, deleteEdition);
+router.get("/", asyncHandler(listEditions));
+router.get("/:slug", optionalAuthenticate, asyncHandler(getEdition));
+router.post("/", authenticate, requireAdmin, asyncHandler(createEdition));
+router.put("/:id", authenticate, requireAdmin, asyncHandler(updateEdition));
+router.delete("/:id", authenticate, requireAdmin, asyncHandler(deleteEdition));
 
 export default router;

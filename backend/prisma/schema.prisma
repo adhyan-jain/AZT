@@ -1,5 +1,9 @@
+// The "prisma-client" generator never auto-loads `.env` files, unlike
+// "prisma-client-js". Keep it that way: backend/.env holds live credentials.
 generator client {
-  provider = "prisma-client-js"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
 }
 
 datasource db {
@@ -14,23 +18,28 @@ enum Role {
 }
 
 model User {
-  id           Int      @id @default(autoincrement())
-  email        String   @unique
-  name         String?
-  passwordHash String?
-  googleId     String?  @unique
-  role         Role     @default(VIEWER)
-  createdAt    DateTime @default(now())
+  id            Int             @id @default(autoincrement())
+  email         String          @unique
+  name          String?
+  passwordHash  String?
+  googleId      String?         @unique
+  role          Role            @default(VIEWER)
+  status        UserStatus      @default(ACTIVE)
+  createdAt     DateTime        @default(now())
+  sessions      Session[]
+  totp          TotpCredential?
+  recoveryCodes RecoveryCode[]
+  grants        RoleGrant[]
 }
 
 model DirectoryRelease {
-  id          Int      @id @default(autoincrement())
+  id          Int       @id @default(autoincrement())
   title       String
-  slug        String   @unique
+  slug        String    @unique
   description String?
   releaseDate DateTime?
   pdfUrl      String
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
 }
 
 model Edition {
@@ -47,38 +56,38 @@ model Edition {
 }
 
 model Article {
-  id            Int       @id @default(autoincrement())
+  id            Int                @id @default(autoincrement())
   title         String
-  slug          String    @unique
+  slug          String             @unique
   excerpt       String?
   content       String?
   featuredImage String?
   pdfPageNumber Int?
-  isPublished   Boolean   @default(false)
-  isHighlighted Boolean   @default(false)
-  standalone    Boolean   @default(false)
+  isPublished   Boolean            @default(false)
+  isHighlighted Boolean            @default(false)
+  standalone    Boolean            @default(false)
   author        String?
-  score         Int       @default(0)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  score         Int                @default(0)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
   editionId     Int?
-  edition       Edition?  @relation(fields: [editionId], references: [id], onDelete: SetNull)
+  edition       Edition?           @relation(fields: [editionId], references: [id], onDelete: SetNull)
   regions       ArticleRegion[]
   communities   ArticleCommunity[]
   categories    ArticleCategory[]
 }
 
 model Region {
-  id    Int               @id @default(autoincrement())
+  id    Int             @id @default(autoincrement())
   name  String
-  slug  String            @unique
+  slug  String          @unique
   items ArticleRegion[]
 }
 
 model Community {
-  id    Int                  @id @default(autoincrement())
+  id    Int                @id @default(autoincrement())
   name  String
-  slug  String               @unique
+  slug  String             @unique
   items ArticleCommunity[]
 }
 
@@ -101,9 +110,9 @@ model ArticleCommunity {
 }
 
 model Category {
-  id    Int                @id @default(autoincrement())
+  id    Int               @id @default(autoincrement())
   name  String
-  slug  String             @unique
+  slug  String            @unique
   items ArticleCategory[]
 }
 
@@ -114,4 +123,173 @@ model ArticleCategory {
   categoryId Int
 
   @@id([articleId, categoryId])
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+model Session {
+  id            Int       @id @default(autoincrement())
+  tokenHash     String    @unique
+  userId        Int
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt     DateTime  @default(now())
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  mfaVerifiedAt DateTime?
+  recentAuthAt  DateTime
+  userAgent     String?
+
+  @@index([userId])
+}
+
+model TotpCredential {
+  userId       Int       @id
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  secretEnc    String
+  confirmedAt  DateTime?
+  lastUsedStep Int?
+  createdAt    DateTime  @default(now())
+}
+
+model RecoveryCode {
+  id       Int       @id @default(autoincrement())
+  userId   Int
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash String
+  usedAt   DateTime?
+
+  @@unique([userId, codeHash])
+}
+
+model Invitation {
+  id          Int       @id @default(autoincrement())
+  email       String
+  tokenHash   String    @unique
+  roleKey     String?
+  scopeType   ScopeType @default(GLOBAL)
+  scopeId     String?
+  invitedById Int
+  createdAt   DateTime  @default(now())
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+
+  @@index([email])
+}
+
+enum ScopeType {
+  GLOBAL
+  EDITION
+  REGION
+  COMMUNITY
+  CATEGORY
+  CHANNEL
+}
+
+enum GrantEffect {
+  ALLOW
+  DENY
+}
+
+// Exactly one of roleKey (a preset in src/policy) or permission is set, and
+// scopeId is set exactly when scopeType is not GLOBAL (CHECK constraints).
+model RoleGrant {
+  id          Int         @id @default(autoincrement())
+  userId      Int
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleKey     String?
+  permission  String?
+  scopeType   ScopeType   @default(GLOBAL)
+  scopeId     String?
+  effect      GrantEffect @default(ALLOW)
+  grantedById Int?
+  reason      String?
+  createdAt   DateTime    @default(now())
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+
+  @@index([userId])
+}
+
+// Append-only: a DB trigger rejects UPDATE, DELETE and TRUNCATE. No foreign
+// keys, so that removing a user never has to rewrite history.
+model AuditEvent {
+  id            Int      @id @default(autoincrement())
+  occurredAt    DateTime @default(now())
+  actorType     String
+  actorId       Int?
+  action        String
+  resourceType  String
+  resourceId    String?
+  reason        String?
+  correlationId String?
+  diff          Json?
+
+  @@index([resourceType, resourceId])
+  @@index([actorId])
+}
+
+model OutboxEvent {
+  id            Int       @id @default(autoincrement())
+  type          String
+  aggregateType String
+  aggregateId   String
+  payload       Json
+  createdAt     DateTime  @default(now())
+  availableAt   DateTime  @default(now())
+  publishedAt   DateTime?
+  attempts      Int       @default(0)
+  lastError     String?
+
+  @@index([publishedAt, availableAt])
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  DEAD
+  CANCELLED
+}
+
+// Claimed with FOR UPDATE SKIP LOCKED by the Node backend and the Python
+// worker. Every NOT NULL column has a DB default except type and dedupeKey.
+model Job {
+  id          Int       @id @default(autoincrement())
+  type        String
+  status      JobStatus @default(QUEUED)
+  payload     Json      @default("{}")
+  dedupeKey   String    @unique
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  runAfter    DateTime  @default(now())
+  leaseUntil  DateTime?
+  leasedBy    String?
+  heartbeatAt DateTime?
+  lastError   String?
+  createdById Int?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+  finishedAt  DateTime?
+
+  @@index([status, runAfter])
+}
+
+model IdempotencyKey {
+  id             Int      @id @default(autoincrement())
+  actorId        Int
+  command        String
+  key            String
+  requestHash    String
+  responseStatus Int?
+  response       Json?
+  createdAt      DateTime @default(now())
+  expiresAt      DateTime
+
+  @@unique([actorId, command, key])
 }

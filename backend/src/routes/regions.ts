@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { asyncHandler } from "@/lib/http";
 import {
   listRegions,
   createRegion,
@@ -9,9 +10,9 @@ import { authenticate, requireAdmin } from "@/middleware/auth";
 
 const router = Router();
 
-router.get("/", listRegions);
-router.post("/", authenticate, requireAdmin, createRegion);
-router.put("/:id", authenticate, requireAdmin, updateRegion);
-router.delete("/:id", authenticate, requireAdmin, deleteRegion);
+router.get("/", asyncHandler(listRegions));
+router.post("/", authenticate, requireAdmin, asyncHandler(createRegion));
+router.put("/:id", authenticate, requireAdmin, asyncHandler(updateRegion));
+router.delete("/:id", authenticate, requireAdmin, asyncHandler(deleteRegion));
 
 export default router;

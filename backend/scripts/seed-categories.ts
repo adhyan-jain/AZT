@@ -5,6 +5,7 @@
  *   npx ts-node -r tsconfig-paths/register scripts/seed-categories.ts
  */
 import prisma from "../src/utils/prisma";
+import { assertLocalEnv } from "../src/lib/envGuard";
 
 const categories = [
   { name: "Religious & Patriotic", slug: "religious-and-patriotic" },
@@ -20,6 +21,8 @@ const categories = [
 ];
 
 async function main() {
+  assertLocalEnv(); // refuses production and non-local hosts
+
   for (const category of categories) {
     await prisma.category.upsert({
       where: { slug: category.slug },

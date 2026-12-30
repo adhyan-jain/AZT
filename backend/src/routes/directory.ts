@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { asyncHandler } from "@/lib/http";
 import {
   listReleases,
   createRelease,
@@ -9,9 +10,9 @@ import { authenticate, requireAdmin } from "@/middleware/auth";
 
 const router = Router();
 
-router.get("/", listReleases);
-router.post("/", authenticate, requireAdmin, createRelease);
-router.put("/:id", authenticate, requireAdmin, updateRelease);
-router.delete("/:id", authenticate, requireAdmin, deleteRelease);
+router.get("/", asyncHandler(listReleases));
+router.post("/", authenticate, requireAdmin, asyncHandler(createRelease));
+router.put("/:id", authenticate, requireAdmin, asyncHandler(updateRelease));
+router.delete("/:id", authenticate, requireAdmin, asyncHandler(deleteRelease));
 
 export default router;

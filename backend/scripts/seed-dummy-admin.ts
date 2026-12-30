@@ -8,10 +8,13 @@
  */
 import bcrypt from "bcrypt";
 import prisma from "../src/utils/prisma";
+import { assertLocalEnv } from "../src/lib/envGuard";
 
 const SALT_ROUNDS = 10;
 
 async function main() {
+  assertLocalEnv(); // refuses production and non-local hosts
+
   const email = process.argv[2] || "admin@test.com";
   const password = process.argv[3] || "admin123";
 

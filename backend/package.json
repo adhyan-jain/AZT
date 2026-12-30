@@ -4,16 +4,20 @@
   "description": "All Zone Times backend (Express, optional TypeScript + Prisma)",
   "main": "dist/index.js",
   "scripts": {
-    "dev": "ts-node-dev --respawn --transpile-only -r tsconfig-paths/register src/index.ts",
-    "build": "prisma generate && tsc && tsc-alias",
+    "dev": "ts-node -r tsconfig-paths/register scripts/with-local-env.ts .env.development.local ts-node-dev --respawn --transpile-only -r tsconfig-paths/register src/index.ts",
+    "build": "prisma generate && tsc && tsc-alias && cp src/generated/prisma/*.node dist/generated/prisma/",
     "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit -p tsconfig.check.json",
+    "test": "vitest run",
+    "rehearse": "ts-node -r tsconfig-paths/register scripts/with-local-env.ts .env.test ts-node -r tsconfig-paths/register scripts/rehearse-migration.ts",
     "postinstall": "prisma generate",
     "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev --name init",
+    "prisma:migrate": "ts-node -r tsconfig-paths/register scripts/with-local-env.ts .env.development.local prisma migrate dev",
+    "db:migrate": "ts-node -r tsconfig-paths/register scripts/with-local-env.ts .env.development.local prisma migrate deploy",
     "prisma:deploy": "prisma migrate deploy",
     "promote-admin": "ts-node -r tsconfig-paths/register scripts/promote-admin.ts",
-    "seed-dummy-admin": "ts-node -r tsconfig-paths/register scripts/seed-dummy-admin.ts",
-    "seed-categories": "ts-node -r tsconfig-paths/register scripts/seed-categories.ts"
+    "seed-dummy-admin": "ts-node -r tsconfig-paths/register scripts/with-local-env.ts .env.development.local ts-node -r tsconfig-paths/register scripts/seed-dummy-admin.ts",
+    "seed-categories": "ts-node -r tsconfig-paths/register scripts/with-local-env.ts .env.development.local ts-node -r tsconfig-paths/register scripts/seed-categories.ts"
   },
   "license": "MIT",
   "dependencies": {
@@ -21,25 +25,31 @@
     "@aws-sdk/lib-storage": "^3.1094.0",
     "@prisma/client": "6.19.3",
     "bcrypt": "^6.0.0",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.0.0",
     "express": "^4.18.2",
+    "express-rate-limit": "^8.7.6",
     "google-auth-library": "^10.9.0",
-    "jsonwebtoken": "^9.0.3",
     "multer": "^1.4.5-lts.1",
-    "tsconfig-paths": "^4.2.0"
+    "otpauth": "^9.6.0",
+    "tsconfig-paths": "^4.2.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",
+    "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
-    "@types/jsonwebtoken": "^9.0.10",
     "@types/multer": "^2.2.0",
+    "@types/supertest": "^7.2.1",
     "nodemon": "^2.0.22",
     "prisma": "6.19.3",
+    "supertest": "^7.3.2",
     "ts-node": "^10.9.2",
     "ts-node-dev": "^2.0.0",
     "tsc-alias": "^1.9.1",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "vitest": "^4.1.12"
   }
 }

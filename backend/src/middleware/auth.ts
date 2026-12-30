@@ -1,60 +1,72 @@
+import { timingSafeEqual } from "node:crypto";
 import { Request, Response, NextFunction } from "express";
-import jwt from "jsonwebtoken";
-
-export interface AuthUser {
-  id: number;
-  role: "VIEWER" | "ADMIN";
-}
+import { asyncHandler } from "@/lib/http";
+import { ApiError } from "@/lib/errors";
+import { csrfToken, loadSession, readToken, SessionInfo } from "@/modules/auth/session";
+import { can } from "@/policy";
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
-      user?: AuthUser;
+      auth?: SessionInfo;
     }
   }
 }
 
-export function authenticate(req: Request, res: Response, next: NextFunction) {
-  const header = req.header("authorization") || req.header("Authorization");
-  if (!header || !header.startsWith("Bearer ")) {
-    return res.status(401).json({ error: "Missing or invalid Authorization header" });
-  }
-  const token = header.slice("Bearer ".length);
-  try {
-    const secret = process.env.JWT_SECRET;
-    if (!secret) throw new Error("JWT_SECRET not configured");
-    const payload = jwt.verify(token, secret) as { id: number; role: "VIEWER" | "ADMIN" };
-    req.user = { id: payload.id, role: payload.role };
-    next();
-  } catch (err) {
-    return res.status(401).json({ error: "Invalid or expired token" });
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+// Browsers attach cookies by themselves, so cookie-authenticated writes must
+// also prove they can read the token handed to our own frontend.
+function assertCsrf(req: Request, session: SessionInfo) {
+  if (!session.viaCookie || SAFE_METHODS.has(req.method)) return;
+  const given = Buffer.from(req.header("x-csrf-token") ?? "");
+  const expected = Buffer.from(csrfToken(session.token));
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+    throw new ApiError("FORBIDDEN", "Missing or invalid CSRF token", "सुरक्षा टोकन गायब या गलत है");
   }
 }
 
-export function optionalAuthenticate(req: Request, res: Response, next: NextFunction) {
-  const header = req.header("authorization") || req.header("Authorization");
-  if (!header || !header.startsWith("Bearer ")) {
-    return next();
-  }
-  const token = header.slice("Bearer ".length);
-  try {
-    const secret = process.env.JWT_SECRET;
-    if (!secret) throw new Error("JWT_SECRET not configured");
-    const payload = jwt.verify(token, secret) as { id: number; role: "VIEWER" | "ADMIN" };
-    req.user = { id: payload.id, role: payload.role };
-  } catch (err) {
-    // ignore invalid/expired token for optional auth; treat as unauthenticated
-  }
+async function resolve(req: Request): Promise<SessionInfo | null> {
+  const found = readToken(req);
+  return found ? loadSession(found.token, found.viaCookie) : null;
+}
+
+export const authenticate = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  const session = await resolve(req);
+  if (!session) throw new ApiError("UNAUTHENTICATED");
+  assertCsrf(req, session);
+  req.auth = session;
+  next();
+});
+
+// For public reads only: an invalid session is treated as signed out.
+export const optionalAuthenticate = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  req.auth = (await resolve(req)) ?? undefined;
+  next();
+});
+
+export function assertMfaSatisfied(session: SessionInfo) {
+  if (!session.actor.mfaPending) return;
+  throw new ApiError("FORBIDDEN", "Two-step verification required", "दो-चरणीय सत्यापन ज़रूरी है", {
+    mfa: session.mfa.enrolled ? "verify" : "enrol",
+  });
+}
+
+export function requireMfa(req: Request, res: Response, next: NextFunction) {
+  if (!req.auth) return next(new ApiError("UNAUTHENTICATED"));
+  assertMfaSatisfied(req.auth);
   next();
 }
 
 export function requireAdmin(req: Request, res: Response, next: NextFunction) {
-  if (!req.user) {
-    return res.status(401).json({ error: "Not authenticated" });
+  if (!req.auth) return next(new ApiError("UNAUTHENTICATED"));
+  if (req.auth.actor.role !== "ADMIN") {
+    return next(new ApiError("FORBIDDEN", "Admin access required", "केवल व्यवस्थापक के लिए"));
   }
-  if (req.user.role !== "ADMIN") {
-    return res.status(403).json({ error: "Admin access required" });
-  }
+  assertMfaSatisfied(req.auth);
   next();
 }
+
+export const canSeeUnpublished = (req: Request) =>
+  !!req.auth && can(req.auth.actor, "revision.view").allowed;

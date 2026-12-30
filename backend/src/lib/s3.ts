@@ -8,6 +8,9 @@ export const s3Bucket = bucket;
 
 export const s3Client = new S3Client({
   region,
+  // Set for S3-compatible stores (local development); unset means AWS.
+  endpoint: process.env.S3_ENDPOINT || undefined,
+  forcePathStyle: !!process.env.S3_ENDPOINT,
   credentials:
     process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY
       ? {

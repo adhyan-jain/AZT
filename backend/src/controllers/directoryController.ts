@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { ApiError } from "@/lib/errors";
 import prisma from "@/utils/prisma";
 import { slugify, UNIQUE_CONSTRAINT_CODE } from "@/utils/slugify";
 
@@ -13,10 +14,10 @@ export async function createRelease(req: Request, res: Response) {
   try {
     const { title, description, releaseDate, pdfUrl } = req.body;
     if (!title || !title.trim()) {
-      return res.status(400).json({ error: "Title is required" });
+      throw new ApiError("VALIDATION", "Title is required");
     }
     if (!pdfUrl) {
-      return res.status(400).json({ error: "PDF is required" });
+      throw new ApiError("VALIDATION", "PDF is required");
     }
     const slug = req.body.slug?.trim() || slugify(title);
     const release = await prisma.directoryRelease.create({
@@ -31,9 +32,9 @@ export async function createRelease(req: Request, res: Response) {
     res.status(201).json({ data: release });
   } catch (err: any) {
     if (err.code === UNIQUE_CONSTRAINT_CODE) {
-      return res.status(409).json({ error: "A release with that title already exists" });
+      throw new ApiError("CONFLICT", "A release with that title already exists");
     }
-    res.status(400).json({ error: err.message });
+    throw err;
   }
 }
 
@@ -54,18 +55,14 @@ export async function updateRelease(req: Request, res: Response) {
     res.json({ data: release });
   } catch (err: any) {
     if (err.code === UNIQUE_CONSTRAINT_CODE) {
-      return res.status(409).json({ error: "A release with that title already exists" });
+      throw new ApiError("CONFLICT", "A release with that title already exists");
     }
-    res.status(400).json({ error: err.message });
+    throw err;
   }
 }
 
 export async function deleteRelease(req: Request, res: Response) {
-  try {
-    const { id } = req.params;
-    await prisma.directoryRelease.delete({ where: { id: Number(id) } });
-    res.json({ ok: true });
-  } catch (err: any) {
-    res.status(400).json({ error: err.message });
-  }
+  const { id } = req.params;
+  await prisma.directoryRelease.delete({ where: { id: Number(id) } });
+  res.json({ ok: true });
 }
