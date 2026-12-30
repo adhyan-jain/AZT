@@ -1,0 +1,6 @@
+-r requirements.txt
+charset-normalizer==3.5.3  # MIT (reportlab dependency)
+fonttools==4.69.1          # MIT
+pytest==9.2.0              # MIT
+reportlab==5.2.0           # BSD-3-Clause
+uharfbuzz==0.57.0          # Apache-2.0

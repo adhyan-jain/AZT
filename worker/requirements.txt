@@ -1,0 +1,4 @@
+# Runtime dependencies. Permissive licences only (no PyMuPDF/AGPL).
+numpy==2.6.0          # BSD-3-Clause
+pillow==13.0.0        # MIT-CMU
+pypdfium2==5.16.1     # Apache-2.0 OR BSD-3-Clause (bundles PDFium, BSD/Apache)
