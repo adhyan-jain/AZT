@@ -72,7 +72,7 @@ export function currentFile<F extends EditionFile>(edition: Edition, files: F[])
 const blocker = (code: string, message: string, messageHi: string) => ({ code, message, messageHi });
 
 /** What stops an issue from being approved. */
-export function approvalBlockers(edition: Edition, file: (EditionFile & { pages: EditionPage[] }) | undefined) {
+export function approvalBlockers(edition: Edition, file: (EditionFile & { pages: Pick<EditionPage, "pageNumber" | "state">[] }) | undefined) {
   const found = [];
   if (!edition.startDate || !edition.endDate) {
     found.push(blocker("NO_DATES", "Set the issue dates", "अंक की तारीखें भरें"));

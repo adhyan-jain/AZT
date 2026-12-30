@@ -106,7 +106,13 @@ export async function adminGetIssue(actor: UserActor, id: number) {
   const files = await prisma.editionFile.findMany({
     where: { editionId: id },
     orderBy: { id: "asc" },
-    include: { pages: { orderBy: { pageNumber: "asc" } } },
+    include: {
+      // Polled while a file is checked, so textContent (large) stays in the database.
+      pages: {
+        orderBy: { pageNumber: "asc" },
+        select: { pageNumber: true, state: true, widthPt: true, heightPt: true, textQuality: true },
+      },
+    },
   });
   const file = candidateFile(edition, files);
   return {

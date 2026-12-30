@@ -32,7 +32,7 @@ Private bucket keys: `editions/{editionId}/files/{fileId}/source.pdf`, `.../page
 | GET /admin/editions, GET /admin/editions/:id | revision.view, or edition.manage / file.manage on your own issues | publication state, files, pages, blockers, allowedActions. `pages` and `blockers` describe `fileId`, the file awaiting approval (the newest usable one uploaded after the live file, else the live file); `liveFileId` is what readers get (null unless LIVE) |
 | POST /editions/:id/files | file.manage | `{name, size, sha256?}` -> `{fileId, partSize, uploadedParts}`; max 500 MB; PDF only; same sha256 on the same issue returns the existing file, except a CANCELLED or REPLACED one, or one older than the live file (send the bytes again to roll back) |
 | PUT /edition-files/:id/parts/:n | file.manage | raw body, `partSize` is 5 MiB, streamed to storage multipart; resending a part is safe |
-| GET /edition-files/:id | file.manage | state, uploadedParts (part numbers), progress (0-100), issues (code, severity, message, messageHi, page) |
+| GET /edition-files/:id | file.manage | state, uploadedParts (part numbers), progress (0-100: share of pages whose text is read or that failed; at most 99 until READY), issues (code, severity, message, messageHi, page) |
 | POST /edition-files/:id/complete | file.manage | checks size and `%PDF-` signature, moves to CHECKING, enqueues `edition.prepare` |
 | POST /edition-files/:id/cancel, /retry | file.manage | |
 | GET /edition-files/:id/pdf, /pages/:n/preview, /pages/:n/thumb | revision.view, or edition.manage / file.manage on your own issues | staff preview of any uploaded file, including a replacement for a LIVE issue; `private, no-store`; Range for the PDF |

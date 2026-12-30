@@ -139,6 +139,38 @@ describe("upload", () => {
     expect(JSON.stringify(status)).not.toContain("uploadId");
   });
 
+  it("counts a page as done once its text is read or it failed, not once it has a preview", async () => {
+    const boss = await admin();
+    const { id } = await newIssue(boss);
+    const { fileId } = await upload(boss, id);
+    await post(boss, `/api/edition-files/${fileId}/complete`);
+    await prisma.editionFile.update({ where: { id: fileId }, data: { pageCount: 4 } });
+    await prisma.editionPage.createMany({
+      data: [1, 2, 3, 4].map((pageNumber) => ({
+        fileId,
+        pageNumber,
+        state: "READY" as const,
+        ...(pageNumber === 1 && { textContent: "आविष्कृत पाठ", textQuality: "TEXT" as const }),
+      })),
+    });
+
+    const both = async (progress: number) => {
+      const status = (await app().get(`/api/edition-files/${fileId}`).set(boss.bearer)).body.data;
+      const issue = (await app().get(`/api/admin/editions/${id}`).set(boss.bearer)).body.data;
+      expect(status.progress).toBe(progress);
+      expect(issue.files[0].progress).toBe(progress);
+      expect(JSON.stringify([status, issue])).not.toMatch(/textContent|textQuality|आविष्कृत/);
+    };
+    await both(25);
+    const page = (pageNumber: number) => ({ fileId_pageNumber: { fileId, pageNumber } });
+    await prisma.editionPage.update({ where: page(2), data: { state: "FAILED" } });
+    await both(50);
+    // NONE means read, with nothing readable on the page.
+    await prisma.editionPage.update({ where: page(3), data: { textQuality: "NONE" } });
+    await prisma.editionPage.update({ where: page(4), data: { textQuality: "OCR" } });
+    await both(99);
+  });
+
   it("rejects bytes that differ from the declared checksum", async () => {
     const boss = await admin();
     const { id } = await newIssue(boss);

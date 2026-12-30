@@ -9,7 +9,7 @@ import {
   UploadPartCommand,
 } from "@aws-sdk/client-s3";
 import type { Readable } from "node:stream";
-import type { EditionFile, Prisma } from "@/generated/prisma/client";
+import type { EditionFile, EditionPage, Prisma } from "@/generated/prisma/client";
 import prisma from "@/utils/prisma";
 import { CommandContext, runCommand, Tx } from "@/lib/command";
 import { ApiError } from "@/lib/errors";
@@ -269,9 +269,10 @@ export const fileIssues = (file: EditionFile) =>
   (file.issues as StoredIssue[]).map((i) => ({ ...i, messageHi: i.messageHi ?? "फ़ाइल की जाँच में समस्या मिली" }));
 
 /** What staff see about a file. Never the storage key or upload id. */
-export function fileView(file: EditionFile & { pages: { state: string }[] }) {
+export function fileView(file: EditionFile & { pages: Pick<EditionPage, "state" | "textQuality">[] }) {
   const { id, editionId, name, size, sha256, state, partSize, pageCount, createdAt } = file;
-  const done = file.pages.filter((p) => p.state !== "PENDING").length;
+  // Previews come first and are quick; a page is done once its text has been read (or it failed).
+  const done = file.pages.filter((p) => p.state === "FAILED" || p.textQuality !== null).length;
   const progress = state === "READY" ? 100 : pageCount ? Math.min(99, Math.round((done / pageCount) * 100)) : 0;
   return { id, editionId, name, size, sha256, state, partSize, pageCount, createdAt, progress, issues: fileIssues(file) };
 }
@@ -280,7 +281,7 @@ export async function fileStatus(actor: UserActor, fileId: number) {
   await authorise(prisma, actor, fileId);
   const file = await prisma.editionFile.findUniqueOrThrow({
     where: { id: fileId },
-    include: { pages: { select: { state: true } } },
+    include: { pages: { select: { state: true, textQuality: true } } },
   });
   return { ...fileView(file), uploadedParts: await uploadedParts(file) };
 }
