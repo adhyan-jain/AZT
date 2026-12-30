@@ -1,8 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Ellipsis, FileUp, PenLine, Star } from "lucide-react";
 import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { DataTable, ErrorState, PageHeader, type Column } from "@/components/admin/page-parts";
+import { Button } from "@/components/ui/button";
+import { StatusChip } from "@/components/ui/chip";
+import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/fields";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
+import { formatDate } from "@/lib/issues";
 
 interface Article {
   id: number;
@@ -15,241 +25,203 @@ interface Article {
   edition?: { title: string; slug: string } | null;
 }
 
-type FilterTab = "all" | "needsEdition" | "standalone";
+const filters = {
+  all: { label: "सभी", match: () => true },
+  draft: { label: "मसौदे", match: (a: Article) => !a.isPublished },
+  published: { label: "प्रकाशित", match: (a: Article) => a.isPublished },
+  needsEdition: { label: "अंक तय नहीं", match: (a: Article) => !a.edition && !a.standalone },
+  standalone: { label: "स्वतंत्र", match: (a: Article) => a.standalone },
+};
+
+const message = (err: unknown, fallback: string) => (err instanceof Error && err.message) || fallback;
 
 export default function AdminArticlesPage() {
   const [articles, setArticles] = useState<Article[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [state, setState] = useState<"loading" | "ready">("loading");
   const [error, setError] = useState("");
-  const [filter, setFilter] = useState<FilterTab>("all");
+  const [query, setQuery] = useState("");
+  const [doomed, setDoomed] = useState<Article | null>(null);
+  const toast = useToast();
 
-  async function load() {
-    setLoading(true);
-    setError("");
-    try {
-      const res = await api.get<{ data: Article[] }>(
-        "/api/articles?includeUnpublished=true",
-      );
-      setArticles(res.data);
-    } catch (err: any) {
-      setError(err.message || "Could not load articles.");
-    } finally {
-      setLoading(false);
-    }
-  }
+  const load = useCallback(
+    () =>
+      api.get<{ data: Article[] }>("/api/articles?includeUnpublished=true").then(
+        (res) => {
+          setArticles(res.data);
+          setError("");
+          setState("ready");
+        },
+        (err) => {
+          setError(message(err, "खबरें लोड नहीं हो सकीं।"));
+          setState("ready");
+        },
+      ),
+    [],
+  );
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
 
-  async function togglePublish(article: Article) {
+  async function patch(article: Article, change: Partial<Article>, done: string) {
     try {
-      await api.put(`/api/articles/${article.id}`, {
-        isPublished: !article.isPublished,
-      });
-      setArticles((prev) =>
-        prev.map((a) => (a.id === article.id ? { ...a, isPublished: !a.isPublished } : a)),
-      );
-    } catch (err: any) {
-      alert(err.message || "Error updating article.");
+      await api.put(`/api/articles/${article.id}`, change);
+      setArticles((prev) => prev.map((a) => (a.id === article.id ? { ...a, ...change } : a)));
+      toast({ message: done });
+    } catch (err) {
+      toast({ message: message(err, "बदलाव सहेजा नहीं जा सका।") });
     }
   }
 
-  async function toggleHighlight(article: Article) {
+  async function remove(article: Article) {
     try {
-      await api.put(`/api/articles/${article.id}`, {
-        isHighlighted: !article.isHighlighted,
-      });
-      setArticles((prev) =>
-        prev.map((a) => (a.id === article.id ? { ...a, isHighlighted: !a.isHighlighted } : a)),
-      );
-    } catch (err: any) {
-      alert(err.message || "Error updating article.");
+      await api.delete(`/api/articles/${article.id}`);
+      setArticles((prev) => prev.filter((a) => a.id !== article.id));
+      toast({ message: "खबर मिटा दी गई" });
+    } catch (err) {
+      toast({ message: message(err, "खबर मिटाई नहीं जा सकी।") });
     }
   }
 
-  async function handleDelete(id: number) {
-    if (!confirm("Are you sure you want to delete this article?")) return;
-    try {
-      await api.delete(`/api/articles/${id}`);
-      setArticles((prev) => prev.filter((a) => a.id !== id));
-    } catch (err: any) {
-      alert(err.message || "Error deleting article.");
-    }
-  }
-
-  const needsEditionCount = useMemo(
-    () => articles.filter((a) => !a.edition && !a.standalone).length,
-    [articles],
-  );
-  const standaloneCount = useMemo(
-    () => articles.filter((a) => a.standalone).length,
-    [articles],
-  );
-
-  const filteredArticles = articles.filter((a) => {
-    if (filter === "needsEdition") return !a.edition && !a.standalone;
-    if (filter === "standalone") return a.standalone;
-    return true;
-  });
-
-  const sortedArticles = [...filteredArticles].sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-  );
-
-  const tabs: { key: FilterTab; label: string }[] = [
-    { key: "all", label: `All (${articles.length})` },
-    { key: "needsEdition", label: `Needs Edition (${needsEditionCount})` },
-    { key: "standalone", label: `Standalone (${standaloneCount})` },
+  const columns: Column<Article>[] = [
+    {
+      label: "स्थिति",
+      plain: true,
+      cell: (a) => <StatusChip status={a.isPublished ? "published" : "draft"} />,
+    },
+    {
+      label: "खबर",
+      plain: true,
+      className: "break-words",
+      cell: (a) => (
+        <span className="font-heading text-deck">
+          {a.isHighlighted && <Star role="img" aria-label="प्रमुख" className="mr-1 inline size-4 fill-gold text-gold" />}
+          {a.title}
+        </span>
+      ),
+    },
+    {
+      label: "अंक",
+      cell: (a) =>
+        a.edition ? (
+          a.pdfPageNumber ? (
+            <Link href={`/digital-paper/${a.edition.slug}?page=${a.pdfPageNumber}`} target="_blank" className="underline underline-offset-4">
+              {a.edition.title}, पृष्ठ {a.pdfPageNumber}
+            </Link>
+          ) : (
+            a.edition.title
+          )
+        ) : a.standalone ? (
+          "स्वतंत्र"
+        ) : (
+          "तय नहीं"
+        ),
+    },
+    { label: "समय", className: "lg:whitespace-nowrap", cell: (a) => formatDate(a.createdAt, { dateStyle: "medium" }) },
+    {
+      label: "काम",
+      plain: true,
+      cell: (a) => (
+        <div className="flex items-center gap-2 lg:justify-end">
+          <Button variant="link" className="whitespace-nowrap" onClick={() => patch(a, { isPublished: !a.isPublished }, a.isPublished ? "प्रकाशन हटा दिया गया" : "खबर प्रकाशित हो गई")}>
+            {a.isPublished ? "प्रकाशन हटाएँ" : "प्रकाशित करें"}
+          </Button>
+          <Menu>
+            <MenuTrigger aria-label={`और काम: ${a.title}`} className="flex size-11 shrink-0 items-center justify-center rounded-control hover:bg-cream-dark">
+              <Ellipsis aria-hidden />
+            </MenuTrigger>
+            <MenuContent align="end">
+              <MenuItem onSelect={() => patch(a, { isHighlighted: !a.isHighlighted }, a.isHighlighted ? "प्रमुख से हटाया" : "प्रमुख बनाया")}>
+                {a.isHighlighted ? "प्रमुख से हटाएँ" : "प्रमुख बनाएँ"}
+              </MenuItem>
+              <MenuItem onSelect={() => setDoomed(a)}>मिटाएँ</MenuItem>
+            </MenuContent>
+          </Menu>
+        </div>
+      ),
+    },
   ];
 
-  return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
-      <nav className="text-sm text-muted mb-2">
-        <Link href="/admin" className="hover:text-newspaper-red">
-          Admin
-        </Link>
-        <span className="mx-2">›</span>
-        <span className="text-charcoal font-medium">Articles</span>
-      </nav>
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-2">
-        <h1 className="text-2xl sm:text-4xl font-bold text-newspaper-red">
-          Admin — Article Management
-        </h1>
-        <Link
-          href="/admin/articles/new"
-          className="inline-block bg-newspaper-red text-white px-4 py-2 text-sm font-semibold hover:bg-newspaper-red-dark transition-colors text-center"
-        >
-          + New Article
-        </Link>
-      </div>
-      <p className="text-muted mb-6">
-        Article list — change publish status, highlight, or delete an article.
-      </p>
+  const found = articles
+    .filter((a) => a.title.toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
 
-      {/* Filter tabs */}
-      <div className="flex gap-2 mb-6 border-b border-border">
-        {tabs.map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => setFilter(tab.key)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
-              filter === tab.key
-                ? "border-newspaper-red text-newspaper-red"
-                : "border-transparent text-muted hover:text-charcoal"
-            }`}
-          >
-            {tab.label}
-          </button>
+  return (
+    <>
+      <PageHeader title="संपादकीय कतार">
+        <Input type="search" aria-label="कतार में खोजें" placeholder="कतार में खोजें…" value={query} onChange={(e) => setQuery(e.target.value)} className="sm:!w-72" />
+      </PageHeader>
+
+      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+        {[
+          { href: "/admin/articles/new", title: "नई खबर लिखें", text: "शीर्षक, पाठ और तस्वीर जोड़ें", icon: PenLine, tone: "bg-newspaper-red hover:bg-newspaper-red-dark" },
+          { href: "/admin/editions/new", title: "नया अंक अपलोड करें", text: "PDF और पहले पन्ने की तस्वीर", icon: FileUp, tone: "bg-charcoal hover:bg-charcoal-light" },
+        ].map(({ href, title, text, icon: Icon, tone }) => (
+          <Link key={href} href={href} className={`flex min-h-22 items-center gap-4 rounded-control px-5 py-3 text-white ${tone}`}>
+            <Icon aria-hidden className="size-7 shrink-0" />
+            <span>
+              <span className="block text-headline-list font-semibold">{title}</span>
+              <span className="block">{text}</span>
+            </span>
+          </Link>
         ))}
       </div>
 
-      {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2.5 text-sm mb-4">
-          {error}
-        </div>
-      )}
-
-      {loading ? (
-        <p className="text-center text-muted py-12">Loading...</p>
+      {error ? (
+        <ErrorState
+          message={error}
+          onRetry={() => {
+            setState("loading");
+            load();
+          }}
+        />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse border border-border">
-            <thead>
-              <tr className="bg-charcoal text-white">
-                <th className="border border-border px-4 py-2 text-left">Title</th>
-                <th className="border border-border px-4 py-2 text-left">Edition</th>
-                <th className="border border-border px-4 py-2 text-center">Published</th>
-                <th className="border border-border px-4 py-2 text-center">Highlighted</th>
-                <th className="border border-border px-4 py-2 text-center">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sortedArticles.map((article) => (
-                <tr key={article.id} className="hover:bg-cream-dark transition-colors">
-                  <td className="border border-border px-4 py-3">
-                    <div className="font-medium text-charcoal flex items-center gap-1.5">
-                      {article.isHighlighted && (
-                        <span title="Highlighted" className="text-gold">★</span>
-                      )}
-                      {article.title}
-                    </div>
-                    <div className="text-xs text-muted mt-1">
-                      {new Date(article.createdAt).toLocaleDateString("en-GB")}
-                    </div>
-                  </td>
-                  <td className="border border-border px-4 py-3 text-sm">
-                    {article.edition ? (
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span>{article.edition.title}</span>
-                        {article.pdfPageNumber && (
-                          <Link
-                            href={`/digital-paper/${article.edition.slug}?page=${article.pdfPageNumber}`}
-                            target="_blank"
-                            className="text-xs bg-newspaper-red text-white px-2 py-0.5 rounded hover:bg-newspaper-red-dark"
-                          >
-                            View in PDF →
-                          </Link>
-                        )}
-                      </div>
-                    ) : article.standalone ? (
-                      <span className="text-xs bg-blue-100 text-blue-800 px-2 py-0.5 font-medium rounded">
-                        Standalone
-                      </span>
-                    ) : (
-                      <span className="text-xs bg-yellow-100 text-yellow-800 px-2 py-0.5 font-medium rounded">
-                        Needs Edition
-                      </span>
-                    )}
-                  </td>
-                  <td className="border border-border px-4 py-3 text-center">
-                    {article.isPublished ? (
-                      <span className="text-green-600 font-medium">✓</span>
-                    ) : (
-                      <span className="text-red-600 font-medium">✗</span>
-                    )}
-                  </td>
-                  <td className="border border-border px-4 py-3 text-center">
-                    {article.isHighlighted ? (
-                      <span className="text-gold font-medium">★</span>
-                    ) : (
-                      <span className="text-muted">—</span>
-                    )}
-                  </td>
-                  <td className="border border-border px-4 py-3 text-center">
-                    <div className="flex gap-2 justify-center flex-wrap">
-                      <button
-                        onClick={() => togglePublish(article)}
-                        className="px-3 py-1 bg-newspaper-red text-white text-xs rounded hover:bg-red-700"
-                      >
-                        {article.isPublished ? "Unpublish" : "Publish"}
-                      </button>
-                      <button
-                        onClick={() => toggleHighlight(article)}
-                        className="px-3 py-1 bg-gold text-white text-xs rounded hover:opacity-90"
-                      >
-                        {article.isHighlighted ? "Unhighlight" : "Highlight"}
-                      </button>
-                      <button
-                        onClick={() => handleDelete(article.id)}
-                        className="px-3 py-1 bg-gray-500 text-white text-xs rounded hover:bg-gray-600"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Tabs defaultValue="all">
+          <TabsList aria-label="कतार की सूची" className="mb-4">
+            {Object.entries(filters).map(([key, f]) => (
+              <TabsTrigger key={key} value={key}>
+                {f.label} {state === "ready" && <span className="tabular-nums">({articles.filter(f.match).length})</span>}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {Object.entries(filters).map(([key, f]) => (
+            <TabsContent key={key} value={key}>
+              <DataTable
+                caption="खबरें"
+                state={state}
+                columns={columns}
+                rows={found.filter(f.match)}
+                rowKey={(a) => a.id}
+                empty={{
+                  title: "यहाँ कोई खबर नहीं",
+                  text: "इस सूची में अभी कुछ बाकी नहीं है।",
+                  action: (
+                    <Button asChild>
+                      <Link href="/admin/articles/new">नई खबर लिखें</Link>
+                    </Button>
+                  ),
+                }}
+              />
+            </TabsContent>
+          ))}
+        </Tabs>
       )}
 
-      {!loading && sortedArticles.length === 0 && (
-        <p className="text-center text-muted py-12">
-          {filter === "all" ? "No articles found." : "No articles match this filter."}
-        </p>
-      )}
-    </div>
+      <Dialog open={!!doomed} onOpenChange={(open) => !open && setDoomed(null)}>
+        <DialogContent title="खबर मिटाएँ?" description={doomed?.title}>
+          <p className="mb-4">मिटाई गई खबर वापस नहीं आएगी।</p>
+          <div className="flex flex-wrap justify-end gap-3">
+            <DialogClose asChild>
+              <Button variant="secondary">रहने दें</Button>
+            </DialogClose>
+            <DialogClose asChild>
+              <Button variant="danger" onClick={() => doomed && remove(doomed)}>
+                हमेशा के लिए मिटाएँ
+              </Button>
+            </DialogClose>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

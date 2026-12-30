@@ -1,0 +1,31 @@
+"use client";
+
+import Link from "next/link";
+import { useAuth } from "@/lib/auth";
+import { site } from "@/lib/nav";
+
+export default function UtilityBar() {
+  const { user, isAdmin, logout } = useAuth();
+  const link = "inline-flex min-h-11 items-center underline underline-offset-4";
+  return (
+    <div className="border-b border-border text-meta font-medium text-muted">
+      <div className="page-wrap flex min-h-8 flex-wrap items-center justify-center gap-x-6 md:justify-between">
+        <span>{site.city}</span>
+        <span className="hidden md:inline">{site.tagline}</span>
+        <span className="flex items-center gap-4">
+          <span className="hidden md:inline">{site.frequency}</span>
+          {isAdmin && (
+            <Link href="/admin" className={link}>
+              संपादन
+            </Link>
+          )}
+          {user && (
+            <button type="button" onClick={logout} className={link}>
+              लॉगआउट
+            </button>
+          )}
+        </span>
+      </div>
+    </div>
+  );
+}

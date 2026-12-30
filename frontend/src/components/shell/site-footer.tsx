@@ -1,0 +1,38 @@
+import Link from "next/link";
+import { aboutGroup, contact, issueLinks, site, topics, type NavGroup } from "@/lib/nav";
+
+const columns: NavGroup[] = [
+  { label: "अख़बार", items: [issueLinks.current, issueLinks.archive, topics.find((t) => t.slug === "photo-gallery")!] },
+  { label: aboutGroup.label, items: aboutGroup.items.filter((i) => i !== contact) },
+  { label: "संपर्क", items: [contact, { label: "लॉगिन", href: "/login" }] },
+];
+
+export default function SiteFooter() {
+  return (
+    <footer className="on-dark mt-12 bg-charcoal text-white">
+      <div className="page-wrap grid gap-8 py-10 md:grid-cols-[2fr_1fr_1fr_1fr]">
+        <div>
+          <p className="font-heading text-headline-story text-newspaper-red-light">{site.name}</p>
+          <p className="mt-2 max-w-xs text-on-dark-muted">{site.description}</p>
+        </div>
+        {columns.map((col) => (
+          <nav key={col.label} aria-label={col.label}>
+            <h2 className="border-b border-white/20 pb-1 font-bold text-gold">{col.label}</h2>
+            <ul>
+              {col.items.map((i) => (
+                <li key={i.href}>
+                  <Link href={i.href} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">
+                    {i.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))}
+      </div>
+      <p className="page-wrap border-t border-white/20 py-4 text-meta text-on-dark-muted">
+        © {new Date().getFullYear()} {site.name}
+      </p>
+    </footer>
+  );
+}

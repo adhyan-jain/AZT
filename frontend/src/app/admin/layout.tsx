@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
+import AdminShell from "@/components/admin/admin-shell";
 import AdminGuard from "./AdminGuard";
 
 export const metadata: Metadata = {
-  title: "Admin Panel",
+  title: "संपादन",
   robots: { index: false, follow: false },
 };
 
-export default function AdminLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return <AdminGuard>{children}</AdminGuard>;
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <AdminGuard>
+      <AdminShell>{children}</AdminShell>
+    </AdminGuard>
+  );
 }

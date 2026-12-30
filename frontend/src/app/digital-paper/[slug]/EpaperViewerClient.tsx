@@ -1,146 +1,148 @@
 "use client";
 
-import { useState, useEffect, useCallback, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
-import Link from "next/link";
+import { ArrowLeft, ChevronLeft, ChevronRight, Download, Maximize, Minus, Plus, Share2 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { Edition } from "@/types";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { LoadingState } from "@/components/azt/messages";
+import { Button, buttonClass } from "@/components/ui/button";
+import { getPdfUrl } from "@/lib/api";
+import { issueRange } from "@/lib/issues";
+import type { Edition } from "@/types";
 
-// Dynamically import react-pdf components to avoid SSR issues (DOMMatrix not available in Node)
-const PDFViewer = dynamic(() => import("./PDFViewerInner"), { ssr: false });
+// react-pdf needs DOMMatrix, so it cannot render on the server.
+const PDFViewer = dynamic(() => import("./PDFViewerInner"), { ssr: false, loading: () => <LoadingState rows={2} /> });
 
-interface EpaperViewerClientProps {
-  edition: Edition;
-}
+export type PageStory = { id: string; slug: string; title: string; pdfPageNumber: number | null };
 
-function EpaperViewerInner({ edition }: EpaperViewerClientProps) {
+const ZOOMS = [0.75, 1, 1.25, 1.5, 2];
+const icon = "flex size-11 shrink-0 items-center justify-center rounded-control hover:bg-white/10 disabled:opacity-40";
+
+function Viewer({ edition, stories }: { edition: Edition; stories: PageStory[] }) {
   const searchParams = useSearchParams();
-  const initialPage = parseInt(searchParams.get("page") || "1", 10);
-
   const [numPages, setNumPages] = useState<number | null>(null);
-  const [pageNumber, setPageNumber] = useState(initialPage);
+  const [pageNumber, setPageNumber] = useState(() => Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1));
+  const [zoom, setZoom] = useState(1);
   const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
-  const goToPrevPage = useCallback(() => {
-    setPageNumber((prev) => Math.max(prev - 1, 1));
-  }, []);
+  const go = useCallback((page: number) => setPageNumber(Math.min(Math.max(page, 1), numPages ?? page)), [numPages]);
 
-  const goToNextPage = useCallback(() => {
-    setPageNumber((prev) => Math.min(prev + 1, numPages || prev));
-  }, [numPages]);
-
-  // Keyboard navigation
   useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
-        e.preventDefault();
-        goToPrevPage();
-      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
-        e.preventDefault();
-        goToNextPage();
-      }
+    function onKey(e: KeyboardEvent) {
+      if (e.target instanceof HTMLInputElement) return;
+      if (e.key === "ArrowLeft") go(pageNumber - 1);
+      if (e.key === "ArrowRight") go(pageNumber + 1);
     }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [goToPrevPage, goToNextPage]);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [go, pageNumber]);
+
+  const fileUrl = getPdfUrl(edition.pdfUrl);
+  const zoomIndex = ZOOMS.indexOf(zoom);
+  const onPage = stories.filter((s) => s.pdfPageNumber === pageNumber);
+  const share = () => {
+    const url = `${location.origin}${location.pathname}?page=${pageNumber}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(url)}`, "_blank", "noreferrer");
+  };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-6">
-      {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="text-sm text-muted mb-4">
-        <Link href="/" className="hover:text-newspaper-red">Home</Link>
-        <span className="mx-2">›</span>
-        <Link href="/archive" className="hover:text-newspaper-red">Archive</Link>
-        <span className="mx-2">›</span>
-        <span className="text-charcoal font-medium">{edition.title}</span>
-      </nav>
-
-      {/* Header */}
-      <div className="mb-6">
-        <h1 className="font-heading text-2xl md:text-3xl font-bold text-charcoal">
-          Digital Paper — {edition.title}
-        </h1>
-        <p className="text-sm text-muted mt-1">
-          Read the newspaper online — use arrow keys to change pages
-        </p>
+    <main className="on-dark flex min-h-dvh flex-col bg-charcoal text-white lg:h-dvh lg:overflow-hidden">
+      <div className="flex flex-wrap items-center gap-2 border-b border-white/20 px-2 py-2">
+        <Link href="/archive" aria-label="पुराने समाचार पत्र पर लौटें" className={icon}>
+          <ArrowLeft aria-hidden />
+        </Link>
+        <h1 className="min-w-0 flex-1 font-heading text-headline-list">{issueRange(edition)}</h1>
+        <div className="hidden items-center md:flex">
+          <button type="button" className={icon} disabled={zoomIndex === 0} onClick={() => setZoom(ZOOMS[zoomIndex - 1])} aria-label="छोटा करें">
+            <Minus aria-hidden />
+          </button>
+          <span className="w-14 text-center tabular-nums">{zoom * 100}%</span>
+          <button type="button" className={icon} disabled={zoomIndex === ZOOMS.length - 1} onClick={() => setZoom(ZOOMS[zoomIndex + 1])} aria-label="बड़ा करें">
+            <Plus aria-hidden />
+          </button>
+          <button type="button" className={icon} onClick={() => document.documentElement.requestFullscreen?.()} aria-label="पूरी स्क्रीन">
+            <Maximize aria-hidden />
+          </button>
+        </div>
+        <button type="button" className={icon} onClick={share} aria-label="WhatsApp पर भेजें">
+          <Share2 aria-hidden />
+        </button>
+        <a href={fileUrl} target="_blank" rel="noreferrer" className={icon} aria-label="PDF डाउनलोड करें">
+          <Download aria-hidden />
+        </a>
       </div>
 
-      {/* PDF Viewer Area */}
-      <div className="bg-white border border-border">
-        {/* Controls top bar */}
-        <div className="flex items-center justify-between px-4 py-3 bg-charcoal text-white">
-          <button onClick={goToPrevPage} disabled={pageNumber <= 1}
-            className="px-4 py-1.5 bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:cursor-not-allowed transition-colors text-sm font-medium"
-            id="epaper-prev-btn">
-            ← Previous
-          </button>
-          <div className="flex items-center gap-2 text-sm">
-            <span>Page</span>
-            <input type="number" min={1} max={numPages || 1} value={pageNumber}
-              onChange={(e) => {
-                const val = parseInt(e.target.value, 10);
-                if (val >= 1 && val <= (numPages || 1)) setPageNumber(val);
+      {error ? (
+        <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+          <p className="font-heading text-section">यह पन्ना नहीं खुल सका</p>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Button
+              onClick={() => {
+                setError(false);
+                setAttempt((n) => n + 1);
               }}
-              className="w-14 bg-white/10 border border-white/20 text-center py-0.5 text-white"
-              id="epaper-page-input" />
-            <span>/ {numPages || "..."}</span>
+            >
+              फिर कोशिश करें
+            </Button>
+            <a href={fileUrl} target="_blank" rel="noreferrer" className={buttonClass("secondary")}>
+              PDF डाउनलोड करें
+            </a>
           </div>
-          <button onClick={goToNextPage} disabled={pageNumber >= (numPages || 1)}
-            className="px-4 py-1.5 bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:cursor-not-allowed transition-colors text-sm font-medium"
-            id="epaper-next-btn">
-            Next →
-          </button>
         </div>
+      ) : (
+        <PDFViewer
+          key={attempt}
+          fileUrl={fileUrl}
+          pageNumber={pageNumber}
+          zoom={zoom}
+          onSelectPage={go}
+          onLoadSuccess={(n) => {
+            setNumPages(n);
+            setPageNumber((p) => Math.min(p, n));
+          }}
+          onLoadError={() => setError(true)}
+          aside={
+            <section aria-label={`पृष्ठ ${pageNumber} की खबरें`} className="w-full bg-paper p-4 text-charcoal lg:w-72 lg:shrink-0 lg:overflow-y-auto">
+              <h2 className="border-b-2 border-newspaper-red pb-1 font-heading text-headline-list">पृष्ठ {pageNumber} की खबरें</h2>
+              {onPage.length ? (
+                <ol className="divide-y divide-border">
+                  {onPage.map((s) => (
+                    <li key={s.id}>
+                      <Link href={`/articles/${s.slug}`} className="flex min-h-11 items-center py-2 font-heading underline-offset-4 hover:underline">
+                        {s.title}
+                      </Link>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="py-2 text-muted">इस पन्ने की कोई खबर अलग से नहीं जोड़ी गई है।</p>
+              )}
+            </section>
+          }
+        />
+      )}
 
-        {/* PDF Content */}
-        <div className="flex justify-center py-4 min-h-[600px] bg-gray-100">
-          {error ? (
-            <div className="flex flex-col items-center justify-center text-center p-8">
-              <svg xmlns="http://www.w3.org/2000/svg" className="w-16 h-16 text-muted opacity-30 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              <h2 className="text-lg font-bold text-charcoal mb-2">Could not load PDF</h2>
-              <p className="text-sm text-muted max-w-md">
-                This is a demo. The actual PDF file is not yet available. The PDF will appear here once the backend is set up.
-              </p>
-              <p className="text-xs text-muted mt-3 bg-cream-dark px-4 py-2">
-                Requested page: <strong>{pageNumber}</strong> | File: <code className="text-newspaper-red">{edition.pdfUrl}</code>
-              </p>
-            </div>
-          ) : (
-            <PDFViewer
-              fileUrl={edition.pdfUrl}
-              pageNumber={pageNumber}
-              initialPage={initialPage}
-              onLoadSuccess={(n: number) => {
-                setNumPages(n);
-                if (initialPage > n) setPageNumber(n);
-              }}
-              onLoadError={() => setError(true)}
-            />
-          )}
-        </div>
-
-        {/* Controls bottom bar */}
-        <div className="flex items-center justify-center gap-4 px-4 py-3 bg-cream-dark border-t border-border text-sm text-muted">
-          <span>Page {pageNumber} / {numPages || "..."}</span>
-          <span>•</span>
-          <span>{edition.title}</span>
-        </div>
+      <div className="sticky bottom-0 flex items-center justify-center gap-4 border-t border-white/20 bg-charcoal py-2">
+        <button type="button" className={icon} disabled={pageNumber <= 1} onClick={() => go(pageNumber - 1)} aria-label="पिछला पन्ना">
+          <ChevronLeft aria-hidden />
+        </button>
+        <span aria-live="polite" className="tabular-nums">
+          {pageNumber} / {numPages ?? "…"}
+        </span>
+        <button type="button" className={icon} disabled={!numPages || pageNumber >= numPages} onClick={() => go(pageNumber + 1)} aria-label="अगला पन्ना">
+          <ChevronRight aria-hidden />
+        </button>
       </div>
-    </div>
+    </main>
   );
 }
 
-export default function EpaperViewerClient({ edition }: EpaperViewerClientProps) {
+export default function EpaperViewerClient(props: { edition: Edition; stories: PageStory[] }) {
   return (
-    <Suspense fallback={
-      <div className="max-w-6xl mx-auto px-4 py-12 text-center">
-        <div className="w-10 h-10 border-4 border-newspaper-red border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-        <p className="text-sm text-muted">Loading...</p>
-      </div>
-    }>
-      <EpaperViewerInner edition={edition} />
+    <Suspense fallback={<LoadingState />}>
+      <Viewer {...props} />
     </Suspense>
   );
 }

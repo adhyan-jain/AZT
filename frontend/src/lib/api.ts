@@ -93,7 +93,16 @@ class ApiError extends Error {
   }
 }
 
-async function apiRequest<T = any>(
+export const errorMessage = (err: unknown, fallback: string) => (err instanceof Error && err.message) || fallback;
+
+/** Reads the message from an error body, in the contract shape or the older flat one. */
+function bodyMessage(body: unknown): string | undefined {
+  const b = body as { error?: string | { message?: string; messageHi?: string }; message?: string } | null;
+  if (typeof b?.error === "string") return b.error;
+  return b?.error?.messageHi || b?.error?.message || b?.message;
+}
+
+async function apiRequest<T = unknown>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
@@ -111,7 +120,7 @@ async function apiRequest<T = any>(
 
   const res = await fetch(`${API_ROOT}${path}`, { ...options, headers });
 
-  let body: any = null;
+  let body: unknown = null;
   const text = await res.text();
   if (text) {
     try {
@@ -122,7 +131,7 @@ async function apiRequest<T = any>(
   }
 
   if (!res.ok) {
-    const message = (body && (body.error || body.message)) || `Request failed (${res.status})`;
+    const message = bodyMessage(body) || `Request failed (${res.status})`;
     throw new ApiError(message, res.status);
   }
 
@@ -130,18 +139,18 @@ async function apiRequest<T = any>(
 }
 
 export const api = {
-  get: <T = any>(path: string) => apiRequest<T>(path, { method: "GET" }),
-  post: <T = any>(path: string, data?: any) =>
+  get: <T = unknown>(path: string) => apiRequest<T>(path, { method: "GET" }),
+  post: <T = unknown>(path: string, data?: unknown) =>
     apiRequest<T>(path, {
       method: "POST",
       body: data instanceof FormData ? data : JSON.stringify(data ?? {}),
     }),
-  put: <T = any>(path: string, data?: any) =>
+  put: <T = unknown>(path: string, data?: unknown) =>
     apiRequest<T>(path, {
       method: "PUT",
       body: data instanceof FormData ? data : JSON.stringify(data ?? {}),
     }),
-  delete: <T = any>(path: string) => apiRequest<T>(path, { method: "DELETE" }),
+  delete: <T = unknown>(path: string) => apiRequest<T>(path, { method: "DELETE" }),
 };
 
 export async function uploadFile(
@@ -173,7 +182,7 @@ export async function uploadFile(
     };
 
     xhr.onload = () => {
-      let body: any = null;
+      let body: { url?: string } | null = null;
       try {
         body = JSON.parse(xhr.responseText);
       } catch {
@@ -182,7 +191,7 @@ export async function uploadFile(
       if (xhr.status >= 200 && xhr.status < 300 && body?.url) {
         resolve(body.url);
       } else {
-        reject(new ApiError(body?.error || `Upload failed (${xhr.status})`, xhr.status));
+        reject(new ApiError(bodyMessage(body) || `Upload failed (${xhr.status})`, xhr.status));
       }
     };
 

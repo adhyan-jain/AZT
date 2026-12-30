@@ -1,0 +1,64 @@
+# Design map
+
+Drawings in `.local/design/`. Frames 1 (desktop) and 2 (mobile) share numbers, as do 3 and 4.
+Status: **built** = matches the frame with current data; **partial** = look applied, some of the
+frame needs data or an API that does not exist yet; **landing** = honest empty state only;
+**not built**. All paths below are under `frontend/src/`.
+
+## Reader (frames 1 and 2)
+
+| Frame | Route | Components | Status | Gaps |
+|---|---|---|---|---|
+| 01 Home | `/` | shell, LeadingActions, IssueCover, StoryItem, SectionTitle | partial | Sections are not filtered by topic data; photo gallery and revolutionaries bands omitted (no content) |
+| 02 Topic group | `/topics/[slug]` | Breadcrumb, EmptyState | landing | No topic model |
+| 03, 04 Article | `/articles/[slug]` | TextSizer, ShareActions, StoryItem | partial | No page-jump between two print pages |
+| 05 Search | `/articles` | Input, FilterChip, NewsFiltersModal, StoryItem | partial | Client-side search over 200 stories |
+| 06 Archive | `/archive` | YearTabs, IssueCover | built | |
+| 07 Paper reader | `/digital-paper/[slug]` (`current` redirects) | EpaperViewerClient, PDFViewerInner, PageThumbnails | partial | No story regions on the page (no region data) |
+| 08 Krantikari, 09 Gallery, 11 Achievements | `/topics/...` | EmptyState | landing | No models |
+| 10 Directory | `/directory` | LoadError, EmptyState | partial | Shows released PDFs only, no member listing |
+| 12 Team | `/about` | EmptyState | landing | No approved people data; invented people removed |
+| 13 Submit news | `/about/samachar-bhejein` | EmptyState | landing | No submissions API |
+| 14 Correction | `/about/sudhar` | EmptyState | landing | No API |
+| 15 Advertise | `/about/vigyapan` | EmptyState | landing | No API |
+| 16 Contact | `/about/sampark` | EmptyState | landing | No approved contact details |
+
+## CMS (frames 3 and 4)
+
+Shell for all: `components/admin/admin-shell.tsx`; page parts in `components/admin/page-parts.tsx`.
+
+| Frame | Route | Status | Gaps |
+|---|---|---|---|
+| 01 Queue | `/admin/articles` | partial | Only draft and published exist; no assignee, topic or workflow states |
+| 02 Quick article | `/admin/articles/new` | not built | Old form works inside the new shell |
+| 03 Media / phone handoff | `/admin/media` | landing | |
+| 04 Upload | `/admin/editions/new` | not built | Old form works inside the shell |
+| 05-07 Import and page checks | `/admin/checks` | landing | Needs import pipeline |
+| 08 Schedule | none (`/admin/editions` lists issues) | not built | |
+| 09 Conflict | none | not built | |
+| 10 Revisions | `/admin/changes` | landing | |
+| 11 People and permissions | `/admin/users` | not built | Old page works inside the shell |
+| 12 Recovery | `/admin/restore` | landing | |
+
+## States, components, tokens (frames 5, 6, 7)
+
+| Frame | Where | Status |
+|---|---|---|
+| 5_01-5_02 late issue, load failure | `/` | built |
+| 5_03 topic empty | `/topics/[slug]` | built |
+| 5_04-5_05 search | `/articles` | built |
+| 5_06-5_08 archive | `/archive` | built |
+| 5_09-5_10 reader loading and failure | `/digital-paper/[slug]` | built |
+| 5_11-5_12 gallery and directory empty | landing routes | built |
+| 5_15 queue empty | `/admin/articles` | built |
+| 5_23 no access | AdminGuard, `NoAccess` | built |
+| 5_13-5_14, 5_16-5_22, 5_24 | none | not built; `Notice`, `EmptyState`, `OfflineState` are ready |
+| 6_01-6_10 | `components/azt/`, `components/ui/`; shown at `/dev/components` (development only) | built |
+| 7_01-7_02 | `app/globals.css` | built |
+
+## No frames
+
+These have no drawing. Build them from the shell, `PageHeader`, `Toolbar`, `DataTable` and the
+state components, and get the owner's approval on the result:
+events, competitions, advertising, inbox, analytics, directory administration (`/admin/directory`
+keeps its old page), operations, login and MFA (`/login` keeps its old page).

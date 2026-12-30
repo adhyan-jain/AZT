@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import { Document, Page, pdfjs } from "react-pdf";
+import { useState, type ReactNode } from "react";
+import { Document, Page, Thumbnail, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
+import PageThumbnails from "@/components/azt/page-thumbnails";
 
-pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
 
 // Newspaper PDFs can run 200MB+. pdf.js only ever streams the bytes it needs
 // for the visible page (via HTTP Range requests — S3 supports these
@@ -20,7 +21,9 @@ const documentOptions = {
 interface PDFViewerInnerProps {
   fileUrl: string;
   pageNumber: number;
-  initialPage: number;
+  zoom: number;
+  aside: ReactNode;
+  onSelectPage: (page: number) => void;
   onLoadSuccess: (numPages: number) => void;
   onLoadError: () => void;
 }
@@ -28,54 +31,66 @@ interface PDFViewerInnerProps {
 export default function PDFViewerInner({
   fileUrl,
   pageNumber,
+  zoom,
+  aside,
+  onSelectPage,
   onLoadSuccess,
   onLoadError,
 }: PDFViewerInnerProps) {
   const [progress, setProgress] = useState<{ loaded: number; total: number } | null>(null);
+  const [numPages, setNumPages] = useState(0);
 
   const percent =
     progress && progress.total > 0 ? Math.round((progress.loaded / progress.total) * 100) : null;
   const loadedMb = progress ? (progress.loaded / 1024 / 1024).toFixed(1) : null;
   const totalMb = progress ? (progress.total / 1024 / 1024).toFixed(1) : null;
 
+  // Only nearby pages get thumbnails: each one costs a download of that page.
+  const from = Math.max(1, Math.min(pageNumber - 3, numPages - 6));
+  const nearby = Array.from({ length: Math.min(7, numPages) }, (_, i) => from + i);
+  const fit = typeof window === "undefined" ? 800 : Math.min(700, window.innerWidth - 24);
+
   return (
     <Document
+      className="flex min-h-0 flex-1 flex-col lg:flex-row"
       file={fileUrl}
       options={documentOptions}
       onLoadProgress={setProgress}
-      onLoadSuccess={({ numPages }) => onLoadSuccess(numPages)}
+      onLoadSuccess={({ numPages }) => {
+        setNumPages(numPages);
+        onLoadSuccess(numPages);
+      }}
       onLoadError={onLoadError}
       loading={
-        <div className="flex items-center justify-center p-12">
-          <div className="text-center w-64">
-            <div className="w-10 h-10 border-4 border-newspaper-red border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-            <p className="text-sm text-muted">
-              {percent !== null ? `Loading PDF... ${percent}%` : "Loading PDF..."}
-            </p>
-            {loadedMb && totalMb && (
-              <>
-                <div className="h-1.5 w-full bg-border rounded-full overflow-hidden mt-2">
-                  <div
-                    className="h-full bg-newspaper-red transition-all duration-150"
-                    style={{ width: `${percent}%` }}
-                  />
-                </div>
-                <p className="text-xs text-muted mt-1.5">
-                  {loadedMb} / {totalMb} MB — this page has a large embedded
-                  image, so the first load can take a while
-                </p>
-              </>
-            )}
-          </div>
+        <div role="status" className="m-auto w-64 p-12 text-center">
+          <p>{percent !== null ? `पन्ना खुल रहा है… ${percent}%` : "पन्ना खुल रहा है…"}</p>
+          {loadedMb && totalMb && (
+            <>
+              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/20">
+                <div className="h-full bg-gold" style={{ width: `${percent}%` }} />
+              </div>
+              <p className="mt-1 text-meta text-on-dark-muted">
+                {loadedMb} / {totalMb} MB
+              </p>
+            </>
+          )}
         </div>
       }
     >
-      <Page
-        pageNumber={pageNumber}
-        width={Math.min(800, typeof window !== "undefined" ? window.innerWidth - 64 : 800)}
-        renderTextLayer={true}
-        renderAnnotationLayer={true}
-      />
+      <div className="order-2 lg:order-none lg:overflow-y-auto">
+        <div className="lg:hidden">
+          <PageThumbnails pages={nearby} current={pageNumber} onSelect={onSelectPage} render={(p) => <Thumbnail pageNumber={p} width={60} />} />
+        </div>
+        <div className="hidden lg:block">
+          <PageThumbnails vertical pages={nearby} current={pageNumber} onSelect={onSelectPage} render={(p) => <Thumbnail pageNumber={p} width={60} />} />
+        </div>
+      </div>
+      <div className="order-1 flex min-h-[60dvh] min-w-0 lg:min-h-0 flex-1 overflow-auto bg-charcoal-light p-3 lg:order-none">
+        <div className="m-auto h-fit">
+          <Page pageNumber={pageNumber} width={fit * zoom} renderTextLayer renderAnnotationLayer />
+        </div>
+      </div>
+      <div className="order-3 flex lg:order-none">{aside}</div>
     </Document>
   );
 }

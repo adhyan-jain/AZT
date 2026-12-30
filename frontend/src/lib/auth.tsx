@@ -53,7 +53,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    loadMe();
+    void Promise.resolve().then(loadMe);
   }, [loadMe]);
 
   async function login(email: string, password: string) {

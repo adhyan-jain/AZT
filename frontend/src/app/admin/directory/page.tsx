@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { api, uploadFile } from "@/lib/api";
+import { api, uploadFile, errorMessage } from "@/lib/api";
 
 interface DirectoryRelease {
   id: number;
@@ -30,19 +30,18 @@ export default function AdminDirectoryPage() {
   const [formError, setFormError] = useState("");
 
   async function load() {
-    setLoading(true);
     try {
       const res = await api.get<{ data: DirectoryRelease[] }>("/api/directory");
       setReleases(res.data);
-    } catch (err: any) {
-      setError(err.message || "Could not load directory releases.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not load directory releases."));
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    load();
+    void Promise.resolve().then(load);
   }, []);
 
   function resetForm() {
@@ -87,8 +86,8 @@ export default function AdminDirectoryPage() {
       resetForm();
       setShowForm(false);
       await load();
-    } catch (err: any) {
-      setFormError(err.message || "Could not create release.");
+    } catch (err) {
+      setFormError(errorMessage(err, "Could not create release."));
     } finally {
       setSubmitting(false);
       setStage("");
@@ -100,8 +99,8 @@ export default function AdminDirectoryPage() {
     try {
       await api.delete(`/api/directory/${id}`);
       setReleases((prev) => prev.filter((r) => r.id !== id));
-    } catch (err: any) {
-      alert(err.message || "Error deleting release.");
+    } catch (err) {
+      alert(errorMessage(err, "Error deleting release."));
     }
   }
 

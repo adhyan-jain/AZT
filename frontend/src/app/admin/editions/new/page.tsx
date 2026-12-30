@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { api, uploadFile } from "@/lib/api";
+import { api, uploadFile, errorMessage } from "@/lib/api";
 
 function shiftDate(dateStr: string, days: number): string {
   const date = new Date(dateStr);
@@ -111,9 +111,9 @@ export default function NewEditionPage() {
       setStage("");
       setMessage("Edition created successfully!");
       router.push("/admin/editions");
-    } catch (err: any) {
+    } catch (err) {
       setStage("");
-      setMessage(err.message || "An error occurred. Please try again.");
+      setMessage(errorMessage(err, "An error occurred. Please try again."));
     } finally {
       setSubmitting(false);
     }

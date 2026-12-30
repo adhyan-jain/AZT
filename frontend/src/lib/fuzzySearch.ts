@@ -2,11 +2,11 @@
  * Simple fuzzy search implementation
  * Matches if search characters appear in order in the text
  */
-export function fuzzySearch(
+export function fuzzySearch<T extends { title: string; excerpt: string; author?: string }>(
   query: string,
-  items: Array<{ title: string; excerpt: string; author?: string }>,
+  items: T[],
   limit: number = 100,
-): Array<{ item: any; score: number }> {
+): Array<{ item: T; score: number }> {
   if (!query.trim()) {
     return items.map((item) => ({ item, score: 0 }));
   }
@@ -49,7 +49,7 @@ export function fuzzySearch(
       // Only include if fuzzy match was successful
       return queryIndex === normalizedQuery.length ? { item, score } : null;
     })
-    .filter((result): result is { item: any; score: number } => result !== null)
+    .filter((result): result is { item: T; score: number } => result !== null)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
 

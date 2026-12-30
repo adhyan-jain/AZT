@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 interface AdminUser {
@@ -25,19 +25,18 @@ export default function AdminUsersPage() {
   const [formError, setFormError] = useState("");
 
   async function load() {
-    setLoading(true);
     try {
       const res = await api.get<{ data: AdminUser[] }>("/api/users");
       setUsers(res.data);
-    } catch (err: any) {
-      setError(err.message || "Could not load users.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not load users."));
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    load();
+    void Promise.resolve().then(load);
   }, []);
 
   async function handlePromote(e: React.FormEvent) {
@@ -53,8 +52,8 @@ export default function AdminUsersPage() {
       setFormMessage(`${res.data.email} is now an admin.`);
       setEmail("");
       await load();
-    } catch (err: any) {
-      setFormError(err.message || "Could not update access.");
+    } catch (err) {
+      setFormError(errorMessage(err, "Could not update access."));
     } finally {
       setSubmitting(false);
     }
@@ -65,8 +64,8 @@ export default function AdminUsersPage() {
     try {
       await api.put("/api/users/role", { email: target.email, role: "VIEWER" });
       await load();
-    } catch (err: any) {
-      alert(err.message || "Could not update access.");
+    } catch (err) {
+      alert(errorMessage(err, "Could not update access."));
     }
   }
 

@@ -1,43 +1,90 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { EmptyState } from "@/components/azt/messages";
+import { LoadError } from "@/components/azt/retry";
+import { buttonClass } from "@/components/ui/button";
 import { fetchEdition } from "@/lib/api";
-import { notFound } from "next/navigation";
+import { loadEditions } from "@/lib/content";
+import { currentIssue, issueRange } from "@/lib/issues";
+import { issueLinks, site } from "@/lib/nav";
+import type { Article, Edition } from "@/types";
 import EpaperViewerClient from "./EpaperViewerClient";
 
-interface EpaperPageProps {
-  params: Promise<{ slug: string }>;
-}
+type Props = { params: Promise<{ slug: string }> };
 
-async function loadEdition(slug: string) {
+/** `null` = not found; "failed" = the API could not be reached. */
+async function loadEdition(slug: string): Promise<(Edition & { articles?: Article[] }) | null | "failed"> {
   try {
-    const res = await fetchEdition(slug);
-    return res.data ?? null;
+    return (await fetchEdition(slug)).data ?? null;
   } catch {
-    return null;
+    // The list still loading means the service is up and this slug is unknown.
+    const editions = await loadEditions();
+    return editions && !editions.some((e) => e.slug === slug) ? null : "failed";
   }
 }
 
-export async function generateMetadata({ params }: EpaperPageProps): Promise<Metadata> {
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const edition = await loadEdition(slug);
-  if (!edition) return { title: "Edition not found" };
-
+  const edition = slug === "current" ? null : await loadEdition(slug);
+  if (!edition || edition === "failed") return { title: "अंक" };
   return {
-    title: `Digital Paper — ${edition.title}`,
-    description: `All Zone Times Digital Paper: the digital edition of ${edition.title}. Read the newspaper online.`,
-    openGraph: {
-      title: `Digital Paper — ${edition.title} | All Zone Times`,
-      description: `Digital Paper edition — ${edition.title}`,
-    },
+    title: `अंक ${issueRange(edition)}`,
+    description: `${site.name} का ${issueRange(edition)} का अंक ऑनलाइन पढ़ें।`,
+    alternates: { canonical: `/digital-paper/${edition.slug}` },
   };
 }
 
-export default async function EpaperPage({ params }: EpaperPageProps) {
-  const { slug } = await params;
-  const edition = await loadEdition(slug);
+function Message({ children }: { children: React.ReactNode }) {
+  return <main className="page-wrap py-10">{children}</main>;
+}
 
-  if (!edition) {
-    notFound();
+export default async function EpaperPage({ params }: Props) {
+  const { slug } = await params;
+
+  if (slug === "current") {
+    const editions = await loadEditions();
+    const issue = editions && currentIssue(editions);
+    if (issue) redirect(`/digital-paper/${issue.edition.slug}`);
+    return (
+      <Message>
+        {editions ? (
+          <EmptyState title="अभी कोई अंक उपलब्ध नहीं" text="पहला अंक अपलोड होते ही यहाँ खुलेगा।">
+            <Link href="/" className={buttonClass()}>
+              मुखपृष्ठ पर जाएँ
+            </Link>
+          </EmptyState>
+        ) : (
+          <LoadError message="अंक की जानकारी लोड नहीं हो सकी।" />
+        )}
+      </Message>
+    );
   }
 
-  return <EpaperViewerClient edition={edition} />;
+  const edition = await loadEdition(slug);
+  if (edition === "failed") {
+    return (
+      <Message>
+        <LoadError message="यह अंक अभी नहीं खुल सका।" />
+      </Message>
+    );
+  }
+  if (!edition) notFound();
+  if (!edition.pdfUrl) {
+    return (
+      <Message>
+        <EmptyState title="डिजिटल प्रति उपलब्ध नहीं" text={issueRange(edition)}>
+          <Link href={issueLinks.archive.href} className={buttonClass()}>
+            {issueLinks.archive.label}
+          </Link>
+        </EmptyState>
+      </Message>
+    );
+  }
+
+  const { articles = [], ...issue } = edition;
+  // The edition endpoint also returns drafts; never send those to the browser.
+  const stories = articles.filter((a) => a.isPublished).map(({ id, slug, title, pdfPageNumber }) => ({ id, slug, title, pdfPageNumber }));
+
+  return <EpaperViewerClient edition={issue} stories={stories} />;
 }

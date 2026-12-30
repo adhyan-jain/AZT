@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 
 export interface TaxonomyOption {
   id: number;
@@ -59,8 +59,8 @@ export default function TagPicker({
       addSelected(res.data.id);
       setNewName("");
       setCreating(false);
-    } catch (err: any) {
-      setError(err.message || "Could not create.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not create."));
     }
   }
 
@@ -83,8 +83,8 @@ export default function TagPicker({
           .sort((a, b) => a.name.localeCompare(b.name)),
       );
       setEditingId(null);
-    } catch (err: any) {
-      setError(err.message || "Could not rename.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not rename."));
     } finally {
       setBusyId(null);
     }
@@ -104,8 +104,8 @@ export default function TagPicker({
       await api.delete(`${endpoint}/${option.id}`);
       onOptionsChange(options.filter((o) => o.id !== option.id));
       removeSelected(option.id);
-    } catch (err: any) {
-      setError(err.message || "Could not delete.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not delete."));
     } finally {
       setBusyId(null);
     }

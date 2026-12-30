@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 
 interface Edition {
   id: number;
@@ -22,8 +22,8 @@ export default function AdminEditionsPage() {
       try {
         const res = await api.get<{ data: Edition[] }>("/api/editions");
         setEditions(res.data);
-      } catch (err: any) {
-        setError(err.message || "Could not load editions.");
+      } catch (err) {
+        setError(errorMessage(err, "Could not load editions."));
       } finally {
         setLoading(false);
       }
@@ -36,8 +36,8 @@ export default function AdminEditionsPage() {
     try {
       await api.delete(`/api/editions/${id}`);
       setEditions((prev) => prev.filter((e) => e.id !== id));
-    } catch (err: any) {
-      alert(err.message || "Error deleting.");
+    } catch (err) {
+      alert(errorMessage(err, "Error deleting."));
     }
   }
 

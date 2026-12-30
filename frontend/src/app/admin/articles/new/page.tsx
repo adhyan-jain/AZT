@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { api, uploadFile } from "@/lib/api";
+import { api, uploadFile, errorMessage } from "@/lib/api";
 import TagPicker, { TaxonomyOption } from "@/components/TagPicker";
 
 interface EditionOption {
@@ -37,7 +37,6 @@ export default function NewArticlePage() {
   const [loadingOptions, setLoadingOptions] = useState(true);
 
   async function loadOptions() {
-    setLoadingOptions(true);
     const results = await Promise.allSettled([
       api.get<{ data: EditionOption[] }>("/api/editions"),
       api.get<{ data: TaxonomyOption[] }>("/api/regions"),
@@ -66,7 +65,7 @@ export default function NewArticlePage() {
   }
 
   useEffect(() => {
-    loadOptions();
+    void Promise.resolve().then(loadOptions);
   }, []);
 
   function handleTitleChange(value: string) {
@@ -108,8 +107,8 @@ export default function NewArticlePage() {
 
       setMessage("Article created successfully!");
       router.push("/admin/articles");
-    } catch (err: any) {
-      setMessage(err.message || "An error occurred.");
+    } catch (err) {
+      setMessage(errorMessage(err, "An error occurred."));
     } finally {
       setSubmitting(false);
     }
