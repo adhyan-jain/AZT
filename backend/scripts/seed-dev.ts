@@ -1,0 +1,184 @@
+/**
+ * Fills the local dev database and bucket with invented content: one admin, a
+ * few tags, a live issue and several stories. Safe to run again.
+ *
+ *   npm run seed:dev
+ */
+import { createHash, randomUUID } from "node:crypto";
+import { PutObjectCommand } from "@aws-sdk/client-s3";
+import bcrypt from "bcrypt";
+import sharp from "sharp";
+import prisma from "../src/utils/prisma";
+import { assertLocalEnv } from "../src/lib/envGuard";
+import { s3Bucket, s3Client } from "../src/lib/s3";
+import * as issues from "../src/modules/issues/commands";
+import { keys } from "../src/modules/issues/model";
+import * as stories from "../src/modules/stories/commands";
+import type { UserActor } from "../src/policy";
+
+const EMAIL = "admin@example.invalid";
+const PASSWORD = "local-only-admin-1";
+const ISSUE_SLUG = "namuna-ank";
+
+const ctx = () => ({ correlationId: `seed-${randomUUID()}` });
+const put = (Key: string, Body: Buffer, ContentType: string) =>
+  s3Client.send(new PutObjectCommand({ Bucket: s3Bucket, Key, Body, ContentType }));
+
+/** A tiny but valid PDF with one line of text per page. */
+function pdf(pages: string[]) {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${4 + i * 2} 0 R`).join(" ")}] >>`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  pages.forEach((text, i) => {
+    const stream = `BT /F1 24 Tf 60 760 Td (${text}) Tj ET`;
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`,
+      `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    );
+  });
+  let out = "%PDF-1.4\n";
+  const offsets = objects.map((body, i) => {
+    const at = out.length;
+    out += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return at;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  out += offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("");
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out);
+}
+
+const picture = (width: number, height: number, label: string, background: string) =>
+  sharp(
+    Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="${background}"/>` +
+        `<text x="50%" y="50%" text-anchor="middle" font-family="sans-serif" font-size="${width / 12}" fill="#222">${label}</text></svg>`,
+    ),
+  );
+
+/** The 13th that opened the current issue, and the next one, as plain dates. */
+function issueDates() {
+  const [year, month, day] = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).split("-").map(Number);
+  const start = day >= 13 ? month - 1 : month - 2;
+  const date = (m: number) => new Date(Date.UTC(year, m, 13)).toISOString().slice(0, 10);
+  return { startDate: date(start), endDate: date(start + 1) };
+}
+
+const tag = <T>(model: { upsert: (args: any) => Promise<T> }, name: string, slug: string) =>
+  model.upsert({ where: { slug }, update: {}, create: { name, slug } });
+
+async function liveIssue(actor: UserActor) {
+  const issue = await issues.createIssue(
+    actor,
+    { title: "नमूना अंक", slug: ISSUE_SLUG, ...issueDates(), issueNo: 1, price: 10 },
+    ctx(),
+  );
+  const texts = ["सामुदायिक भवन में पुस्तकालय खुला", "खेल दिवस पर बच्चों की दौड़", "स्वास्थ्य शिविर में निःशुल्क जाँच"];
+  const bytes = pdf(texts.map((_, i) => `Invented sample page ${i + 1}`));
+  const file = await prisma.editionFile.create({
+    data: {
+      editionId: issue.id,
+      name: "sample.pdf",
+      size: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      state: "READY",
+      pageCount: texts.length,
+      createdById: actor.id,
+    },
+  });
+  await put(keys.source(issue.id, file.id), bytes, "application/pdf");
+  for (const [i, textContent] of texts.entries()) {
+    const n = i + 1;
+    const color = ["#f4e3c1", "#d9e8d0", "#d6e0f0"][i];
+    for (const [kind, width] of [["preview", 1000], ["thumb", 240]] as const) {
+      const jpg = await picture(width, Math.round(width * 1.414), `Page ${n}`, color).jpeg().toBuffer();
+      await put(keys.page(issue.id, file.id, n, kind), jpg, "image/jpeg");
+    }
+    await prisma.editionPage.create({
+      data: { fileId: file.id, pageNumber: n, widthPt: 595, heightPt: 842, textContent: textContent.normalize("NFC"), state: "READY" },
+    });
+  }
+  const { version } = await prisma.edition.findUniqueOrThrow({ where: { id: issue.id } });
+  await issues.approveIssue(
+    actor,
+    issue.id,
+    { fileId: file.id, sha256: file.sha256, clearedWholeFile: true, expectedVersion: version },
+    ctx(),
+  );
+  await issues.releaseIssue(actor, issue.id, {}, ctx());
+  return { editionId: issue.id, fileId: file.id };
+}
+
+async function main() {
+  assertLocalEnv(); // refuses production and non-local hosts
+
+  const passwordHash = await bcrypt.hash(PASSWORD, 10);
+  const user = await prisma.user.upsert({
+    where: { email: EMAIL },
+    update: { passwordHash, role: "ADMIN", status: "ACTIVE" },
+    create: { email: EMAIL, name: "नमूना व्यवस्थापक", passwordHash, role: "ADMIN", emailVerifiedAt: new Date() },
+  });
+  const actor: UserActor = { type: "user", id: user.id, role: "ADMIN", status: "ACTIVE", grants: [], mfaPending: false };
+
+  if (await prisma.edition.findUnique({ where: { slug: ISSUE_SLUG } })) {
+    console.log("Demo content is already there.");
+  } else {
+    const region = await tag(prisma.region, "पूर्वी दिल्ली", "purvi-dilli");
+    const community = await tag(prisma.community, "नमूना समाज", "namuna-samaj");
+    const culture = await tag(prisma.category, "संस्कृति", "sanskriti");
+    const sport = await tag(prisma.category, "खेल", "khel");
+    const { editionId, fileId } = await liveIssue(actor);
+
+    const image = `${randomUUID()}.webp`;
+    await put(`media/${image}`, await picture(1200, 800, "Sample", "#e8d5c4").webp().toBuffer(), "image/webp");
+
+    const items = [
+      { title: "सामुदायिक भवन में नया पुस्तकालय", category: culture.id, state: "live", highlight: true, page: 1 },
+      { title: "खेल दिवस पर बच्चों की दौड़", category: sport.id, state: "live", page: 2 },
+      { title: "स्वास्थ्य शिविर में सौ लोगों की जाँच", category: culture.id, state: "live", page: 3 },
+      { title: "श्री अग्रवाल ने पौधारोपण अभियान शुरू किया", category: culture.id, state: "live" },
+      { title: "बाल कवि सम्मेलन की तैयारी", category: culture.id, state: "review" },
+      { title: "मोहल्ले की सफ़ाई पर बैठक", category: sport.id, state: "draft" },
+    ];
+    for (const [i, item] of items.entries()) {
+      const story = await stories.createStory(
+        actor,
+        {
+          title: item.title,
+          excerpt: `${item.title}: यह एक काल्पनिक खबर है।`,
+          content: `<p>${item.title}। यह केवल जाँच के लिए लिखी गई काल्पनिक खबर है।</p><h2>आगे क्या</h2><p>आयोजकों ने अगले महीने फिर मिलने की बात कही।</p>`,
+          author: "नमूना संवाददाता",
+          featuredImage: i % 2 ? "" : `/api/media/${image}`,
+          imageAlt: i % 2 ? "" : "काल्पनिक तस्वीर",
+          regionIds: [region.id],
+          communityIds: [community.id],
+          categoryIds: [item.category],
+          editionId: item.page ? editionId : null,
+          pdfPageNumber: item.page ?? null,
+          isHighlighted: item.highlight ?? false,
+        },
+        ctx(),
+      );
+      if (item.state === "review") await stories.submit(actor, story.id, {}, ctx());
+      if (item.state !== "live") continue;
+      if (item.page) {
+        await stories.setPages(actor, story.id, { links: [{ editionFileId: fileId, pageNumber: item.page }] }, ctx());
+      }
+      await stories.publishNow(actor, story.id, {}, ctx());
+    }
+    console.log("Seeded 1 live issue (3 pages) and 6 stories (4 live, 1 in review, 1 draft).");
+  }
+  console.log(`Admin login: ${EMAIL} / ${PASSWORD}`);
+}
+
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

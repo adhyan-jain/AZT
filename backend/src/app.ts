@@ -1,8 +1,11 @@
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
-import editionsRouter from "@/routes/editions";
-import articlesRouter from "@/routes/articles";
+import { editionFilesRouter, editionsRouter } from "@/modules/issues/routes";
+import adminRouter from "@/routes/admin";
+import articlesRouter from "@/modules/stories/routes";
+import mediaRouter from "@/modules/media/routes";
+import searchRouter from "@/modules/search/routes";
 import regionsRouter from "@/routes/regions";
 import communitiesRouter from "@/routes/communities";
 import categoriesRouter from "@/routes/categories";
@@ -45,6 +48,10 @@ export function createApp() {
   );
 
   app.use("/api/editions", editionsRouter);
+  app.use("/api/edition-files", editionFilesRouter);
+  app.use("/api/admin", adminRouter);
+  app.use("/api/media", mediaRouter);
+  app.use("/api/search", searchRouter);
   app.use("/api/articles", articlesRouter);
   app.use("/api/regions", regionsRouter);
   app.use("/api/communities", communitiesRouter);

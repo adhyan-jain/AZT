@@ -2,7 +2,8 @@ import { Router, Request, Response, NextFunction } from "express";
 import { asyncHandler } from "@/lib/http";
 import { ApiError } from "@/lib/errors";
 import { upload } from "@/middleware/upload";
-import { uploadPdf, uploadImage } from "@/controllers/uploadController";
+import { uploadPdf } from "@/controllers/uploadController";
+import { uploadImage } from "@/modules/media/routes";
 import { authenticate, requireAdmin } from "@/middleware/auth";
 
 const router = Router();
@@ -26,12 +27,6 @@ router.post(
   (req, res, next) => upload.single("file")(req, res, (err) => handleUploadErrors(err, req, res, next)),
   asyncHandler(uploadPdf),
 );
-router.post(
-  "/image",
-  authenticate,
-  requireAdmin,
-  (req, res, next) => upload.single("file")(req, res, (err) => handleUploadErrors(err, req, res, next)),
-  asyncHandler(uploadImage),
-);
+router.post("/image", uploadImage);
 
 export default router;

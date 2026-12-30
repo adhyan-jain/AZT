@@ -9,6 +9,7 @@ import { decrypt, encrypt, sha256 } from "@/lib/crypto";
 import { ApiError } from "@/lib/errors";
 import type { User } from "@/generated/prisma/client";
 import { createSession, csrfToken, loadSession, revokeSessions, SessionInfo } from "./session";
+import { isLive } from "@/policy";
 import { googleInput, loginInput, registerInput, verifyInput } from "./schemas";
 
 const SALT_ROUNDS = 10;
@@ -19,11 +20,18 @@ const googleClient = new OAuth2Client();
 const invalidCredentials = () =>
   new ApiError("UNAUTHENTICATED", "Invalid email or password", "ईमेल या पासवर्ड गलत है");
 
-async function signIn(user: User, ctx: CommandContext, userAgent?: string) {
+// `expectedHash` is the password hash that was just checked: if a Google link
+// removed or replaced it meanwhile, no session may be opened with it.
+async function signIn(user: User, ctx: CommandContext, userAgent?: string, expectedHash?: string) {
   if (user.status !== "ACTIVE") {
     throw new ApiError("FORBIDDEN", "This account is not active", "यह खाता सक्रिय नहीं है");
   }
   const { token } = await prisma.$transaction(async (tx) => {
+    if (expectedHash) {
+      const [row] = await tx.$queryRaw<{ passwordHash: string | null }[]>`
+        SELECT "passwordHash" FROM "User" WHERE id = ${user.id} FOR SHARE`;
+      if (row?.passwordHash !== expectedHash) throw invalidCredentials();
+    }
     const created = await createSession(tx, user.id, userAgent);
     await writeAudit(tx, user.id, ctx.correlationId, {
       action: "auth.login",
@@ -55,7 +63,44 @@ export async function login(body: unknown, ctx: CommandContext, userAgent?: stri
   if (!user?.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) {
     throw invalidCredentials();
   }
-  return signIn(user, ctx, userAgent);
+  return signIn(user, ctx, userAgent, user.passwordHash);
+}
+
+/**
+ * Links a proven Google identity to the account holding that address. An account
+ * whose address was never proven may have been created by someone else, so its
+ * password, second factor and sessions are removed in the same transaction.
+ */
+function linkGoogle(userId: number, googleId: string, ctx: CommandContext) {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+    const current = await tx.user.findUniqueOrThrow({ where: { id: userId }, include: { grants: true } });
+    const now = clock.now();
+    if (current.role === "ADMIN" || current.grants.some((g) => g.effect === "ALLOW" && isLive(g, now))) {
+      throw new ApiError(
+        "CONFLICT",
+        "This staff account cannot be linked to Google automatically. Sign in with your password.",
+        "यह स्टाफ़ खाता Google से अपने-आप नहीं जुड़ सकता। पासवर्ड से साइन इन करें।",
+      );
+    }
+    const reset = !current.emailVerifiedAt;
+    if (reset) {
+      await revokeSessions(tx, userId);
+      await tx.totpCredential.deleteMany({ where: { userId } });
+      await tx.recoveryCode.deleteMany({ where: { userId } });
+    }
+    const user = await tx.user.update({
+      where: { id: userId },
+      data: { googleId, emailVerifiedAt: current.emailVerifiedAt ?? now, ...(reset ? { passwordHash: null } : {}) },
+    });
+    await writeAudit(tx, userId, ctx.correlationId, {
+      action: "auth.google.link",
+      resourceType: "User",
+      resourceId: userId,
+      diff: { passwordCleared: reset && !!current.passwordHash },
+    });
+    return user;
+  });
 }
 
 export async function googleSignIn(body: unknown, ctx: CommandContext, userAgent?: string) {
@@ -82,9 +127,15 @@ export async function googleSignIn(body: unknown, ctx: CommandContext, userAgent
       throw new ApiError("CONFLICT", "This email is linked to a different Google account");
     }
     user = byEmail
-      ? await prisma.user.update({ where: { id: byEmail.id }, data: { googleId: payload.sub } })
+      ? await linkGoogle(byEmail.id, payload.sub, ctx)
       : await prisma.user.create({
-          data: { email: payload.email, name: payload.name || null, googleId: payload.sub, role: "VIEWER" },
+          data: {
+            email: payload.email,
+            name: payload.name || null,
+            googleId: payload.sub,
+            role: "VIEWER",
+            emailVerifiedAt: clock.now(),
+          },
         });
   }
   return signIn(user, ctx, userAgent);

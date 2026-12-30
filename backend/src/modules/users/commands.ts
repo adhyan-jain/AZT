@@ -40,6 +40,15 @@ export function setUserRole(actor: UserActor, body: unknown, ctx: CommandContext
       if (target.id === actor.id) throw ownAccess();
       await assertAnotherActiveAdmin(tx, target.id);
     }
+    const overridden = input.role === "ADMIN" && target.role !== "ADMIN" && !target.emailVerifiedAt;
+    if (overridden && !(input.overrideUnverifiedEmail && input.reason)) {
+      throw new ApiError(
+        "BLOCKED",
+        "Nobody has proven they own this email address. Ask them to sign in with Google, or override with a reason.",
+        "इस ईमेल का स्वामित्व सिद्ध नहीं है। उनसे Google से साइन इन करने को कहें, या कारण लिखकर अपवाद लागू करें।",
+        { requires: "overrideUnverifiedEmail" },
+      );
+    }
     const result = await tx.user.update({
       where: { id: target.id },
       data: { role: input.role },
@@ -51,7 +60,8 @@ export function setUserRole(actor: UserActor, body: unknown, ctx: CommandContext
         action: "user.role.set",
         resourceType: "User",
         resourceId: target.id,
-        diff: { role: { from: target.role, to: input.role } },
+        reason: input.reason,
+        diff: { role: { from: target.role, to: input.role }, ...(overridden ? { unverifiedEmailOverride: true } : {}) },
       },
     };
   });

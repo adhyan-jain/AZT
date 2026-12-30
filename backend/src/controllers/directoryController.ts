@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { ApiError } from "@/lib/errors";
 import prisma from "@/utils/prisma";
-import { slugify, UNIQUE_CONSTRAINT_CODE } from "@/utils/slugify";
+import { uniqueSlug, UNIQUE_CONSTRAINT_CODE } from "@/utils/slugify";
 
 export async function listReleases(req: Request, res: Response) {
   const releases = await prisma.directoryRelease.findMany({
@@ -19,7 +19,9 @@ export async function createRelease(req: Request, res: Response) {
     if (!pdfUrl) {
       throw new ApiError("VALIDATION", "PDF is required");
     }
-    const slug = req.body.slug?.trim() || slugify(title);
+    const slug =
+      req.body.slug?.trim() ||
+      (await uniqueSlug(title, "directory", async (s) => !!(await prisma.directoryRelease.findUnique({ where: { slug: s } }))));
     const release = await prisma.directoryRelease.create({
       data: {
         title: title.trim(),
@@ -46,7 +48,8 @@ export async function updateRelease(req: Request, res: Response) {
       where: { id: Number(id) },
       data: {
         title: title?.trim(),
-        slug: title ? (req.body.slug?.trim() || slugify(title)) : undefined,
+        // A new title never moves an existing slug.
+        slug: req.body.slug?.trim() || undefined,
         description: description ?? undefined,
         releaseDate: releaseDate ? new Date(releaseDate) : undefined,
         pdfUrl: pdfUrl ?? undefined,

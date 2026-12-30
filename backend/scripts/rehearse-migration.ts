@@ -116,12 +116,31 @@ async function rehearse(serverUrl: string, run: number) {
     const users = await db.user.findMany({ include: { grants: true }, orderBy: { id: "asc" } });
     for (const user of users) {
       assert.equal(user.status, "ACTIVE");
+      assert.ok(user.emailVerifiedAt, "existing user was not backfilled as verified");
       assert.equal(user.grants.length, 0);
       const actions = allowedActions({ type: "user", ...user, mfaPending: false });
       const allowed = actions.filter((a) => a.allowed).map((a) => a.action);
       if (user.role === "ADMIN") assert.equal(allowed.length, actions.length, "admin lost access");
       else assert.ok(!allowed.some((a) => a.startsWith("draft.") || a.startsWith("publication.")));
     }
+
+    const editions = await db.edition.findMany();
+    for (const edition of editions) {
+      assert.equal(edition.publication, edition.pdfUrl ? "LIVE" : "UNRELEASED", `edition ${edition.id}`);
+    }
+    assert.ok(editions.some((e) => e.publication === "LIVE"), "seed has no legacy issue with a PDF");
+
+    const articles = await db.article.findMany({ include: { revisions: true } });
+    for (const article of articles) {
+      assert.equal(article.revisions.length, 1, `article ${article.id}`);
+      const [revision] = article.revisions;
+      assert.equal(revision.state, article.isPublished ? "RELEASED" : "DRAFT");
+      assert.equal(article.publication, article.isPublished ? "LIVE" : "UNRELEASED");
+      assert.equal(article.workingRevisionId, revision.id);
+      assert.equal(article.liveRevisionId, article.isPublished ? revision.id : null);
+      assert.equal(revision.content, article.content);
+    }
+    assert.ok(articles.some((a) => a.publication === "LIVE") && articles.some((a) => a.publication !== "LIVE"));
 
     // The migrated database must match schema.prisma exactly.
     prisma(url.href, ["migrate", "diff", "--from-url", url.href, "--to-schema-datamodel", schema, "--exit-code"]);

@@ -9,7 +9,7 @@ export default defineConfig({
     include: ["test/**/*.test.ts"],
     globalSetup: ["test/globalSetup.ts"],
     setupFiles: ["test/setup.ts"],
-    fileParallelism: false, // one shared database
+    maxWorkers: 4, // one database and bucket each, see test/env.ts
     testTimeout: 20_000,
     hookTimeout: 60_000,
   },

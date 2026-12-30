@@ -26,6 +26,9 @@ model User {
   role          Role            @default(VIEWER)
   status        UserStatus      @default(ACTIVE)
   createdAt     DateTime        @default(now())
+  // Set when ownership of the address was proven (Google), or for accounts that
+  // existed before this column. Null means anyone could have typed it.
+  emailVerifiedAt DateTime?
   sessions      Session[]
   totp          TotpCredential?
   recoveryCodes RecoveryCode[]
@@ -53,6 +56,27 @@ model Edition {
   description String?
   createdAt   DateTime  @default(now())
   articles    Article[]
+
+  year           Int?
+  issueNo        Int?
+  price          Float?
+  special        Boolean            @default(false)
+  publication    EditionPublication @default(UNRELEASED)
+  releasedAt     DateTime?
+  withdrawnAt    DateTime?
+  withdrawReason String?
+  version        Int                @default(1)
+  createdById    Int?
+  coverPage      Int                @default(1)
+  // What the public sees. Set only by a release; a replacement file or a new
+  // cover stays private until the next one.
+  liveFileId     Int?
+  liveCoverPage  Int?
+  approvedFileId Int?
+  approvalHash   String?
+  approvedById   Int?
+  approvedAt     DateTime?
+  files          EditionFile[]
 }
 
 model Article {
@@ -75,6 +99,93 @@ model Article {
   regions       ArticleRegion[]
   communities   ArticleCommunity[]
   categories    ArticleCategory[]
+
+  // The columns above are what a reader sees; for a story never released, the
+  // current draft. Publication commands copy a revision into them.
+  publication       ArticlePublication @default(UNRELEASED)
+  imageAlt          String?
+  imageCredit       String?
+  correctionNote    String?
+  releasedAt        DateTime?
+  searchText        String             @default("")
+  version           Int                @default(1)
+  createdById       Int?
+  withdrawnAt       DateTime?
+  withdrawReason    String?
+  liveRevisionId    Int?               @unique
+  workingRevisionId Int?               @unique
+  workingRevision   ArticleRevision?   @relation("WorkingRevision", fields: [workingRevisionId], references: [id], onDelete: SetNull)
+  revisions         ArticleRevision[]  @relation("ArticleRevisions")
+  pageLinks         ArticlePageLink[]
+
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin)
+}
+
+enum ArticlePublication {
+  UNRELEASED
+  LIVE
+  WITHDRAWN
+}
+
+enum RevisionState {
+  DRAFT
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+  SCHEDULED
+  RELEASED
+  SUPERSEDED
+}
+
+model ArticleRevision {
+  id             Int           @id @default(autoincrement())
+  articleId      Int
+  article        Article       @relation("ArticleRevisions", fields: [articleId], references: [id], onDelete: Cascade)
+  workingFor     Article?      @relation("WorkingRevision")
+  number         Int
+  state          RevisionState @default(DRAFT)
+  title          String
+  excerpt        String?
+  content        String?
+  author         String?
+  featuredImage  String?
+  imageAlt       String?
+  imageCredit    String?
+  regionIds      Int[]
+  communityIds   Int[]
+  categoryIds    Int[]
+  contentHash    String
+  createdById    Int?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @default(now()) @updatedAt
+  approvedById   Int?
+  approvedAt     DateTime?
+  reviewReason   String?
+  scheduledFor   DateTime?
+  scheduledById  Int?
+  releasedAt     DateTime?
+  releasedById   Int?
+  correctionNote String?
+
+  @@unique([articleId, number])
+}
+
+/** Which printed pages carry a story. `regions` are boxes in page fractions. */
+model ArticlePageLink {
+  id            Int         @id @default(autoincrement())
+  articleId     Int
+  article       Article     @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  editionFileId Int
+  editionFile   EditionFile @relation(fields: [editionFileId], references: [id], onDelete: Cascade)
+  pageNumber    Int
+  regions       Json        @default("[]")
+  // Cleared when the file is replaced: someone has to look again.
+  verified      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+
+  @@unique([articleId, editionFileId, pageNumber])
 }
 
 model Region {
@@ -292,4 +403,193 @@ model IdempotencyKey {
   expiresAt      DateTime
 
   @@unique([actorId, command, key])
+}
+
+enum EditionPublication {
+  UNRELEASED
+  LIVE
+  WITHDRAWN
+}
+
+enum EditionFileState {
+  UPLOADING
+  CHECKING
+  READY
+  REJECTED
+  REPLACED
+  CANCELLED
+}
+
+enum PageState {
+  PENDING
+  READY
+  FAILED
+}
+
+// The tables below are also written by the Python worker with plain SQL (see
+// docs/jobs.md), so every NOT NULL column that it need not supply has a DB default.
+model EditionFile {
+  id          Int              @id @default(autoincrement())
+  editionId   Int
+  edition     Edition          @relation(fields: [editionId], references: [id], onDelete: Cascade)
+  name        String
+  size        Int
+  sha256      String?
+  state       EditionFileState @default(UPLOADING)
+  partSize    Int              @default(5242880)
+  uploadId    String?
+  pageCount   Int?
+  // [{code, severity: "error"|"warning", message, messageHi, page}]
+  issues      Json             @default("[]")
+  checkedAt   DateTime?
+  createdById Int?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @default(now()) @updatedAt
+  pages       EditionPage[]
+  importRuns  ImportRun[]
+  pageLinks  ArticlePageLink[]
+
+  @@index([editionId])
+}
+
+model EditionPage {
+  id          Int         @id @default(autoincrement())
+  fileId      Int
+  file        EditionFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  pageNumber  Int
+  widthPt     Float?
+  heightPt    Float?
+  rotation    Int         @default(0)
+  textContent String?
+  textQuality String?
+  state       PageState   @default(PENDING)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @default(now()) @updatedAt
+
+  @@unique([fileId, pageNumber])
+}
+
+enum ImportRunState {
+  QUEUED
+  RUNNING
+  REVIEW_READY
+  COMPLETED
+  PARTIAL
+  CANCELLED
+  FAILED
+}
+
+enum ImportPageState {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum CandidateState {
+  NEEDS_REVIEW
+  VERIFIED
+  DRAFT_CREATED
+  LINKED
+  EXCLUDED
+  SPLIT
+  MERGED
+}
+
+enum CandidateKind {
+  STORY
+  AD
+  NOTICE
+  UNCERTAIN
+}
+
+enum BlockRole {
+  HEADLINE
+  DECK
+  BYLINE
+  BODY
+  CAPTION
+  IMAGE
+}
+
+enum BlockSource {
+  TEXT
+  OCR
+  MANUAL
+}
+
+model ImportRun {
+  id            Int            @id @default(autoincrement())
+  editionFileId Int
+  editionFile   EditionFile    @relation(fields: [editionFileId], references: [id], onDelete: Cascade)
+  state         ImportRunState @default(QUEUED)
+  engineVersion String?
+  createdById   Int?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @default(now()) @updatedAt
+  pages         ImportPage[]
+  candidates    Candidate[]
+
+  @@index([editionFileId])
+}
+
+model ImportPage {
+  id         Int             @id @default(autoincrement())
+  runId      Int
+  run        ImportRun       @relation(fields: [runId], references: [id], onDelete: Cascade)
+  pageNumber Int
+  state      ImportPageState @default(PENDING)
+  error      String?
+  stats      Json            @default("{}")
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @default(now()) @updatedAt
+
+  @@unique([runId, pageNumber])
+}
+
+model Candidate {
+  id         Int              @id @default(autoincrement())
+  runId      Int
+  run        ImportRun        @relation(fields: [runId], references: [id], onDelete: Cascade)
+  state      CandidateState   @default(NEEDS_REVIEW)
+  kind       CandidateKind    @default(UNCERTAIN)
+  title      String?
+  byline     String?
+  confidence Float?
+  flags      Json             @default("[]")
+  order      Int              @default(0)
+  articleId  Int?
+  // Set when a person edits it; a new run must not overwrite such a candidate.
+  touchedAt  DateTime?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @default(now()) @updatedAt
+  blocks     CandidateBlock[]
+
+  @@index([runId])
+}
+
+model CandidateBlock {
+  id          Int         @id @default(autoincrement())
+  candidateId Int
+  candidate   Candidate   @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  pageNumber  Int
+  bbox        Json
+  role        BlockRole   @default(BODY)
+  text        String      @default("")
+  source      BlockSource @default(TEXT)
+  confidence  Float?
+  order       Int         @default(0)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @default(now()) @updatedAt
+
+  @@index([candidateId])
+}
+
+/// Spellings of one name; a search for any finds them all.
+model SearchAlias {
+  id       Int    @id @default(autoincrement())
+  term     String @unique
+  groupKey String
+
+  @@index([groupKey])
 }

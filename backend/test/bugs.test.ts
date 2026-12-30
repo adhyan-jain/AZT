@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { OAuth2Client } from "google-auth-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { admin, app, makeUser, prisma, resetDb, signedIn } from "./helpers";
+import { admin, app, makeUser, PASSWORD, prisma, resetDb, signedIn } from "./helpers";
 
 beforeEach(resetDb);
 afterEach(() => vi.restoreAllMocks());
@@ -13,7 +13,7 @@ const article = (slug: string, extra: object = {}) =>
 
 describe("(a) edition detail and unpublished articles", () => {
   beforeEach(async () => {
-    const edition = await prisma.edition.create({ data: { title: "अंक", slug: "ank-1" } });
+    const edition = await prisma.edition.create({ data: { title: "अंक", slug: "ank-1", publication: "LIVE" } });
     await article("live", { editionId: edition.id, isPublished: true });
     await article("draft", { editionId: edition.id });
   });
@@ -37,7 +37,8 @@ describe("(b) article update accepts only known, valid fields", () => {
   it("refuses fields outside the whitelist and bad types", async () => {
     const boss = await admin();
     const row = await article("a1");
-    for (const body of [{ id: 999999 }, { createdAt: "2000-01-01" }, { isPublished: "yes" }, { title: "" }]) {
+    // Text and publishing go through the draft and review commands, never this route.
+    for (const body of [{ id: 999999 }, { createdAt: "2000-01-01" }, { isPublished: true }, { title: "x" }, { score: "1" }]) {
       const res = await app().put(`/api/articles/${row.id}`).set(boss.bearer).send(body);
       expect(res.status, JSON.stringify(body)).toBe(400);
       expect(res.body.error.code).toBe("VALIDATION");
@@ -55,12 +56,14 @@ describe("(b) article update accepts only known, valid fields", () => {
     const category = await prisma.category.create({ data: { name: "k", slug: "k" } });
     await prisma.articleRegion.create({ data: { articleId: row.id, regionId: r1.id } });
 
-    const res = await app()
-      .put(`/api/articles/${row.id}`)
-      .set(boss.bearer)
-      .send({ isPublished: true, pdfPageNumber: "3", regionIds: [String(r2.id)], communityIds: [community.id], categoryIds: [category.id] });
+    const res = await app().put(`/api/articles/${row.id}`).set(boss.bearer).send({ pdfPageNumber: "3" });
     expect(res.status).toBe(200);
-    expect(res.body.data).toMatchObject({ isPublished: true, pdfPageNumber: 3 });
+    expect((await prisma.article.findUniqueOrThrow({ where: { id: row.id } })).pdfPageNumber).toBe(3);
+    const saved = await app()
+      .put(`/api/articles/${row.id}/draft`)
+      .set(boss.bearer)
+      .send({ regionIds: [String(r2.id)], communityIds: [community.id], categoryIds: [category.id], expectedVersion: res.body.data.version });
+    expect(saved.status).toBe(200);
     expect((await prisma.articleRegion.findMany()).map((x) => x.regionId)).toEqual([r2.id]);
     expect(await prisma.articleCommunity.count()).toBe(1);
     expect(await prisma.articleCategory.count()).toBe(1);
@@ -71,13 +74,13 @@ describe("(b) article update accepts only known, valid fields", () => {
   it("replays an idempotency key instead of writing twice", async () => {
     const boss = await admin();
     const row = await article("a3");
-    const put = (title: string) =>
-      app().put(`/api/articles/${row.id}`).set(boss.bearer).set("Idempotency-Key", "k1").send({ title });
-    const [first, second] = await Promise.all([put("one"), put("one")]);
+    const put = (score: number) =>
+      app().put(`/api/articles/${row.id}`).set(boss.bearer).set("Idempotency-Key", "k1").send({ score });
+    const [first, second] = await Promise.all([put(1), put(1)]);
     expect([first.status, second.status]).toEqual([200, 200]);
     expect(second.body).toEqual(first.body);
     expect(await prisma.outboxEvent.count()).toBe(1);
-    expect((await put("two")).body.error.code).toBe("CONFLICT");
+    expect((await put(2)).body.error.code).toBe("CONFLICT");
   });
 });
 
@@ -135,4 +138,69 @@ describe("(e) dummy admin seed", () => {
     expect(() => seed({ DATABASE_URL: remote, DIRECT_URL: remote })).toThrow(/non-local host/);
     expect(await prisma.user.count()).toBe(0);
   }, 60_000);
+});
+
+describe("(f) a password account created under someone else's email", () => {
+  const google = (email: string) =>
+    vi.spyOn(OAuth2Client.prototype, "verifyIdToken").mockImplementation((async () => ({
+      getPayload: () => ({ sub: "g-owner", email, email_verified: true }),
+    })) as any);
+  const signIn = () => app().post("/api/auth/google").send({ idToken: "invented" });
+  const login = (email: string) => app().post("/api/auth/login").send({ email, password: PASSWORD });
+
+  it("loses its password, second factor and sessions when the owner signs in with Google", async () => {
+    const squatter = await signedIn({ email: "owner@example.invalid", unverified: true });
+    google("owner@example.invalid");
+    const res = await signIn();
+    expect(res.status).toBe(200);
+    expect((await app().get("/api/auth/me").set(squatter.bearer)).status).toBe(401);
+    expect((await login("owner@example.invalid")).status).toBe(401);
+    expect(await prisma.totpCredential.count()).toBe(0);
+    const row = await prisma.user.findUniqueOrThrow({ where: { id: squatter.user.id } });
+    expect(row).toMatchObject({ passwordHash: null, googleId: "g-owner" });
+    expect(row.emailVerifiedAt).not.toBeNull();
+    expect((await app().get("/api/auth/me").set({ Authorization: `Bearer ${res.body.token}` })).status).toBe(200);
+  });
+
+  it("keeps the password of an account whose email was proven", async () => {
+    const user = await makeUser({ email: "proven@example.invalid" });
+    google(user.email);
+    expect((await signIn()).status).toBe(200);
+    expect((await login(user.email)).status).toBe(200);
+  });
+
+  it.each([true, false])("is never linked when it is an admin (unverified: %s)", async (unverified) => {
+    const boss = await makeUser({ role: "ADMIN", unverified });
+    google(boss.email);
+    const res = await signIn();
+    expect(res.status).toBe(409);
+    expect(res.body.error.message).toMatch(/password/);
+    expect((await prisma.user.findUnique({ where: { id: boss.id } }))?.googleId).toBeNull();
+    expect((await login(boss.email)).status).toBe(200);
+  });
+
+  it("is never linked when it holds a grant", async () => {
+    const staff = await makeUser({ unverified: true });
+    await prisma.roleGrant.create({ data: { userId: staff.id, roleKey: "publisher" } });
+    google(staff.email);
+    expect((await signIn()).status).toBe(409);
+  });
+
+  it("cannot be promoted without an audited override", async () => {
+    const boss = await admin();
+    const target = await makeUser({ unverified: true });
+    const promote = (extra: object = {}) =>
+      app().put("/api/users/role").set(boss.bearer).send({ email: target.email, role: "ADMIN", ...extra });
+    for (const extra of [{}, { overrideUnverifiedEmail: true }, { reason: "known to me" }]) {
+      expect((await promote(extra)).body.error.code).toBe("BLOCKED");
+    }
+    expect((await promote({ overrideUnverifiedEmail: true, reason: "known to me" })).status).toBe(200);
+    const audit = await prisma.auditEvent.findFirstOrThrow({ where: { actorId: boss.user.id, action: "user.role.set" } });
+    expect(audit).toMatchObject({ reason: "known to me", diff: { unverifiedEmailOverride: true } });
+  });
+
+  it("registers as unproven", async () => {
+    await app().post("/api/auth/register").send({ email: "new@example.invalid", password: PASSWORD });
+    expect((await prisma.user.findUniqueOrThrow({ where: { email: "new@example.invalid" } })).emailVerifiedAt).toBeNull();
+  });
 });

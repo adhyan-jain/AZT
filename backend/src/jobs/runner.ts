@@ -1,0 +1,48 @@
+import prisma from "@/utils/prisma";
+import { releaseDueArticles } from "@/modules/stories/schedule";
+import { reap } from "./queue";
+
+const POLL_MS = 5_000;
+
+// The worker leaves a file CHECKING when its job runs out of attempts.
+async function rejectFailedPreparations() {
+  const dead = await prisma.job.findMany({
+    where: { type: "edition.prepare", status: "DEAD" },
+    select: { dedupeKey: true },
+  });
+  if (!dead.length) return;
+  await prisma.editionFile.updateMany({
+    where: { state: "CHECKING", id: { in: dead.map((j) => Number(j.dedupeKey.split(":")[1])) } },
+    data: {
+      state: "REJECTED",
+      issues: [
+        {
+          code: "PREPARE_FAILED",
+          severity: "error",
+          message: "The file could not be processed. Try again.",
+          messageHi: "फ़ाइल संसाधित नहीं हो सकी। दोबारा कोशिश करें।",
+          page: null,
+        },
+      ],
+    },
+  });
+}
+
+export async function runDueJobs() {
+  await reap(prisma);
+  await rejectFailedPreparations();
+  await releaseDueArticles(`node-${process.pid}`);
+}
+
+export function startJobRunner() {
+  const tick = async () => {
+    try {
+      await runDueJobs();
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error("job runner:", error);
+    }
+    setTimeout(tick, POLL_MS).unref();
+  };
+  void tick();
+}

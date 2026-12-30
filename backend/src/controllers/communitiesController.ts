@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { ApiError } from "@/lib/errors";
 import prisma from "@/utils/prisma";
-import { slugify, UNIQUE_CONSTRAINT_CODE } from "@/utils/slugify";
+import { uniqueSlug, UNIQUE_CONSTRAINT_CODE } from "@/utils/slugify";
 
 export async function listCommunities(req: Request, res: Response) {
   const items = await prisma.community.findMany({ orderBy: { name: "asc" } });
@@ -14,7 +14,13 @@ export async function createCommunity(req: Request, res: Response) {
     if (!name || !name.trim()) {
       throw new ApiError("VALIDATION", "Name is required");
     }
-    const slug = req.body.slug?.trim() || slugify(name);
+    // The same name again is a duplicate (409), not a second slug.
+    const slug =
+      req.body.slug?.trim() ||
+      (await uniqueSlug(name, "community", async (s) => {
+        const other = await prisma.community.findUnique({ where: { slug: s } });
+        return !!other && other.name !== name;
+      }));
     const item = await prisma.community.create({ data: { name: name.trim(), slug } });
     res.status(201).json({ data: item });
   } catch (err: any) {
@@ -32,7 +38,8 @@ export async function updateCommunity(req: Request, res: Response) {
     if (!name || !name.trim()) {
       throw new ApiError("VALIDATION", "Name is required");
     }
-    const slug = req.body.slug?.trim() || slugify(name);
+    // Renaming never moves an existing slug; only an explicit one does.
+    const slug = req.body.slug?.trim() || undefined;
     const item = await prisma.community.update({
       where: { id: Number(id) },
       data: { name: name.trim(), slug },

@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { beforeEach, describe, expect, it } from "vitest";
 import { admin, app, makeUser, prisma, resetDb } from "./helpers";
 
@@ -57,11 +58,13 @@ describe("errors and uploads", () => {
 
   it("uploads an image to the local object store", async () => {
     const boss = await admin();
+    const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: "#c00" } }).png().toBuffer();
     const res = await app()
       .post("/api/upload/image")
       .set(boss.bearer)
-      .attach("file", Buffer.from("invented"), { filename: "a.png", contentType: "image/png" });
+      .attach("file", png, { filename: "a.png", contentType: "image/png" });
     expect(res.status).toBe(201);
-    expect(res.body.url).toMatch(/^http:\/\/127\.0\.0\.1:59000\/azt-test\/Articles\/.*a\.png$/);
+    expect(res.body.url).toMatch(/^\/api\/media\/[0-9a-f-]{36}\.webp$/);
+    expect((await app().get(res.body.url).set(boss.bearer)).headers["content-type"]).toBe("image/webp");
   });
 });

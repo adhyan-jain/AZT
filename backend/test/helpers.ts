@@ -14,17 +14,22 @@ export const app = () => request(createApp());
 
 export { prisma };
 
-// Everything except AuditEvent, which refuses TRUNCATE by design. Ids are not
-// restarted, so old audit rows never match new records.
+// Every table except AuditEvent (append-only by design) and seeded reference
+// data. Ids are not restarted, so old audit rows never match new records.
+// DELETE, not TRUNCATE: on these tiny tables TRUNCATE took 500 ms a time.
 export async function resetDb() {
-  await prisma.$executeRawUnsafe(`TRUNCATE "User", "Article", "Edition", "Region", "Community", "Category",
-    "DirectoryRelease", "Invitation", "OutboxEvent", "Job", "IdempotencyKey" CASCADE`);
+  await prisma.$executeRawUnsafe(`DO $$ DECLARE t text; BEGIN
+    SET LOCAL session_replication_role = replica;
+    FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+      AND tablename NOT IN ('AuditEvent', '_prisma_migrations', 'SearchAlias')
+    LOOP EXECUTE format('DELETE FROM %I', t); END LOOP;
+  END $$`);
 }
 
 let counter = 0;
 
 export async function makeUser(
-  options: { role?: Role; status?: UserStatus; email?: string; mfa?: boolean } = {},
+  options: { role?: Role; status?: UserStatus; email?: string; mfa?: boolean; unverified?: boolean } = {},
 ) {
   const user = await prisma.user.create({
     data: {
@@ -32,6 +37,7 @@ export async function makeUser(
       passwordHash,
       role: options.role ?? "VIEWER",
       status: options.status ?? "ACTIVE",
+      emailVerifiedAt: options.unverified ? null : new Date(),
     },
   });
   const secret = new OTPAuth.Secret({ size: 20 }).base32;

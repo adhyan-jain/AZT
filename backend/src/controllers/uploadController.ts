@@ -22,10 +22,10 @@ function sanitizeBatchId(batchId: unknown): string | null {
 function buildKey(
   folder: S3Folder,
   originalname: string,
-  options?: { batchId?: string | null; prefix?: string },
+  options?: { batchId?: string | null },
 ) {
   const { base, ext } = sanitizeBasename(originalname);
-  const namedPart = `${options?.prefix ? `${options.prefix}-` : ""}${base}${ext}`;
+  const namedPart = `${base}${ext}`;
 
   if (options?.batchId) {
     // Groups related uploads together, e.g. Epaper/<batchId>/edition.pdf and
@@ -52,27 +52,5 @@ export async function uploadPdf(req: Request, res: Response) {
 
   const url = await uploadBufferToS3(req.file.buffer, key, req.file.mimetype);
   console.log(`[upload] PDF request completed in ${Date.now() - startedAt}ms -> ${url}`);
-  res.status(201).json({ url });
-}
-
-export async function uploadImage(req: Request, res: Response) {
-  const startedAt = Date.now();
-  if (!req.file) throw new ApiError("VALIDATION", "No file uploaded");
-
-  console.log(
-    `[upload] received image "${req.file.originalname}" (${(req.file.size / 1024 / 1024).toFixed(2)} MB)`,
-  );
-
-  // "Epaper" for edition cover images (grouped alongside the PDF via
-  // batchId), "Articles" for article featured images (the default).
-  const folder: S3Folder = req.query.folder === "epaper" ? "Epaper" : "Articles";
-  const batchId = sanitizeBatchId(req.query.batchId);
-  const key = buildKey(folder, req.file.originalname, {
-    batchId,
-    prefix: folder === "Epaper" ? "cover" : undefined,
-  });
-
-  const url = await uploadBufferToS3(req.file.buffer, key, req.file.mimetype);
-  console.log(`[upload] image request completed in ${Date.now() - startedAt}ms -> ${url}`);
   res.status(201).json({ url });
 }
