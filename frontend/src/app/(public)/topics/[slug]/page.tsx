@@ -11,9 +11,7 @@ import Link from "next/link";
 
 type Props = { params: Promise<{ slug: string }> };
 
-export const revalidate = 60;
-export const dynamicParams = false;
-export const generateStaticParams = () => topics.map(({ slug }) => ({ slug }));
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
@@ -32,7 +30,7 @@ export default async function TopicPage({ params }: Props) {
       <Breadcrumb items={[{ label: "मुखपृष्ठ", href: "/" }, { label: topic.label }]} />
       <h1 className="mb-4 font-heading text-headline-lead">{topic.label}</h1>
       {stories.length ? (
-        <StoryList articles={stories} />
+        <StoryList articles={stories} level={2} />
       ) : (
       <EmptyState title="यहाँ अभी कुछ प्रकाशित नहीं है" text={topic.emptyText ?? "इस विषय का पेज अभी तैयार हो रहा है।"}>
         <Link href="/articles" className={buttonClass("primary")}>

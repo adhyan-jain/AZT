@@ -1,158 +1,135 @@
-const API_ROOT = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+// The browser stays same-origin (next.config.ts rewrites /api); server components call the backend directly.
+const API_ROOT = typeof window === "undefined" ? process.env.BACKEND_URL || "http://localhost:4000" : "";
 const API_BASE = `${API_ROOT}/api`;
 
-export async function fetchEditions() {
-  const res = await fetch(`${API_BASE}/editions`, { next: { revalidate: 60 } });
-  if (!res.ok) throw new Error("Failed to fetch editions");
+/** Anything that can be withdrawn is read with no-store, so it disappears at once. */
+async function read(path: string) {
+  const res = await fetch(`${API_BASE}${path}`, { cache: "no-store" });
+  if (!res.ok) throw new ApiError(`Request failed (${res.status})`, res.status);
   return res.json();
 }
 
-export async function fetchEdition(slug: string) {
-  const res = await fetch(`${API_BASE}/editions/${slug}`, { next: { revalidate: 60 } });
-  if (!res.ok) throw new Error("Failed to fetch edition");
+async function taxonomy(path: string) {
+  const res = await fetch(`${API_BASE}${path}`, { next: { revalidate: 60 } });
+  if (!res.ok) throw new ApiError(`Request failed (${res.status})`, res.status);
   return res.json();
 }
 
-export async function fetchDirectoryReleases() {
-  const res = await fetch(`${API_BASE}/directory`, { next: { revalidate: 60 } });
-  if (!res.ok) throw new Error("Failed to fetch directory releases");
-  return res.json();
-}
+export const fetchEditions = () => read("/editions");
+/** Route params arrive percent-encoded (Hindi slugs), so decode before encoding once. */
+const segment = (slug: string) => encodeURIComponent(decodeURIComponent(slug));
+export const fetchEdition = (slug: string) => read(`/editions/${segment(slug)}`);
+export const fetchCurrentIssue = () => read("/editions/current");
+export const fetchDirectoryReleases = () => read("/directory");
+export const fetchArticle = (slug: string) => read(`/articles/${segment(slug)}`);
+export const fetchSearch = (query: string) => read(`/search?${query}`);
 
 export async function fetchArticles(params?: { editionId?: string; regionId?: string; communityId?: string; featured?: boolean; limit?: number; page?: number }) {
   const searchParams = new URLSearchParams();
-  if (params?.editionId) searchParams.set("editionId", params.editionId);
-  if (params?.regionId) searchParams.set("regionId", params.regionId);
-  if (params?.communityId) searchParams.set("communityId", params.communityId);
-  if (params?.featured) searchParams.set("featured", "true");
-  if (params?.limit) searchParams.set("limit", String(params.limit));
-  if (params?.page) searchParams.set("page", String(params.page));
-  const res = await fetch(`${API_BASE}/articles?${searchParams.toString()}`, { next: { revalidate: 60 } });
-  if (!res.ok) throw new Error("Failed to fetch articles");
-  return res.json();
+  for (const [key, value] of Object.entries(params ?? {})) if (value) searchParams.set(key, String(value));
+  return read(`/articles?${searchParams.toString()}`);
 }
 
-export async function fetchArticle(slug: string) {
-  const res = await fetch(`${API_BASE}/articles/${slug}`, { next: { revalidate: 60 } });
-  if (!res.ok) throw new Error("Failed to fetch article");
-  return res.json();
-}
+export const fetchRegions = () => taxonomy("/regions");
+export const fetchCommunities = () => taxonomy("/communities");
+export const fetchCategories = () => taxonomy("/categories");
 
-export async function fetchRegions() {
-  const res = await fetch(`${API_BASE}/regions`, { next: { revalidate: 300 } });
-  if (!res.ok) throw new Error("Failed to fetch regions");
-  return res.json();
-}
-
-export async function fetchCommunities() {
-  const res = await fetch(`${API_BASE}/communities`, { next: { revalidate: 300 } });
-  if (!res.ok) throw new Error("Failed to fetch communities");
-  return res.json();
-}
-
-export async function fetchCategories() {
-  const res = await fetch(`${API_BASE}/categories`, { next: { revalidate: 300 } });
-  if (!res.ok) throw new Error("Failed to fetch categories");
-  return res.json();
-}
-
+/** Stored paths are relative to the API; the result is same-origin in the browser and in rendered HTML. */
 export function getImageUrl(path: string) {
-  if (path.startsWith("http")) return path;
-  return `${API_BASE}${path}`;
+  if (path.startsWith("http") || path.startsWith("/api/")) return path;
+  return `/api${path}`;
 }
 
-export function getPdfUrl(path: string) {
-  if (path.startsWith("http")) return path;
-  return `${API_BASE}${path}`;
-}
+export const getPdfUrl = getImageUrl;
 
-// --- Authenticated JSON API client (used by the admin panel & auth) ---
+// --- Authenticated client: httpOnly session cookie plus a CSRF header on writes ---
 
-const TOKEN_KEY = "azt_token";
+let csrf = "";
+export const setCsrf = (token: string) => {
+  csrf = token;
+};
 
-export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(TOKEN_KEY);
-}
-
-export function setToken(token: string) {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(TOKEN_KEY, token);
-}
-
-export function clearToken() {
-  if (typeof window === "undefined") return;
-  window.localStorage.removeItem(TOKEN_KEY);
-}
-
-class ApiError extends Error {
+export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  code?: string;
+  details?: unknown;
+  constructor(message: string, status: number, code?: string, details?: unknown) {
     super(message);
     this.status = status;
+    this.code = code;
+    this.details = details;
   }
 }
 
 export const errorStatus = (err: unknown) => (err instanceof ApiError ? err.status : undefined);
 
-export const errorMessage = (err: unknown, fallback: string) => (err instanceof Error && err.message) || fallback;
+export const errorMessage = (err: unknown, fallback: string) => (err instanceof ApiError && err.message) || fallback;
 
-/** Reads the message from an error body, in the contract shape or the older flat one. */
-function bodyMessage(body: unknown): string | undefined {
-  const b = body as { error?: string | { message?: string; messageHi?: string }; message?: string } | null;
-  if (typeof b?.error === "string") return b.error;
-  return b?.error?.messageHi || b?.error?.message || b?.message;
+/** Contract shape `{error:{code,message,messageHi,details}}`, or the older flat one. */
+function toError(status: number, body: unknown): ApiError {
+  const b = body as { error?: string | { code?: string; message?: string; messageHi?: string; details?: unknown }; message?: string } | null;
+  const e = typeof b?.error === "object" ? b.error : undefined;
+  const message = e?.messageHi || e?.message || (typeof b?.error === "string" ? b.error : b?.message) || `अनुरोध पूरा नहीं हुआ (${status})`;
+  return new ApiError(message, status, e?.code, e?.details);
 }
 
-async function apiRequest<T = unknown>(
-  path: string,
-  options: RequestInit = {},
-): Promise<T> {
-  const token = getToken();
-  const headers: Record<string, string> = {
-    ...(options.headers as Record<string, string> | undefined),
-  };
-  const isFormData = options.body instanceof FormData;
-  if (!isFormData) {
-    headers["Content-Type"] = "application/json";
+const parse = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
   }
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
+};
+
+const needsMfa = (err: ApiError) => !!(err.details as { mfa?: string } | undefined)?.mfa;
+
+async function refreshCsrf() {
+  const res = await fetch("/api/auth/me", { cache: "no-store" });
+  if (res.ok) csrf = (await res.json()).csrfToken ?? "";
+}
+
+export type RequestOptions = {
+  signal?: AbortSignal;
+  /** Keep the page on an MFA error, for work that must not be lost. */
+  stay?: boolean;
+};
+
+async function apiRequest<T>(method: string, path: string, data?: unknown, options: RequestOptions = {}, retried = false): Promise<T> {
+  const write = method !== "GET";
+  if (write && !csrf && !/^\/api\/auth\/(login|register|google)$/.test(path)) await refreshCsrf();
+  const raw = data instanceof FormData || data instanceof Blob;
+  const headers: Record<string, string> = {};
+  if (write && csrf) headers["X-CSRF-Token"] = csrf;
+  if (data instanceof Blob) headers["Content-Type"] = "application/octet-stream";
+  else if (write && !raw) headers["Content-Type"] = "application/json";
+
+  const res = await fetch(path, {
+    method,
+    headers,
+    signal: options.signal,
+    cache: "no-store",
+    body: !write ? undefined : raw ? (data as BodyInit) : JSON.stringify(data ?? {}),
+  });
+  const body = parse(await res.text());
+  if (res.ok) return body as T;
+
+  const error = toError(res.status, body);
+  if (needsMfa(error)) {
+    if (!options.stay) window.location.assign(`/login/mfa?next=${encodeURIComponent(window.location.pathname)}`);
+  } else if (write && res.status === 403 && !retried) {
+    // Another tab may have signed in again, which changes the token.
+    const old = csrf;
+    await refreshCsrf();
+    if (csrf !== old) return apiRequest<T>(method, path, data, options, true);
   }
-
-  const res = await fetch(`${API_ROOT}${path}`, { ...options, headers });
-
-  let body: unknown = null;
-  const text = await res.text();
-  if (text) {
-    try {
-      body = JSON.parse(text);
-    } catch {
-      body = text;
-    }
-  }
-
-  if (!res.ok) {
-    const message = bodyMessage(body) || `Request failed (${res.status})`;
-    throw new ApiError(message, res.status);
-  }
-
-  return body as T;
+  throw error;
 }
 
 export const api = {
-  get: <T = unknown>(path: string) => apiRequest<T>(path, { method: "GET" }),
-  post: <T = unknown>(path: string, data?: unknown) =>
-    apiRequest<T>(path, {
-      method: "POST",
-      body: data instanceof FormData ? data : JSON.stringify(data ?? {}),
-    }),
-  put: <T = unknown>(path: string, data?: unknown) =>
-    apiRequest<T>(path, {
-      method: "PUT",
-      body: data instanceof FormData ? data : JSON.stringify(data ?? {}),
-    }),
-  delete: <T = unknown>(path: string) => apiRequest<T>(path, { method: "DELETE" }),
+  get: <T = unknown>(path: string, options?: RequestOptions) => apiRequest<T>("GET", path, undefined, options),
+  post: <T = unknown>(path: string, data?: unknown, options?: RequestOptions) => apiRequest<T>("POST", path, data, options),
+  put: <T = unknown>(path: string, data?: unknown, options?: RequestOptions) => apiRequest<T>("PUT", path, data, options),
+  delete: <T = unknown>(path: string) => apiRequest<T>("DELETE", path),
 };
 
 export async function uploadFile(
@@ -170,12 +147,12 @@ export async function uploadFile(
   if (options?.folder) params.set("folder", options.folder);
   if (options?.batchId) params.set("batchId", options.batchId);
   const query = params.toString() ? `?${params.toString()}` : "";
-  const token = getToken();
+  if (!csrf) await refreshCsrf();
 
   return new Promise<string>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${API_ROOT}/api/upload/${kind}${query}`);
-    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.open("POST", `/api/upload/${kind}${query}`);
+    if (csrf) xhr.setRequestHeader("X-CSRF-Token", csrf);
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && options?.onProgress) {
@@ -193,11 +170,11 @@ export async function uploadFile(
       if (xhr.status >= 200 && xhr.status < 300 && body?.url) {
         resolve(body.url);
       } else {
-        reject(new ApiError(bodyMessage(body) || `Upload failed (${xhr.status})`, xhr.status));
+        reject(toError(xhr.status, body));
       }
     };
 
-    xhr.onerror = () => reject(new ApiError("Upload failed — network error", 0));
+    xhr.onerror = () => reject(new ApiError("अपलोड रुक गया। इंटरनेट देखकर फिर कोशिश करें।", 0));
 
     xhr.send(formData);
   });

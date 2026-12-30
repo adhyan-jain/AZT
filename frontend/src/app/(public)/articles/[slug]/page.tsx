@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { Newspaper } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, unstable_rethrow } from "next/navigation";
 import { Breadcrumb, SectionTitle } from "@/components/azt/heading";
+import { EmptyState } from "@/components/azt/messages";
+import { LoadError } from "@/components/azt/retry";
 import { StoryList, storyKicker } from "@/components/azt/story-item";
 import TextSizer from "@/components/azt/text-sizer";
 import { buttonClass } from "@/components/ui/button";
-import { fetchArticle, fetchArticles, getImageUrl } from "@/lib/api";
+import { errorStatus, fetchArticle, getImageUrl } from "@/lib/api";
 import { loadArticles } from "@/lib/content";
 import { formatDate, issueRange } from "@/lib/issues";
 import { correction, site } from "@/lib/nav";
@@ -18,10 +20,22 @@ interface ArticlePageProps {
   params: Promise<{ slug: string }>;
 }
 
+async function loadArticle(slug: string): Promise<Article | "withdrawn" | "missing" | "failed"> {
+  try {
+    return (await fetchArticle(slug)).data ?? "missing";
+  } catch (err) {
+    unstable_rethrow(err);
+    const status = errorStatus(err);
+    return status === 410 ? "withdrawn" : status === 404 ? "missing" : "failed";
+  }
+}
+
 export async function generateMetadata({ params }: ArticlePageProps): Promise<Metadata> {
   const { slug } = await params;
-  const { data: article } = await fetchArticle(slug).catch(() => ({ data: null }));
-  if (!article) return { title: "खबर नहीं मिली" };
+  const article = await loadArticle(slug);
+  // Nothing about a withdrawn story goes into the page head.
+  if (article === "withdrawn") return { title: "खबर हटा ली गई है", robots: { index: false } };
+  if (typeof article === "string") return { title: "खबर नहीं मिली" };
 
   return {
     title: article.title,
@@ -44,25 +58,34 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
   };
 }
 
-export async function generateStaticParams() {
-  const { data: articles } = await fetchArticles({ limit: 200 }).catch(() => ({ data: [] }));
-  return (articles ?? []).map((article: { slug: string }) => ({
-    slug: article.slug,
-  }));
-}
-
 export default async function ArticlePage({ params }: ArticlePageProps) {
   const { slug } = await params;
-  const { data: article } = (await fetchArticle(slug).catch(() => ({
-    data: null,
-  }))) as { data: Article | null };
+  const article = await loadArticle(slug);
 
-  if (!article) {
-    notFound();
+  if (article === "missing") notFound();
+  if (article === "failed") {
+    return (
+      <div className="page-wrap py-10">
+        <LoadError message="यह खबर अभी नहीं खुल सकी।" />
+      </div>
+    );
+  }
+  if (article === "withdrawn") {
+    return (
+      <div className="page-wrap py-10">
+        <EmptyState as="h1" title="यह खबर हटा ली गई है" text="प्रकाशक ने इसे वेबसाइट से हटा दिया है।">
+          <Link href="/articles" className={buttonClass()}>
+            दूसरी खबरें पढ़ें
+          </Link>
+        </EmptyState>
+      </div>
+    );
   }
 
-  const printHref =
-    article.edition && `/digital-paper/${article.edition.slug}${article.pdfPageNumber ? `?page=${article.pdfPageNumber}` : ""}`;
+  const linked = article.pages?.[0];
+  const printHref = linked
+    ? `/digital-paper/${linked.editionSlug}?page=${linked.pageNumber}`
+    : article.edition && `/digital-paper/${article.edition.slug}${article.pdfPageNumber ? `?page=${article.pdfPageNumber}` : ""}`;
   const shared = (a: Article) =>
     a.regions?.some((r) => article.regions?.some((x) => x.id === r.id)) ||
     a.communities?.some((c) => article.communities?.some((x) => x.id === c.id));
@@ -105,11 +128,17 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
               <time dateTime={article.createdAt}>{formatDate(article.createdAt)}</time>
               {updated && <span className="ml-3 text-muted">बदलाव: {formatDate(article.updatedAt)}</span>}
             </p>
-            {article.edition && (
+            {linked ? (
               <p className="text-meta text-muted">
-                {issueRange(article.edition)}
-                {article.pdfPageNumber ? `, छपा: पृष्ठ ${article.pdfPageNumber}` : ""}
+                {linked.editionTitle}, छपा: पृष्ठ {linked.pageNumber}
               </p>
+            ) : (
+              article.edition && (
+                <p className="text-meta text-muted">
+                  {issueRange(article.edition)}
+                  {article.pdfPageNumber ? `, छपा: पृष्ठ ${article.pdfPageNumber}` : ""}
+                </p>
+              )
             )}
           </header>
 

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getImageUrl } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { issueRange } from "@/lib/issues";
+import { coverUrl, hasDigitalCopy, issueRange } from "@/lib/issues";
 import { site } from "@/lib/nav";
 import type { Edition } from "@/types";
 
@@ -18,13 +18,14 @@ export default function IssueCover({
   className?: string;
 }) {
   const range = issueRange(edition);
-  const available = !!edition.pdfUrl;
+  const available = hasDigitalCopy(edition);
+  const cover = coverUrl(edition);
   const face = (
     <span className={cn("block border bg-paper", badge ? "border-2 border-newspaper-red" : "border-border-dark", !available && "bg-cream-dark")}>
       {badge && <span className="block bg-newspaper-red px-2 py-1 text-center text-meta font-bold text-white">{badge}</span>}
-      {edition.coverImage ? (
+      {cover ? (
         // eslint-disable-next-line @next/next/no-img-element -- storage host is deployment config
-        <img src={getImageUrl(edition.coverImage)} alt="" width={424} height={576} loading="lazy" className="aspect-[212/288] w-full object-cover" />
+        <img src={getImageUrl(cover)} alt="" width={424} height={576} loading="lazy" className="aspect-[212/288] w-full object-cover" />
       ) : (
         <span className="flex aspect-[212/288] flex-col items-center justify-center gap-2 p-3 text-center">
           <span className="font-heading text-section text-newspaper-red">{site.name}</span>

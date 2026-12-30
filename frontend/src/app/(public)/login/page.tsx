@@ -7,7 +7,7 @@ import { Notice } from "@/components/azt/messages";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/fields";
 import { errorMessage } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
+import { owesMfa, useAuth } from "@/lib/auth";
 import { focusFirstInvalid } from "@/lib/use-unsaved";
 
 declare global {
@@ -25,7 +25,7 @@ declare global {
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, register, loginWithGoogle, user } = useAuth();
+  const { login, register, loginWithGoogle, user, mfa } = useAuth();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -37,9 +37,9 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (user) {
-      router.replace("/");
+      router.replace(owesMfa(mfa) ? "/login/mfa" : "/");
     }
-  }, [user, router]);
+  }, [user, mfa, router]);
 
   useEffect(() => {
     const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
@@ -57,7 +57,6 @@ export default function LoginPage() {
           try {
             setError("");
             await loginWithGoogle(response.credential);
-            router.replace("/");
           } catch (err) {
             setError(errorMessage(err, "Google से लॉगिन नहीं हो सका।"));
           }
@@ -94,7 +93,6 @@ export default function LoginPage() {
       } else {
         await register(email, password, name);
       }
-      router.replace("/");
     } catch (err) {
       setError(errorMessage(err, "लॉगिन नहीं हो सका। फिर कोशिश करें।"));
     } finally {

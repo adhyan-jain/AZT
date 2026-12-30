@@ -7,13 +7,12 @@ import { LoadError } from "@/components/azt/retry";
 import StoryItem, { StoryList } from "@/components/azt/story-item";
 import LeadingActions from "@/components/shell/leading-actions";
 import { buttonClass } from "@/components/ui/button";
-import { loadArticles, loadEditions } from "@/lib/content";
-import { currentIssue, formatDate, issueRange, lastDay } from "@/lib/issues";
+import { loadArticles, loadCurrentIssue } from "@/lib/content";
+import { formatDate, issueRange, lastDay } from "@/lib/issues";
 import { navGroups, site, submitNews } from "@/lib/nav";
 import { sectionStories } from "@/lib/sections";
 import type { Article } from "@/types";
 
-export const revalidate = 60;
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 /** Stories for one community/locality block, with that group's topic links as a rail. */
@@ -52,8 +51,7 @@ function TopicSection({ title, articles }: { title: string; articles: Article[] 
 }
 
 export default async function HomePage() {
-  const [editions, articles] = await Promise.all([loadEditions(), loadArticles()]);
-  const issue = editions && currentIssue(editions);
+  const [issue, articles] = await Promise.all([loadCurrentIssue(), loadArticles()]);
   const published = (articles ?? [])
     .filter((a) => a.isPublished)
     .sort((a, b) => Number(b.isHighlighted) - Number(a.isHighlighted) || +new Date(b.createdAt) - +new Date(a.createdAt));
@@ -63,7 +61,7 @@ export default async function HomePage() {
   
   const detail = issue
     ? `${issue.late ? "नवीनतम उपलब्ध अंक: " : ""}${issueRange(issue.edition)}`
-    : editions
+    : issue === undefined
       ? "पहला अंक अभी जोड़ा जाना है"
       : undefined;
 
@@ -77,7 +75,7 @@ export default async function HomePage() {
       </div>
 
       <div className="page-wrap py-6">
-        {(!editions || !articles) && (
+        {(issue === null || !articles) && (
           <div className="mb-6">
             <LoadError message="कुछ सामग्री लोड नहीं हो सकी। थोड़ी देर में फिर देखें।" />
           </div>

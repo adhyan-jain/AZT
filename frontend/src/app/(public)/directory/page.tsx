@@ -15,7 +15,7 @@ interface DirectoryRelease {
   pdfUrl: string;
 }
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "निर्देशिका",
   description: "ऑल जोन टाइम्स की प्रकाशित निर्देशिकाएँ।",

@@ -8,6 +8,10 @@ export interface Edition {
   coverImage: string;
   description: string;
   createdAt: string;
+  /** Issues published through the upload pipeline have pages instead of a pdfUrl. */
+  publication?: "UNRELEASED" | "LIVE" | "WITHDRAWN";
+  pageCount?: number;
+  pages?: { pageNumber: number }[];
 }
 
 export interface Article {
@@ -27,6 +31,8 @@ export interface Article {
   score: number;
   author?: string;
   edition?: Edition;
+  /** Checked links to pages of live issues. */
+  pages?: { editionSlug: string; editionTitle: string; pageNumber: number }[];
   regions?: Region[];
   communities?: Community[];
   categories?: Category[];

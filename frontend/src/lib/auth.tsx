@@ -1,13 +1,7 @@
 "use client";
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  useCallback,
-} from "react";
-import { api, getToken, setToken, clearToken } from "@/lib/api";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { api, errorStatus, setCsrf } from "@/lib/api";
 
 export type Role = "VIEWER" | "ADMIN";
 
@@ -18,85 +12,79 @@ export interface AuthUser {
   role: Role;
 }
 
+export interface Mfa {
+  required: boolean;
+  enrolled: boolean;
+  verified: boolean;
+}
+
+export const owesMfa = (mfa: Mfa | null) => !!mfa?.required && !mfa.verified;
+
+type Session = { user: AuthUser; mfa: Mfa; csrfToken: string };
+
 interface AuthContextValue {
   user: AuthUser | null;
+  mfa: Mfa | null;
   loading: boolean;
   isAdmin: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, name?: string) => Promise<void>;
   loginWithGoogle: (idToken: string) => Promise<void>;
-  logout: () => void;
+  refresh: () => Promise<void>;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const loadMe = useCallback(async () => {
-    const token = getToken();
-    if (!token) {
-      setUser(null);
-      setLoading(false);
-      return;
-    }
+  const apply = useCallback((next: Session | null) => {
+    setCsrf(next?.csrfToken ?? "");
+    setSession(next);
+  }, []);
+
+  const refresh = useCallback(async () => {
     try {
-      const res = await api.get<{ data: AuthUser }>("/api/auth/me");
-      setUser(res.data);
+      const res = await api.get<{ data: AuthUser; mfa: Mfa; csrfToken: string }>("/api/auth/me");
+      apply({ user: res.data, mfa: res.mfa, csrfToken: res.csrfToken });
     } catch {
-      clearToken();
-      setUser(null);
+      apply(null);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [apply]);
 
   useEffect(() => {
-    void Promise.resolve().then(loadMe);
-  }, [loadMe]);
+    // Earlier builds kept a bearer token here.
+    window.localStorage.removeItem("azt_token");
+    void Promise.resolve().then(refresh);
+  }, [refresh]);
 
-  async function login(email: string, password: string) {
-    const res = await api.post<{ token: string; user: AuthUser }>(
-      "/api/auth/login",
-      { email, password },
-    );
-    setToken(res.token);
-    setUser(res.user);
-  }
+  const start = async (path: string, body: unknown) => apply(await api.post<Session>(path, body));
 
-  async function register(email: string, password: string, name?: string) {
-    const res = await api.post<{ token: string; user: AuthUser }>(
-      "/api/auth/register",
-      { email, password, name },
-    );
-    setToken(res.token);
-    setUser(res.user);
-  }
-
-  async function loginWithGoogle(idToken: string) {
-    const res = await api.post<{ token: string; user: AuthUser }>(
-      "/api/auth/google",
-      { idToken },
-    );
-    setToken(res.token);
-    setUser(res.user);
-  }
-
-  function logout() {
-    clearToken();
-    setUser(null);
+  async function logout() {
+    try {
+      await api.post("/api/auth/logout");
+    } catch (err) {
+      // 401: the session is already gone.
+      if (errorStatus(err) !== 401) return window.alert("लॉगआउट नहीं हो सका। फिर कोशिश करें।");
+    }
+    apply(null);
   }
 
   return (
     <AuthContext.Provider
       value={{
-        user,
+        user: session?.user ?? null,
+        mfa: session?.mfa ?? null,
         loading,
-        isAdmin: user?.role === "ADMIN",
-        login,
-        register,
-        loginWithGoogle,
+        isAdmin: session?.user.role === "ADMIN",
+        login: (email, password) => start("/api/auth/login", { email, password }),
+        register: (email, password, name) => start("/api/auth/register", { email, password, name }),
+        loginWithGoogle: (idToken) => start("/api/auth/google", { idToken }),
+        refresh,
         logout,
       }}
     >

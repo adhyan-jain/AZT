@@ -2,152 +2,122 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { handOver } from "@/components/admin/file-upload";
 import { Notice, PageHeader } from "@/components/admin/page-parts";
-import UploadSteps, { type UploadState } from "@/components/admin/upload-steps";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/fields";
-import { useToast } from "@/components/ui/toast";
-import { api, errorMessage, errorStatus, uploadFile } from "@/lib/api";
-import { defaultLastDay, issueRange, issueWindow } from "@/lib/issues";
-import { slugFrom } from "@/lib/slug";
+import { Checkbox, Field, Input } from "@/components/ui/fields";
+import { api, errorMessage, errorStatus } from "@/lib/api";
+import { defaultLastDay, defaultStart, issueRange, issueWindow } from "@/lib/issues";
+import { MAX_PDF } from "@/lib/upload";
 import { focusFirstInvalid, useUnsaved } from "@/lib/use-unsaved";
 
-const empty = { title: "", slug: "", start: "", last: "" };
-type Errors = Partial<Record<keyof typeof empty | "pdf", string>>;
+type Errors = Partial<Record<"start" | "last" | "pdf", string>>;
 
 export default function NewEditionPage() {
   const router = useRouter();
-  const toast = useToast();
-  const [form, setForm] = useState(empty);
-  const [edited, setEdited] = useState({ title: false, slug: false, last: false });
-  const [pdfFile, setPdfFile] = useState<File | null>(null);
-  const [cover, setCover] = useState<{ file: File; preview: string } | null>(null);
+  const [form, setForm] = useState(() => ({ start: defaultStart(), last: "", title: "", year: "", issueNo: "", price: "" }));
+  const [special, setSpecial] = useState(false);
+  const [overlap, setOverlap] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [failure, setFailure] = useState("");
-  const [upload, setUpload] = useState<UploadState | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  useUnsaved(!saved && !!(form.title || form.start || pdfFile || cover));
-  useEffect(() => () => void (cover && URL.revokeObjectURL(cover.preview)), [cover]);
-
+  useUnsaved(!busy && !!file);
   // Untouched fields follow the start date.
-  const last = edited.last ? form.last : form.start && defaultLastDay(form.start);
+  const last = form.last || (form.start && defaultLastDay(form.start));
   const range = form.start && last ? issueRange({ title: "", ...issueWindow(form.start, last) }) : "";
-  const title = edited.title ? form.title : range;
-  const slug = edited.slug ? form.slug : form.start ? slugFrom(title, `ank-${form.start}`) : "";
-
-  const change = (key: keyof typeof empty, value: string) => {
-    setForm((f) => ({ ...f, [key]: value }));
-    if (key !== "start") setEdited((e) => ({ ...e, [key]: true }));
-    setErrors((e) => ({ ...e, [key]: undefined }));
+  const change = (patch: Partial<typeof form>) => {
+    setForm((f) => ({ ...f, ...patch }));
+    setErrors({});
+    setOverlap("");
   };
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (upload) return;
-    const found: Errors = {};
-    if (!pdfFile) found.pdf = "अख़बार की PDF चुनिए।";
-    if (!form.start) found.start = "शुरू की तारीख चुनिए।";
-    if (form.start && (!last || last < form.start)) found.last = "आख़िरी तारीख शुरू की तारीख के बाद होनी चाहिए।";
-    if (!title.trim()) found.title = "अंक का नाम लिखिए।";
-    if (slug && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) found.slug = "पते में केवल छोटे अंग्रेज़ी अक्षर, अंक और - चलेंगे।";
+    if (busy) return;
+    const found: Errors = {
+      start: form.start ? undefined : "शुरू की तारीख चुनिए।",
+      last: last && last >= form.start ? undefined : "आख़िरी तारीख शुरू की तारीख के बाद होनी चाहिए।",
+      pdf: !file ? "अख़बार की PDF चुनिए।" : file.size > MAX_PDF ? "फ़ाइल 500 MB से बड़ी है।" : undefined,
+    };
     setErrors(found);
     setFailure("");
-    if (!pdfFile || Object.values(found).some(Boolean)) return void focusFirstInvalid();
-
-    // Shared by both uploads so the PDF and its cover land in the same folder.
-    const batchId = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-    const send = (step: number, kind: "pdf" | "image", file: File) => {
-      setUpload({ step, percent: 0 });
-      return uploadFile(kind, file, { folder: "epaper", batchId, onProgress: (percent) => setUpload({ step, percent }) });
-    };
-
+    if (!file || Object.values(found).some(Boolean)) return void focusFirstInvalid();
+    setBusy(true);
     try {
-      const pdfUrl = await send(0, "pdf", pdfFile);
-      const coverImage = cover ? await send(1, "image", cover.file) : undefined;
-      setUpload({ step: cover ? 2 : 1, percent: 0 });
-      await api.post("/api/editions", { title: title.trim(), slug, ...issueWindow(form.start, last), pdfUrl, coverImage });
-      setSaved(true);
-      toast({ message: "अंक जोड़ दिया गया" });
-      router.push("/admin/editions");
+      const { data } = await api.post<{ data: { id: number | string } }>("/api/editions", {
+        title: form.title.trim() || range,
+        ...issueWindow(form.start, last),
+        year: form.year ? Number(form.year) : undefined,
+        issueNo: form.issueNo ? Number(form.issueNo) : undefined,
+        price: form.price ? Number(form.price) : undefined,
+        special: special || undefined,
+      });
+      handOver(file);
+      router.push(`/admin/editions/${data.id}`);
     } catch (err) {
-      setUpload(null);
-      if (errorStatus(err) === 409) {
-        setErrors({ slug: "यह पता पहले से किसी अंक का है। इसे बदलिए।" });
-        focusFirstInvalid();
-      } else {
-        setFailure(errorMessage(err, "अंक अपलोड नहीं हो सका।"));
-      }
+      setBusy(false);
+      if (errorStatus(err) === 409) setOverlap(errorMessage(err, "इन तारीखों का अंक पहले से है।"));
+      else setFailure(errorMessage(err, "अंक बनाया नहीं जा सका।"));
     }
   }
 
-  const steps = ["PDF अपलोड", ...(cover ? ["मुखपृष्ठ अपलोड"] : []), "अंक सहेजना"];
+  const number = (key: "year" | "issueNo" | "price", label: string) => (
+    <Field label={label}>
+      {(p) => <Input {...p} inputMode="numeric" value={form[key]} onChange={(e) => change({ [key]: e.target.value.replace(/\D/g, "") })} />}
+    </Field>
+  );
 
   return (
     <form noValidate onSubmit={submit}>
       <PageHeader title="अंक अपलोड" />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
-        <div className="flex min-w-0 flex-col gap-4">
-          {failure && <Notice tone="error">{failure} आपकी भरी जानकारी बनी हुई है, फिर कोशिश करें।</Notice>}
-          <Field label="अख़बार की PDF" error={errors.pdf} help="बड़ी फ़ाइल में कुछ मिनट लग सकते हैं। पूरा होने तक यह पेज खुला रखें।">
-            {(p) => (
-              <Input
-                {...p}
-                type="file"
-                accept="application/pdf"
-                onChange={(e) => {
-                  setPdfFile(e.target.files?.[0] ?? null);
-                  setErrors((x) => ({ ...x, pdf: undefined }));
-                }}
-              />
-            )}
-          </Field>
-          {upload && <UploadSteps steps={steps} state={upload} />}
-          <div className="flex flex-wrap gap-3">
-            <Button type="submit" busy={!!upload}>
-              {failure ? "फिर अपलोड करें" : "अंक अपलोड करें"}
-            </Button>
-            {!upload && (
-              <Button asChild variant="secondary">
-                <Link href="/admin/editions">रद्द करें</Link>
-              </Button>
-            )}
-          </div>
-        </div>
-
-        <section aria-label="अंक की जानकारी" className="flex min-w-0 flex-col gap-4 border border-border bg-paper p-5">
-          <h2 className="font-heading text-headline-list">अंक की जानकारी</h2>
+      <div className="flex max-w-xl flex-col gap-4">
+        {failure && <Notice tone="error">{failure}</Notice>}
+        {overlap && (
+          <Notice tone="warning">
+            {overlap} अधूरा अपलोड आगे बढ़ाना हो तो <Link href="/admin/editions" className="underline">प्रकाशन</Link> में वही अंक खोलें। यह अलग विशेष अंक हो तो नीचे निशान लगाएँ।
+          </Notice>
+        )}
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="शुरू" error={errors.start}>
-            {(p) => <Input {...p} type="date" value={form.start} onChange={(e) => change("start", e.target.value)} />}
+            {(p) => <Input {...p} type="date" value={form.start} onChange={(e) => change({ start: e.target.value, last: "" })} />}
           </Field>
-          <Field label="आख़िर" error={errors.last} help="शुरू की तारीख चुनते ही आख़िर की तारीख अपने आप भरती है।">
-            {(p) => <Input {...p} type="date" value={last} onChange={(e) => change("last", e.target.value)} />}
+          <Field label="आख़िर" error={errors.last}>
+            {(p) => <Input {...p} type="date" value={last} onChange={(e) => change({ last: e.target.value })} />}
           </Field>
-          <Field label="अंक का नाम" error={errors.title}>
-            {(p) => <Input {...p} value={title} onChange={(e) => change("title", e.target.value)} />}
-          </Field>
-          <Field label="अंक का पता (अंग्रेज़ी में)" error={errors.slug} help={slug ? `/digital-paper/${slug}` : undefined}>
-            {(p) => <Input {...p} value={slug} spellCheck={false} onChange={(e) => change("slug", e.target.value)} />}
-          </Field>
-          <Field label="मुखपृष्ठ की तस्वीर (ज़रूरी नहीं)">
-            {(p) => (
-              <Input
-                {...p}
-                type="file"
-                accept="image/*"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  setCover(file ? { file, preview: URL.createObjectURL(file) } : null);
-                }}
-              />
-            )}
-          </Field>
-          {cover && (
-            // eslint-disable-next-line @next/next/no-img-element -- local preview of the chosen file
-            <img src={cover.preview} alt="चुना हुआ मुखपृष्ठ" className="w-36 border border-border-dark" />
+        </div>
+        <Field label="अंक का नाम" help="खाली छोड़ने पर तारीखें ही नाम होंगी।">
+          {(p) => <Input {...p} value={form.title} placeholder={range} onChange={(e) => change({ title: e.target.value })} />}
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-3">
+          {number("year", "वर्ष")}
+          {number("issueNo", "अंक संख्या")}
+          {number("price", "मूल्य (₹)")}
+        </div>
+        {(overlap || special) && <Checkbox label="यह विशेष अंक है" checked={special} onCheckedChange={(v) => setSpecial(v === true)} />}
+        <Field label="अख़बार की PDF" error={errors.pdf} help="500 MB तक। अगले पन्ने पर अपलोड की प्रगति दिखेगी।">
+          {(p) => (
+            <Input
+              {...p}
+              type="file"
+              accept="application/pdf"
+              onChange={(e) => {
+                setFile(e.target.files?.[0] ?? null);
+                setErrors({});
+              }}
+            />
           )}
-        </section>
+        </Field>
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit" busy={busy}>
+            अंक बनाएँ और अपलोड करें
+          </Button>
+          <Button asChild variant="secondary">
+            <Link href="/admin/editions">रद्द करें</Link>
+          </Button>
+        </div>
       </div>
     </form>
   );

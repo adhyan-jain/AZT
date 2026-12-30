@@ -1,0 +1,389 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import ActionDialog, { type Ask } from "@/components/admin/action-dialog";
+import PageLinks from "@/components/admin/page-links";
+import { ErrorState, LoadingState, Notice, PageHeader } from "@/components/admin/page-parts";
+import RichText from "@/components/admin/rich-text";
+import TagPicker, { type TaxonomyOption } from "@/components/TagPicker";
+import { Button, buttonClass } from "@/components/ui/button";
+import { StatusChip, type Status } from "@/components/ui/chip";
+import { Field, Input, Textarea } from "@/components/ui/fields";
+import { useToast } from "@/components/ui/toast";
+import { api, ApiError, errorMessage, getImageUrl, uploadFile } from "@/lib/api";
+import { formatDate } from "@/lib/issues";
+import { articleHtml } from "@/lib/sanitize";
+import { stateChip } from "@/lib/state-chip";
+import { toHtml } from "@/lib/text";
+import { useUnsaved } from "@/lib/use-unsaved";
+import { storyActions, type StoryAction } from "@/lib/workflow";
+import type { AdminArticle, Draft, Id, Revision } from "@/types/api";
+
+const blank: Draft = { title: "", excerpt: "", content: "", author: "", featuredImage: "", imageAlt: "", imageCredit: "", regionIds: [], communityIds: [], categoryIds: [] };
+
+const toDraft = (r: Revision): Draft => {
+  const d = Object.fromEntries(Object.keys(blank).map((k) => [k, r[k as keyof Draft] ?? blank[k as keyof Draft]])) as Draft;
+  return { ...d, content: toHtml(d.content) };
+};
+
+type SaveState = "saved" | "dirty" | "saving" | "failed" | "conflict";
+
+const saveText: Record<SaveState, string> = {
+  saved: "सब सहेजा हुआ है",
+  dirty: "अभी सहेजा नहीं गया",
+  saving: "सहेजा जा रहा है…",
+  failed: "सहेजा नहीं जा सका। दोबारा कोशिश होगी।",
+  conflict: "सहेजा नहीं गया: टकराव",
+};
+
+export default function StoryEditor({ articleId }: { articleId?: string }) {
+  const toast = useToast();
+  const [meta, setMeta] = useState<AdminArticle | null>(null);
+  const [draft, setDraft] = useState<Draft>(blank);
+  const [save, setSave] = useState<SaveState>("saved");
+  const [saveError, setSaveError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [loading, setLoading] = useState(!!articleId);
+  const [theirs, setTheirs] = useState<AdminArticle | null>(null);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Remounts the editor when the text is replaced by a server copy.
+  const [generation, setGeneration] = useState(0);
+  const [options, setOptions] = useState<Record<"regions" | "communities" | "categories", TaxonomyOption[]>>({ regions: [], communities: [], categories: [] });
+
+  // Mutable save bookkeeping: the latest text, what has been sent, and the version it was based on.
+  const s = useRef({ id: articleId as Id | undefined, version: 0, draft: blank, edits: 0, saved: 0, conflict: false, inflight: null as Promise<boolean> | null, timer: 0 });
+
+  const fetchMeta = useCallback(async () => (await api.get<{ data: AdminArticle }>(`/api/admin/articles/${s.current.id}`, { stay: true })).data, []);
+
+  const load = useCallback(async () => {
+    if (!s.current.id) return;
+    try {
+      const data = await fetchMeta();
+      const next = toDraft(data.working);
+      Object.assign(s.current, { version: data.version, draft: next, saved: s.current.edits, conflict: false });
+      setMeta(data);
+      setDraft(next);
+      setGeneration((g) => g + 1);
+      setSave("saved");
+      setLoadError("");
+    } catch (err) {
+      setLoadError(errorMessage(err, "खबर लोड नहीं हो सकी।"));
+    }
+    setLoading(false);
+  }, [fetchMeta]);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+    for (const kind of ["regions", "communities", "categories"] as const) {
+      api.get<{ data: TaxonomyOption[] }>(`/api/${kind}`).then(
+        (r) => setOptions((o) => ({ ...o, [kind]: r.data })),
+        () => {},
+      );
+    }
+    const state = s.current;
+    return () => clearTimeout(state.timer);
+  }, [load]);
+
+  /** Resolves true once everything typed so far is on the server. */
+  const flush = useCallback(
+    async function flush(): Promise<boolean> {
+      const c = s.current;
+      clearTimeout(c.timer);
+      if (c.inflight) await c.inflight;
+      if (c.conflict) return false;
+      if (c.saved === c.edits) return true;
+      // A story needs a headline before it can exist.
+      if (!c.id && !c.draft.title.trim()) return false;
+      const sending = c.edits;
+      setSave("saving");
+      c.inflight = (async () => {
+        try {
+          if (!c.id) {
+            const { data } = await api.post<{ data: { id: Id; version: number } }>("/api/articles", c.draft, { stay: true });
+            c.id = data.id;
+            c.version = data.version;
+            window.history.replaceState(null, "", `/admin/articles/${data.id}`);
+          } else {
+            const res = await api.put<{ data?: { version?: number } }>(`/api/articles/${c.id}/draft`, { ...c.draft, expectedVersion: c.version }, { stay: true });
+            c.version = res.data?.version ?? (await fetchMeta()).version;
+          }
+          c.saved = sending;
+          setSaveError("");
+          setSave(c.edits === sending ? "saved" : "dirty");
+          // State, blockers and buttons may have changed with the save.
+          fetchMeta().then(setMeta, () => {});
+          return true;
+        } catch (err) {
+          if (err instanceof ApiError && err.code === "CONFLICT" && c.id) {
+            c.conflict = true;
+            setSave("conflict");
+          } else {
+            setSave("failed");
+            setSaveError(errorMessage(err, "इंटरनेट जाँचें।"));
+            c.timer = window.setTimeout(() => void flush(), 10_000);
+          }
+          return false;
+        }
+      })();
+      const ok = await c.inflight;
+      c.inflight = null;
+      return ok && c.saved === c.edits ? true : ok ? flush() : false;
+    },
+    [fetchMeta],
+  );
+
+  const change = useCallback(
+    (patch: Partial<Draft>) => {
+      const c = s.current;
+      c.draft = { ...c.draft, ...patch };
+      c.edits += 1;
+      setDraft(c.draft);
+      if (c.conflict) return;
+      setSave("dirty");
+      clearTimeout(c.timer);
+      c.timer = window.setTimeout(() => void flush(), 1500);
+    },
+    [flush],
+  );
+
+  useUnsaved(save !== "saved");
+
+  if (loading) return <LoadingState />;
+  if (loadError && !meta) return <ErrorState message={loadError} onRetry={load} />;
+
+  const working = meta?.working;
+  const live = meta?.publication === "LIVE";
+  const blockers = meta?.blockers ?? [];
+  const actions = meta && working ? storyActions(working.state, meta.publication, meta.allowedActions) : [];
+
+  async function act(path: string, body: (fresh: AdminArticle) => unknown, done: string) {
+    setBusy(true);
+    try {
+      if (await flush()) {
+        const fresh = await fetchMeta();
+        // Never approve or publish a copy this screen has not shown.
+        if (fresh.version !== s.current.version) {
+          s.current.conflict = true;
+          setSave("conflict");
+        } else {
+          await api.post(`/api/articles/${fresh.id}/${path}`, body(fresh));
+          toast({ message: done });
+          await load();
+        }
+      }
+    } catch (err) {
+      toast({ message: errorMessage(err, "यह काम नहीं हो सका।") });
+    }
+    setBusy(false);
+  }
+
+  const reason = (title: string, text: string, confirm: string, path: string, done: string) =>
+    setAsk({ title, text, confirm, field: { label: "वजह", type: "text" }, run: (r) => void act(path, () => ({ reason: r }), done) });
+
+  const release = (note?: string) => act("release", (f) => ({ revisionId: f.working.id, contentHash: f.working.contentHash, correctionNote: note }), "खबर प्रकाशित हुई");
+
+  const buttons: Record<StoryAction, { label: string; main?: boolean; blocked?: boolean; run: () => void }> = {
+    "publish-now": {
+      label: "अभी प्रकाशित करें",
+      main: true,
+      blocked: true,
+      run: () =>
+        setAsk({
+          title: "अभी प्रकाशित करें?",
+          text: "खबर जाँच और मंज़ूरी के साथ तुरंत सबको दिखेगी।",
+          confirm: "प्रकाशित करें",
+          field: live ? { label: "क्या सुधारा गया", type: "text" } : undefined,
+          run: (note) => void act("publish-now", (f) => ({ expectedVersion: f.version, correctionNote: note || undefined }), "खबर प्रकाशित हुई"),
+        }),
+    },
+    submit: { label: "जाँच में भेजें", run: () => void act("submit", (f) => ({ expectedVersion: f.version }), "जाँच में भेज दी गई") },
+    approve: { label: "मंज़ूर करें", main: true, blocked: true, run: () => void act("approve", (f) => ({ expectedVersion: f.version }), "खबर मंज़ूर हुई") },
+    "request-changes": { label: "बदलाव माँगें", run: () => reason("बदलाव माँगें", "लिखने वाले को यह वजह दिखेगी।", "वापस भेजें", "request-changes", "वापस भेज दी गई") },
+    reject: { label: "अस्वीकार करें", run: () => reason("खबर अस्वीकार करें?", "यह प्रति प्रकाशित नहीं होगी।", "अस्वीकार करें", "reject", "अस्वीकार की गई") },
+    release: {
+      label: live ? "सुधार प्रकाशित करें" : "प्रकाशित करें",
+      main: true,
+      blocked: true,
+      run: () =>
+        setAsk({
+          title: live ? "सुधार प्रकाशित करें?" : "खबर प्रकाशित करें?",
+          text: "खबर तुरंत सबको दिखेगी।",
+          confirm: "प्रकाशित करें",
+          field: live ? { label: "क्या सुधारा गया", type: "text" } : undefined,
+          run: (note) => void release(note || undefined),
+        }),
+    },
+    schedule: {
+      label: "समय तय करें",
+      blocked: true,
+      run: () =>
+        setAsk({
+          title: "प्रकाशन का समय",
+          text: "भारतीय समय लिखें।",
+          confirm: "समय तय करें",
+          field: { label: "तारीख और समय", type: "datetime-local" },
+          note: live ? { label: "क्या सुधारा गया" } : undefined,
+          run: (at, note) =>
+            void act("schedule", () => ({ publishAt: `${at}:00+05:30`, correctionNote: note || undefined }), "समय तय हो गया"),
+        }),
+    },
+    unschedule: { label: "तय समय हटाएँ", run: () => void act("unschedule", () => ({}), "तय समय हटा दिया") },
+    withdraw: { label: "वेबसाइट से हटाएँ", run: () => reason("खबर वेबसाइट से हटाएँ?", "पढ़ने वालों को खबर का शीर्षक और पाठ नहीं दिखेगा।", "हटाएँ", "withdraw", "खबर हटा दी गई") },
+  };
+
+  async function cover(file: File) {
+    setBusy(true);
+    try {
+      change({ featuredImage: await uploadFile("image", file) });
+    } catch (err) {
+      toast({ message: errorMessage(err, "तस्वीर अपलोड नहीं हो सकी।") });
+    }
+    setBusy(false);
+  }
+
+  const tags = (label: string, kind: "regions" | "communities" | "categories", key: "regionIds" | "communityIds" | "categoryIds") => (
+    <TagPicker
+      label={label}
+      options={options[kind]}
+      selectedIds={draft[key].map(String)}
+      onSelectedChange={(ids) => change({ [key]: ids.map(Number) })}
+      onOptionsChange={(next) => setOptions((o) => ({ ...o, [kind]: next }))}
+      endpoint={`/api/${kind}`}
+    />
+  );
+
+  const [chip, chipText]: [Status, string?] = meta?.publication === "WITHDRAWN" ? ["withdrawn"] : stateChip(working?.state);
+
+  return (
+    <>
+      <PageHeader title={meta ? "खबर" : "नई खबर"}>
+        <p role="status" className="self-center text-meta font-semibold">
+          {saveText[save]}
+        </p>
+        <StatusChip status={chip}>{chipText}</StatusChip>
+        {meta && (
+          <Link href={`/admin/articles/${meta.id}/revisions`} className={buttonClass("secondary")}>
+            पुराने बदलाव
+          </Link>
+        )}
+      </PageHeader>
+
+      {save === "conflict" && (
+        <div className="mb-4 flex flex-col gap-3">
+          <Notice tone="error">
+            <p className="font-bold">किसी और ने इसी बीच यह खबर बदल दी।</p>
+            <p>आपका लिखा इसी पन्ने पर है और अभी सहेजा नहीं गया। पहले उनकी प्रति देखें, फिर तय करें।</p>
+          </Notice>
+          <div className="flex flex-wrap gap-3">
+            <Button variant="secondary" onClick={() => fetchMeta().then(setTheirs, (err) => toast({ message: errorMessage(err, "उनकी प्रति नहीं मिली।") }))}>
+              उनकी प्रति देखें
+            </Button>
+            <Button variant="secondary" onClick={() => navigator.clipboard.writeText(`${draft.title}\n\n${draft.content}`).then(() => toast({ message: "आपका लिखा कॉपी हो गया" }))}>
+              मेरा लिखा कॉपी करें
+            </Button>
+            {theirs && (
+              <Button
+                onClick={() => {
+                  Object.assign(s.current, { version: theirs.version, conflict: false });
+                  setTheirs(null);
+                  void flush();
+                }}
+              >
+                मेरी प्रति सहेजें
+              </Button>
+            )}
+          </div>
+          {theirs && (
+            <section aria-label="उनकी प्रति" className="border border-border-dark bg-paper p-4">
+              <p className="font-heading text-headline-story">{theirs.working.title}</p>
+              <div className="article-content" dangerouslySetInnerHTML={{ __html: articleHtml(toHtml(theirs.working.content ?? "")) }} />
+            </section>
+          )}
+        </div>
+      )}
+      {save === "failed" && (
+        <div className="mb-4">
+          <Notice tone="error" action={<Button variant="secondary" onClick={() => void flush()}>अभी सहेजें</Button>}>
+            {saveError}
+          </Notice>
+        </div>
+      )}
+      {working?.reason && working.state === "CHANGES_REQUESTED" && (
+        <div className="mb-4">
+          <Notice tone="warning">माँगा गया बदलाव: {working.reason}</Notice>
+        </div>
+      )}
+      {working?.publishAt && working.state === "SCHEDULED" && (
+        <div className="mb-4">
+          <Notice tone="info">{formatDate(working.publishAt, { dateStyle: "long", timeStyle: "short" })} पर प्रकाशित होगी।</Notice>
+        </div>
+      )}
+
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Field label="शीर्षक" help={draft.title ? `${[...draft.title].length} अक्षर` : "शीर्षक लिखते ही मसौदा अपने आप सहेजने लगेगा।"}>
+            {(p) => <Textarea {...p} rows={2} value={draft.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, " ") })} className="font-heading text-headline-story" />}
+          </Field>
+          <RichText key={generation} label="खबर" value={draft.content} onChange={(content) => change({ content })} />
+          <Field label="सारांश">{(p) => <Textarea {...p} rows={3} value={draft.excerpt} onChange={(e) => change({ excerpt: e.target.value })} />}</Field>
+          <Field label="लेखक">{(p) => <Input {...p} value={draft.author} onChange={(e) => change({ author: e.target.value })} />}</Field>
+
+          <Field label="मुख्य तस्वीर" help="JPEG, PNG या WebP, 15 MB तक।">
+            {(p) => <Input {...p} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(e) => e.target.files?.[0] && void cover(e.target.files[0])} />}
+          </Field>
+          {draft.featuredImage && (
+            <div className="flex flex-col gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element -- storage host is deployment config */}
+              <img src={getImageUrl(draft.featuredImage)} alt={draft.imageAlt} className="max-h-60 self-start border border-border-dark" />
+              <Field label="तस्वीर का विवरण">{(p) => <Input {...p} value={draft.imageAlt} onChange={(e) => change({ imageAlt: e.target.value })} />}</Field>
+              <Field label="तस्वीर किसकी है">{(p) => <Input {...p} value={draft.imageCredit} onChange={(e) => change({ imageCredit: e.target.value })} />}</Field>
+              <Button variant="text" className="self-start" onClick={() => change({ featuredImage: "", imageAlt: "", imageCredit: "" })}>
+                तस्वीर हटाएँ
+              </Button>
+            </div>
+          )}
+
+          {tags("समाज", "communities", "communityIds")}
+          {tags("इलाका", "regions", "regionIds")}
+          {tags("विषय", "categories", "categoryIds")}
+
+          {meta && <PageLinks articleId={meta.id} links={meta.pages ?? []} onSaved={() => void fetchMeta().then((m) => { s.current.version = m.version; setMeta(m); })} />}
+        </div>
+
+        <aside aria-label="झलक" className="min-w-0">
+          <p className="mb-1.5 font-bold">मोबाइल पर ऐसी दिखेगी</p>
+          <div className="break-words border border-border-dark p-4">
+            <p className="font-heading text-headline-story">{draft.title || "शीर्षक यहाँ दिखेगा"}</p>
+            <div className="article-content mt-2" dangerouslySetInnerHTML={{ __html: articleHtml(draft.content) }} />
+          </div>
+        </aside>
+      </div>
+
+      <div className="mt-8 flex flex-col gap-4 border-t-2 border-charcoal pt-4">
+        {blockers.length > 0 && (
+          <Notice tone="warning">
+            <p className="font-bold">मंज़ूरी से पहले ठीक करें:</p>
+            <ul className="list-disc pl-5">
+              {blockers.map((b) => (
+                <li key={b.code}>{b.messageHi || b.message}</li>
+              ))}
+            </ul>
+          </Notice>
+        )}
+        <div className="flex flex-wrap gap-3">
+          {actions.map((a) => (
+            <Button key={a} variant={buttons[a].main ? "primary" : "secondary"} disabled={busy || save === "conflict" || (buttons[a].blocked && blockers.length > 0)} onClick={buttons[a].run}>
+              {buttons[a].label}
+            </Button>
+          ))}
+          <Button asChild variant="text" className="sm:ml-auto">
+            <Link href="/admin/articles">कतार पर लौटें</Link>
+          </Button>
+        </div>
+      </div>
+      <ActionDialog ask={ask} onClose={() => setAsk(null)} />
+    </>
+  );
+}

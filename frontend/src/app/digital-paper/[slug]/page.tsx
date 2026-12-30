@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { EmptyState } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
 import { buttonClass } from "@/components/ui/button";
 import { fetchEdition } from "@/lib/api";
-import { loadEditions } from "@/lib/content";
-import { currentIssue, issueRange } from "@/lib/issues";
+import { loadCurrentIssue, loadEditions } from "@/lib/content";
+import { hasDigitalCopy, issueRange } from "@/lib/issues";
 import { issueLinks, site } from "@/lib/nav";
 import type { Article, Edition } from "@/types";
 import EpaperViewerClient from "./EpaperViewerClient";
@@ -17,10 +17,11 @@ type Props = { params: Promise<{ slug: string }> };
 async function loadEdition(slug: string): Promise<(Edition & { articles?: Article[] }) | null | "failed"> {
   try {
     return (await fetchEdition(slug)).data ?? null;
-  } catch {
+  } catch (err) {
+    unstable_rethrow(err);
     // The list still loading means the service is up and this slug is unknown.
     const editions = await loadEditions();
-    return editions && !editions.some((e) => e.slug === slug) ? null : "failed";
+    return editions && !editions.some((e) => e.slug === decodeURIComponent(slug)) ? null : "failed";
   }
 }
 
@@ -43,12 +44,11 @@ export default async function EpaperPage({ params }: Props) {
   const { slug } = await params;
 
   if (slug === "current") {
-    const editions = await loadEditions();
-    const issue = editions && currentIssue(editions);
+    const issue = await loadCurrentIssue();
     if (issue) redirect(`/digital-paper/${issue.edition.slug}`);
     return (
       <Message>
-        {editions ? (
+        {issue === undefined ? (
           <EmptyState title="अभी कोई अंक उपलब्ध नहीं" text="पहला अंक अपलोड होते ही यहाँ खुलेगा।">
             <Link href="/" className={buttonClass()}>
               मुखपृष्ठ पर जाएँ
@@ -70,7 +70,7 @@ export default async function EpaperPage({ params }: Props) {
     );
   }
   if (!edition) notFound();
-  if (!edition.pdfUrl) {
+  if (!hasDigitalCopy(edition)) {
     return (
       <Message>
         <EmptyState title="डिजिटल प्रति उपलब्ध नहीं" text={issueRange(edition)}>
@@ -84,7 +84,9 @@ export default async function EpaperPage({ params }: Props) {
 
   const { articles = [], ...issue } = edition;
   // The edition endpoint also returns drafts; never send those to the browser.
-  const stories = articles.filter((a) => a.isPublished).map(({ id, slug, title, pdfPageNumber }) => ({ id, slug, title, pdfPageNumber }));
+  const stories = articles
+    .filter((a) => a.isPublished !== false)
+    .map(({ id, slug, title, pdfPageNumber }) => ({ id, slug, title, pdfPageNumber }));
 
   return <EpaperViewerClient edition={issue} stories={stories} />;
 }

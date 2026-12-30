@@ -11,6 +11,8 @@ const statuses = {
   importFailed: { label: "आयात विफल", icon: TriangleAlert, tone: "bg-red-tint text-newspaper-red-dark" },
   conflict: { label: "दो बदलाव", icon: Users, tone: "bg-red-tint text-newspaper-red-dark" },
   processing: { label: "तैयार हो रहा है", icon: LoaderCircle, tone: "bg-region-tint text-region" },
+  approved: { label: "मंज़ूर", icon: Check, tone: "bg-region-tint text-region" },
+  withdrawn: { label: "हटाई गई", icon: Undo2, tone: "bg-red-tint text-newspaper-red-dark" },
   check: { label: "जाँच बाकी", icon: TriangleAlert, tone: "bg-gold-tint text-gold-ink" },
 };
 

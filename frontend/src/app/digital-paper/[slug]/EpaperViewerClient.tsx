@@ -8,7 +8,8 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { LoadingState } from "@/components/azt/messages";
 import { Button, buttonClass } from "@/components/ui/button";
 import { getPdfUrl } from "@/lib/api";
-import { issueRange } from "@/lib/issues";
+import { issueRange, pageCount } from "@/lib/issues";
+import ImagePages from "./ImagePages";
 import type { Edition } from "@/types";
 
 // react-pdf needs DOMMatrix, so it cannot render on the server.
@@ -39,7 +40,9 @@ function Viewer({ edition, stories }: { edition: Edition; stories: PageStory[] }
     return () => window.removeEventListener("keydown", onKey);
   }, [go, pageNumber]);
 
-  const fileUrl = getPdfUrl(edition.pdfUrl);
+  // Older issues only have the PDF; newer ones have page images, so a phone never loads the whole file.
+  const fileUrl = getPdfUrl(edition.pdfUrl || `/editions/${edition.slug}/pdf`);
+  const Pages = edition.pdfUrl ? PDFViewer : ImagePages;
   const zoomIndex = ZOOMS.indexOf(zoom);
   const onPage = stories.filter((s) => s.pdfPageNumber === pageNumber);
   const share = () => {
@@ -92,9 +95,11 @@ function Viewer({ edition, stories }: { edition: Edition; stories: PageStory[] }
           </div>
         </div>
       ) : (
-        <PDFViewer
+        <Pages
           key={attempt}
           fileUrl={fileUrl}
+          slug={edition.slug}
+          count={pageCount(edition)}
           pageNumber={pageNumber}
           zoom={zoom}
           onSelectPage={go}

@@ -10,8 +10,15 @@
     "test": "node --test 'src/**/*.test.ts'"
   },
   "dependencies": {
+    "@noble/hashes": "^2.5.1",
+    "@tiptap/extension-image": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "diff": "^10.0.1",
     "lucide-react": "^1.97.0",
     "next": "16.2.6",
+    "qrcode": "^1.5.4",
     "radix-ui": "^1.10.1",
     "react": "19.2.4",
     "react-dom": "19.2.4",
@@ -21,6 +28,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/sanitize-html": "^2.16.2",

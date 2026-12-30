@@ -2,21 +2,25 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { LoadingState, NoAccess } from "@/components/azt/messages";
 import { buttonClass } from "@/components/ui/button";
-import { useAuth } from "@/lib/auth";
+import { owesMfa, useAuth } from "@/lib/auth";
 
 export default function AdminGuard({ children }: { children: React.ReactNode }) {
-  const { user, loading, isAdmin } = useAuth();
+  const { user, mfa, loading, isAdmin } = useAuth();
+  const path = usePathname();
+  const owed = owesMfa(mfa);
   const router = useRouter();
 
   useEffect(() => {
     if (loading) return;
     if (!user) {
       router.replace("/login");
+    } else if (owed) {
+      router.replace(`/login/mfa?next=${encodeURIComponent(path)}`);
     }
-  }, [loading, user, router]);
+  }, [loading, user, owed, path, router]);
 
   if (loading) {
     return (
@@ -26,7 +30,7 @@ export default function AdminGuard({ children }: { children: React.ReactNode }) 
     );
   }
 
-  if (!user) {
+  if (!user || owed) {
     return null;
   }
 

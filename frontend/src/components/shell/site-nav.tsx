@@ -77,7 +77,7 @@ export default function SiteNav() {
               </div>
             </DialogContent>
           </Dialog>
-          <Link href="/articles#search" className={item}>
+          <Link href="/search" className={item}>
             <Search aria-hidden className="size-5" />
             खोजें
           </Link>

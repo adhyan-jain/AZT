@@ -23,6 +23,9 @@ const thumbnail = (p: number) => <Page pageNumber={p} width={60} renderTextLayer
 
 interface PDFViewerInnerProps {
   fileUrl: string;
+  /** Used only by the image reader. */
+  slug?: string;
+  count?: number;
   pageNumber: number;
   zoom: number;
   aside: ReactNode;

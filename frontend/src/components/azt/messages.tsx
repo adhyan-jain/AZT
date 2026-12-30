@@ -3,11 +3,11 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 /** Nothing here yet. */
-export function EmptyState({ title, text, children, icon }: { title: string; text?: string; children?: ReactNode; icon?: ReactNode }) {
+export function EmptyState({ title, text, children, icon, as: Title = "h2" }: { title: string; text?: string; children?: ReactNode; icon?: ReactNode; as?: "h1" | "h2" }) {
   return (
     <div className="flex flex-col items-center gap-3 border-t-2 border-charcoal px-4 py-10 text-center">
       {icon}
-      <h2 className="font-heading text-section">{title}</h2>
+      <Title className="font-heading text-section">{title}</Title>
       {text && <p className="max-w-prose text-charcoal-light">{text}</p>}
       {children && <div className="mt-2 flex flex-wrap justify-center gap-3">{children}</div>}
     </div>

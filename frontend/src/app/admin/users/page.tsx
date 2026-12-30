@@ -6,9 +6,9 @@ import ConfirmDialog from "@/components/admin/confirm-dialog";
 import { DataTable, ErrorState, PageHeader, type Column } from "@/components/admin/page-parts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, Input } from "@/components/ui/fields";
+import { Field, Input, Textarea } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/toast";
-import { api, errorMessage } from "@/lib/api";
+import { api, ApiError, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 interface AdminUser {
@@ -24,17 +24,29 @@ function AddPerson({ onDone }: { onDone: (email: string) => void }) {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  /** Set when the server says nobody has proven this address: the admin must vouch, with a reason. */
+  const [vouch, setVouch] = useState("");
+  const [reason, setReason] = useState("");
+  const [reasonError, setReasonError] = useState("");
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError("सही ईमेल लिखिए।");
+    if (vouch && !reason.trim()) return setReasonError("वजह लिखना ज़रूरी है।");
     setBusy(true);
     try {
-      await api.put("/api/users/role", { email: email.trim(), role: "ADMIN" });
+      await api.put("/api/users/role", {
+        email: email.trim(),
+        role: "ADMIN",
+        ...(vouch && { overrideUnverifiedEmail: true, reason: reason.trim() }),
+      });
       onDone(email.trim());
     } catch (err) {
-      setError(errorMessage(err, "अनुमति नहीं दी जा सकी।"));
+      const details = err instanceof ApiError ? (err.details as { requires?: string } | undefined) : undefined;
+      const message = errorMessage(err, "अनुमति नहीं दी जा सकी।");
+      if (details?.requires === "overrideUnverifiedEmail") setVouch(message);
+      else setError(message);
       setBusy(false);
     }
   }
@@ -52,12 +64,34 @@ function AddPerson({ onDone }: { onDone: (email: string) => void }) {
             onChange={(e) => {
               setEmail(e.target.value);
               setError("");
+              setVouch("");
             }}
           />
         )}
       </Field>
+      {vouch && (
+        <>
+          <p role="alert" className="text-meta font-semibold">
+            {vouch}
+          </p>
+          <Field label="वजह" error={reasonError}>
+            {(p) => (
+              <Textarea
+                {...p}
+                rows={3}
+                maxLength={500}
+                value={reason}
+                onChange={(e) => {
+                  setReason(e.target.value);
+                  setReasonError("");
+                }}
+              />
+            )}
+          </Field>
+        </>
+      )}
       <Button type="submit" busy={busy}>
-        संपादक बनाएँ
+        {vouch ? "फिर भी संपादक बनाएँ" : "संपादक बनाएँ"}
       </Button>
     </form>
   );

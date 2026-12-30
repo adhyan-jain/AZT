@@ -56,14 +56,19 @@ export default function ArticlesClient() {
   const [searchQuery, setSearchQuery] = useState("");
   const [filters, setFilters] = useState<NewsFilterState>(initialFilters);
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
+  const [total, setTotal] = useState(0);
+  const [nextPage, setNextPage] = useState(2);
+  const [more, setMore] = useState<"idle" | "loading" | "failed">("idle");
 
   useEffect(() => {
     let active = true;
 
-    Promise.all([fetchArticles({ limit: 200 }), fetchRegions(), fetchCommunities(), fetchCategories()]).then(
+    Promise.all([fetchArticles({ limit: 100 }), fetchRegions(), fetchCommunities(), fetchCategories()]).then(
       ([a, r, co, ca]) => {
         if (!active) return;
         setArticles(a.data ?? []);
+        setTotal(a.total ?? 0);
+        setNextPage(2);
         setRegions(r.data ?? []);
         setCommunities(co.data ?? []);
         setCategories(ca.data ?? []);
@@ -85,6 +90,22 @@ export default function ArticlesClient() {
       active = false;
     };
   }, [searchParams, attempt]);
+
+  async function loadMore() {
+    setMore("loading");
+    try {
+      const res = await fetchArticles({ limit: 100, page: nextPage });
+      const added: Article[] = res.data ?? [];
+      setArticles((prev) => [...prev, ...added.filter((a) => !prev.some((p) => p.id === a.id))]);
+      // An empty page ends the list even if the total has since shrunk.
+      setTotal(added.length ? (res.total ?? 0) : 0);
+      setNextPage(nextPage + 1);
+      setMore("idle");
+    } catch {
+      setMore("failed");
+    }
+  }
+  const hasMore = status === "ready" && total > (nextPage - 1) * 100;
 
   const filteredArticles = useMemo(() => {
     let nextArticles = [...articles].filter((article) => article.isPublished);
@@ -301,6 +322,19 @@ export default function ArticlesClient() {
               </ul>
             </section>
           ))
+        )}
+        {hasMore && (
+          <div className="flex flex-col items-center gap-2">
+            {filtering && <p className="text-meta text-muted">खोज और छँटाई अभी सिर्फ़ लोड हुई खबरों में है।</p>}
+            {more === "failed" && (
+              <p role="alert" className="text-meta">
+                और खबरें लोड नहीं हो सकीं।
+              </p>
+            )}
+            <Button variant="secondary" busy={more === "loading"} onClick={loadMore}>
+              और खबरें लोड करें
+            </Button>
+          </div>
         )}
       </div>
 

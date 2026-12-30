@@ -1,0 +1,229 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import ActionDialog, { type Ask } from "@/components/admin/action-dialog";
+import FileUpload from "@/components/admin/file-upload";
+import { ErrorState, LoadingState, Notice, PageHeader } from "@/components/admin/page-parts";
+import { Button, buttonClass } from "@/components/ui/button";
+import { StatusChip } from "@/components/ui/chip";
+import { Checkbox } from "@/components/ui/fields";
+import { useToast } from "@/components/ui/toast";
+import { api, errorMessage } from "@/lib/api";
+import { issueRange } from "@/lib/issues";
+import { allows } from "@/lib/workflow";
+import type { AdminEdition, Id } from "@/types/api";
+
+const publication = { UNRELEASED: ["draft", "अप्रकाशित"], LIVE: ["published", "वेबसाइट पर है"], WITHDRAWN: ["withdrawn", "हटाया गया"] } as const;
+
+export default function AdminEditionPage() {
+  const { id } = useParams<{ id: string }>();
+  const toast = useToast();
+  const [edition, setEdition] = useState<AdminEdition | null>(null);
+  const [error, setError] = useState("");
+  /** The file the clearance box was ticked for; a new file needs a new tick. */
+  const [cleared, setCleared] = useState<Id | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
+
+  const load = useCallback(
+    () =>
+      api.get<{ data: AdminEdition }>(`/api/admin/editions/${id}`).then(
+        (res) => {
+          setEdition(res.data);
+          setError("");
+        },
+        (err) => setError(errorMessage(err, "अंक लोड नहीं हो सका।")),
+      ),
+    [id],
+  );
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (!edition) return error ? <ErrorState message={error} onRetry={load} /> : <LoadingState />;
+
+  const live = edition.publication === "LIVE";
+  const { fileId, liveFileId } = edition;
+  const isNew = liveFileId != null && fileId !== liveFileId;
+  // The newest upload that still counts; on a live issue, only ones made after the public file.
+  const upload = [...(edition.files ?? [])]
+    .reverse()
+    .find((f) => f.state !== "CANCELLED" && f.state !== "REPLACED" && (liveFileId == null || Number(f.id) > Number(liveFileId)));
+  const target = edition.files?.find((f) => f.id === fileId);
+  const ready = target?.state === "READY" ? target : undefined;
+  const assets = `/api/edition-files/${fileId}`;
+  const can = (a: string) => allows(edition.allowedActions, a);
+  const blockers = edition.blockers ?? [];
+  const approved = !!edition.approval && edition.approval.valid !== false && edition.approval.fileId === fileId;
+  /** There is something readers have not been given yet. */
+  const pending = !live || isNew;
+  const [chip, chipText] = publication[edition.publication];
+
+  async function run(work: () => Promise<unknown>, done: string) {
+    setBusy(true);
+    try {
+      await work();
+      toast({ message: done });
+    } catch (err) {
+      toast({ message: errorMessage(err, "यह काम नहीं हो सका।") });
+    }
+    await load();
+    setBusy(false);
+  }
+
+  return (
+    <>
+      <PageHeader title={edition.title} text={issueRange(edition)}>
+        <StatusChip status={chip}>{chipText}</StatusChip>
+        {live && (
+          <Link href={`/digital-paper/${edition.slug}`} className={buttonClass("secondary")}>
+            वेबसाइट पर देखें
+          </Link>
+        )}
+      </PageHeader>
+
+      <div className="flex max-w-4xl flex-col gap-6">
+        {error && <Notice tone="error">{error}</Notice>}
+        {can("file.manage") && (
+          <>
+            {live && <h2 className="font-heading text-section">नई PDF से बदलें</h2>}
+            <FileUpload key={upload?.id ?? "new"} editionId={edition.id} current={upload} onDone={load} />
+          </>
+        )}
+        {isNew && (
+          <Notice tone="warning">
+            <p className="font-bold">नई फ़ाइल, अभी प्रकाशित नहीं</p>
+            <p>पढ़ने वालों को अभी पुरानी फ़ाइल दिख रही है। नीचे के पन्ने नई फ़ाइल के हैं।</p>
+          </Notice>
+        )}
+
+        {!!edition.pages?.length && (
+          <section aria-labelledby="pages">
+            <h2 id="pages" className="mb-2 font-heading text-section">
+              पन्ने और मुखपृष्ठ
+            </h2>
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+              {edition.pages.map((p) => {
+                const isCover = p.pageNumber === (edition.coverPage ?? 1);
+                return (
+                  <li key={p.pageNumber} className="flex flex-col gap-1">
+                    {p.state === "FAILED" ? (
+                      <span className="aspect-[212/288] w-full border border-border-dark bg-cream-dark" />
+                    ) : (
+                      <a href={`${assets}/pages/${p.pageNumber}/preview`} target="_blank" rel="noreferrer" aria-label={`पृष्ठ ${p.pageNumber} बड़ा देखें`}>
+                        {/* eslint-disable-next-line @next/next/no-img-element -- access-checked by the API per request */}
+                        <img
+                          src={`${assets}/pages/${p.pageNumber}/thumb`}
+                          alt=""
+                          loading="lazy"
+                          width={200}
+                          height={272}
+                          className={`aspect-[212/288] w-full bg-cream-dark object-contain ${isCover ? "border-3 border-newspaper-red" : "border border-border-dark"}`}
+                        />
+                      </a>
+                    )}
+                    <span className="text-meta">
+                      पृष्ठ {p.pageNumber}
+                      {p.state === "FAILED" && " (नहीं बना)"}
+                    </span>
+                    {isCover ? (
+                      <span className="text-meta font-bold text-newspaper-red">मुखपृष्ठ</span>
+                    ) : (
+                      can("file.manage") &&
+                      pending && (
+                        <Button
+                          variant="secondary"
+                          disabled={busy}
+                          aria-label={`पृष्ठ ${p.pageNumber} को मुखपृष्ठ बनाएँ`}
+                          onClick={() => run(() => api.post(`/api/editions/${edition.id}/cover`, { pageNumber: p.pageNumber, expectedVersion: edition.version }), "मुखपृष्ठ बदल दिया")}
+                        >
+                          मुखपृष्ठ बनाएँ
+                        </Button>
+                      )
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            <a href={`${assets}/pdf`} target="_blank" rel="noreferrer" className={`${buttonClass("secondary")} mt-3`}>
+              यही पूरी PDF खोलें
+            </a>
+          </section>
+        )}
+
+        {blockers.length > 0 && (
+          <Notice tone="warning">
+            <p className="font-bold">प्रकाशन से पहले ठीक करें:</p>
+            <ul className="list-disc pl-5">
+              {blockers.map((b) => (
+                <li key={b.code}>{b.messageHi || b.message}</li>
+              ))}
+            </ul>
+          </Notice>
+        )}
+
+        {ready && pending && can("approval.grant") && !approved && (
+          <section aria-label="मंज़ूरी" className="flex flex-col gap-3 border-t-2 border-charcoal pt-3">
+            <Checkbox
+              label="मैंने पूरी फ़ाइल के सभी पन्ने देख लिए हैं। इसमें छपा हर समाचार, तस्वीर और विज्ञापन सबको दिखाया जा सकता है।"
+              checked={cleared === fileId}
+              onCheckedChange={(v) => setCleared(v === true ? (fileId ?? null) : null)}
+            />
+            <Button
+              className="self-start"
+              busy={busy}
+              disabled={cleared !== fileId || blockers.length > 0}
+              onClick={() =>
+                run(
+                  () => api.post(`/api/editions/${edition.id}/approve`, { fileId: ready.id, sha256: ready.sha256, clearedWholeFile: true, expectedVersion: edition.version }),
+                  "अंक मंज़ूर हुआ",
+                )
+              }
+            >
+              अंक मंज़ूर करें
+            </Button>
+          </section>
+        )}
+
+        <div className="flex flex-wrap gap-3">
+          {pending && approved && can("publication.publish") && (!live || can("publication.correct")) && (
+            <Button
+              busy={busy}
+              onClick={() =>
+                setAsk({
+                  title: "अंक प्रकाशित करें?",
+                  text: "पूरा अंक और उसकी PDF सबको दिखने लगेंगे।",
+                  confirm: "प्रकाशित करें",
+                  run: () => void run(() => api.post(`/api/editions/${edition.id}/release`, { expectedVersion: edition.version }), "अंक प्रकाशित हुआ"),
+                })
+              }
+            >
+              अंक प्रकाशित करें
+            </Button>
+          )}
+          {live && can("publication.withdraw") && (
+            <Button
+              variant="danger"
+              busy={busy}
+              onClick={() =>
+                setAsk({
+                  title: "अंक वेबसाइट से हटाएँ?",
+                  text: "PDF, पन्ने और खोज के नतीजे तुरंत बंद हो जाएँगे।",
+                  confirm: "हटाएँ",
+                  field: { label: "हटाने की वजह", type: "text" },
+                  run: (reason) => void run(() => api.post(`/api/editions/${edition.id}/withdraw`, { reason, expectedVersion: edition.version }), "अंक हटा दिया गया"),
+                })
+              }
+            >
+              वेबसाइट से हटाएँ
+            </Button>
+          )}
+        </div>
+      </div>
+      <ActionDialog ask={ask} onClose={() => setAsk(null)} />
+    </>
+  );
+}

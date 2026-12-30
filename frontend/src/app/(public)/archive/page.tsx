@@ -11,7 +11,7 @@ import { issueLinks } from "@/lib/nav";
 import type { Edition } from "@/types";
 import YearTabs from "./YearTabs";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "पुराने समाचार पत्र",
   description: "ऑल जोन टाइम्स के पुराने मासिक अंक।",

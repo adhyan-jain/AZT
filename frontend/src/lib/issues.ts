@@ -47,3 +47,15 @@ export function issueWindow(start: string, last: string) {
   const after = iso(new Date(new Date(`${last}T00:00:00Z`).getTime() + DAY));
   return { startDate: `${start}T00:00:00+05:30`, endDate: `${after}T00:00:00+05:30` };
 }
+
+/** Start of the issue window that contains `now`: the latest 13th, editorial zone. */
+export function defaultStart(now: Date = new Date()) {
+  const [y, m, d] = day(now).split("-").map(Number);
+  return iso(new Date(Date.UTC(y, d >= 13 ? m - 1 : m - 2, 13)));
+}
+
+export const pageCount = (e: Edition) => e.pageCount ?? e.pages?.length ?? 0;
+
+export const hasDigitalCopy = (e: Edition) => !!(e.pdfUrl || pageCount(e) || e.publication === "LIVE");
+
+export const coverUrl = (e: Edition) => e.coverImage || (!e.pdfUrl && hasDigitalCopy(e) ? `/editions/${e.slug}/cover` : "");
