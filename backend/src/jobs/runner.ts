@@ -1,4 +1,5 @@
 import prisma from "@/utils/prisma";
+import { closeDeadImports } from "./imports";
 import { releaseDueArticles } from "@/modules/stories/schedule";
 import { reap } from "./queue";
 
@@ -31,6 +32,7 @@ async function rejectFailedPreparations() {
 export async function runDueJobs() {
   await reap(prisma);
   await rejectFailedPreparations();
+  await closeDeadImports();
   await releaseDueArticles(`node-${process.pid}`);
 }
 

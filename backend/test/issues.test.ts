@@ -426,6 +426,102 @@ describe("what readers can reach", () => {
   });
 });
 
+describe("a replacement file on a live issue", () => {
+  async function replacement(who: Staff, id: number, pages: number) {
+    const file = await upload(who, id);
+    expect((await post(who, `/api/edition-files/${file.fileId}/complete`)).body.data.state).toBe("CHECKING");
+    await prepare(file.fileId, pages);
+    return file;
+  }
+  const staffView = async (who: Staff, id: number) => (await app().get(`/api/admin/editions/${id}`).set(who.bearer)).body.data;
+  const release = async (who: Staff, id: number, file: { fileId: number; bytes: Buffer }) => {
+    expect((await approve(who, id, file.fileId, file.bytes)).status).toBe(200);
+    expect((await post(who, `/api/editions/${id}/release`)).status).toBe(200);
+  };
+
+  it("can be previewed by staff page by page while readers keep the old one", async () => {
+    const boss = await admin();
+    const live = await liveIssue(boss);
+    const next = await replacement(boss, live.id, 3);
+    const publisher = await signedIn();
+    await prisma.roleGrant.create({ data: { userId: publisher.user.id, roleKey: "publisher" } });
+
+    const view = await staffView(publisher, live.id);
+    expect(view).toMatchObject({ fileId: next.fileId, liveFileId: live.fileId, blockers: [] });
+    expect(view.pages).toHaveLength(3);
+
+    const base = `/api/edition-files/${next.fileId}`;
+    const pdf = await app().get(`${base}/pdf`).set(publisher.bearer);
+    expect(pdf.headers).toMatchObject({ "cache-control": "private, no-store", "content-type": "application/pdf" });
+    expect(sha(pdf.body)).toBe(sha(next.bytes));
+    const part = await app().get(`${base}/pdf`).set(publisher.bearer).set("Range", "bytes=0-4");
+    expect([part.status, part.body.toString()]).toEqual([206, "%PDF-"]);
+    for (const kind of ["preview", "thumb"]) {
+      const image = await app().get(`${base}/pages/3/${kind}`).set(publisher.bearer);
+      expect(image.body.toString()).toBe(`${kind}-${next.fileId}-3`);
+      expect(image.headers["cache-control"]).toBe("private, no-store");
+    }
+    expect((await app().get(`${base}/pages/4/thumb`).set(publisher.bearer)).status).toBe(404);
+
+    const viewer = await signedIn();
+    const pending = await admin();
+    await prisma.session.update({ where: { id: pending.sessionId }, data: { mfaVerifiedAt: null } });
+    for (const url of [`${base}/pdf`, `${base}/pages/1/preview`, `${base}/pages/1/thumb`]) {
+      expect((await app().get(url)).status, url).toBe(401);
+      expect((await app().get(url).set(viewer.bearer)).status, url).toBe(403);
+      expect((await app().get(url).set(pending.bearer)).status, url).toBe(403);
+    }
+    // The public address still shows the released file, even to staff.
+    expect(sha((await app().get(`/api/editions/${live.slug}/pdf`).set(boss.bearer)).body)).toBe(sha(live.bytes));
+    expect((await app().get(`/api/editions/${live.slug}/pages/3/preview`).set(boss.bearer)).status).toBe(404);
+  });
+
+  it("checks the cover page in the file awaiting approval, not in any ready file", async () => {
+    const boss = await admin();
+    const live = await liveIssue(boss);
+    const cover = async (pageNumber: number) =>
+      post(boss, `/api/editions/${live.id}/cover`, { pageNumber, expectedVersion: await version(live.id) });
+
+    await replacement(boss, live.id, 3);
+    expect((await cover(3)).status).toBe(200);
+    await replacement(boss, live.id, 1);
+    expect((await cover(2)).body.error.code).toBe("VALIDATION");
+
+    const shown = (await staffView(boss, live.id)).fileId;
+    const unfinished = await upload(boss, live.id);
+    const view = await staffView(boss, live.id);
+    expect(view.fileId).toBe(unfinished.fileId);
+    expect(view.blockers.map((b: any) => b.code)).toEqual(["FILE_UPLOADING"]);
+    // A rejected upload does not push a good replacement out of view.
+    await prisma.editionFile.update({ where: { id: unfinished.fileId }, data: { state: "REJECTED" } });
+    expect((await staffView(boss, live.id)).fileId).toBe(shown);
+  });
+
+  it("can be rolled back by uploading the earlier file again", async () => {
+    const boss = await admin();
+    const live = await liveIssue(boss);
+    await release(boss, live.id, await replacement(boss, live.id, 2));
+    expect((await prisma.editionFile.findUniqueOrThrow({ where: { id: live.fileId } })).state).toBe("REPLACED");
+
+    // With a declared checksum, so the check at creation is exercised.
+    const again = await upload(boss, live.id, live.bytes);
+    expect(again.fileId).not.toBe(live.fileId);
+    expect((await post(boss, `/api/edition-files/${again.fileId}/complete`)).body.data.state).toBe("CHECKING");
+    await prepare(again.fileId);
+    await release(boss, live.id, { fileId: again.fileId, bytes: live.bytes });
+    expect(sha((await app().get(`/api/editions/${live.slug}/pdf`)).body)).toBe(sha(live.bytes));
+  });
+
+  it("accepts earlier bytes at completion too, when no checksum was declared", async () => {
+    const boss = await admin();
+    const live = await liveIssue(boss);
+    await release(boss, live.id, await replacement(boss, live.id, 2));
+    const again = (await post(boss, `/api/editions/${live.id}/files`, { name: "issue.pdf", size: live.bytes.length })).body.data;
+    expect((await putPart(boss, again.fileId, 1, live.bytes)).status).toBe(200);
+    expect((await post(boss, `/api/edition-files/${again.fileId}/complete`)).body.data?.state).toBe("CHECKING");
+  });
+});
+
 describe("issue dates", () => {
   it("handles December to January and the 13th at midnight in India", async () => {
     const boss = await admin();

@@ -1,4 +1,4 @@
-import type { ArticleRevision } from "@/generated/prisma/client";
+import type { Article, ArticleRevision } from "@/generated/prisma/client";
 import { assertCan } from "@/lib/authorise";
 import { CommandContext, runCommand, Tx, writeAudit } from "@/lib/command";
 import { clock } from "@/lib/clock";
@@ -128,6 +128,23 @@ async function assertIssue(tx: Tx, editionId: number | null | undefined) {
   }
 }
 
+/** A new unreleased story with its first draft. Callers check permission. */
+export async function newArticle(
+  tx: Tx,
+  actor: UserActor,
+  content: Content,
+  placement: Partial<Pick<Article, "editionId" | "pdfPageNumber" | "standalone" | "isHighlighted" | "score">>,
+) {
+  // The slug is fixed here: later headline changes must not break links.
+  const slug = await uniqueSlug(content.title, "story", async (s) => !!(await tx.article.findUnique({ where: { slug: s } })));
+  const article = await tx.article.create({
+    data: { ...placement, title: content.title, slug, createdById: actor.id },
+    include: { workingRevision: true },
+  });
+  await writeDraft(tx, actor, article, content);
+  return article;
+}
+
 export function createStory(actor: UserActor, body: unknown, ctx: CommandContext) {
   const input = schemas.createStoryInput.parse(body);
   return runCommand({ name: "article.create", actorId: actor.id, input, ctx }, async (tx) => {
@@ -139,22 +156,13 @@ export function createStory(actor: UserActor, body: unknown, ctx: CommandContext
     const content = contentOf({ ...rest, content: sanitiseBody(rest.content ?? null) });
     await assertTags(tx, content);
     await assertIssue(tx, editionId);
-    // The slug is fixed here: later headline changes must not break links.
-    const slug = await uniqueSlug(content.title, "story", async (s) => !!(await tx.article.findUnique({ where: { slug: s } })));
-    const article = await tx.article.create({
-      data: {
-        title: content.title,
-        slug,
-        createdById: actor.id,
-        editionId: standalone ? null : editionId,
-        pdfPageNumber: standalone ? null : pdfPageNumber,
-        standalone,
-        isHighlighted,
-        score,
-      },
-      include: { workingRevision: true },
+    const article = await newArticle(tx, actor, content, {
+      editionId: standalone ? null : editionId,
+      pdfPageNumber: standalone ? null : pdfPageNumber,
+      standalone,
+      isHighlighted,
+      score,
     });
-    await writeDraft(tx, actor, article, content);
     return { result: await summary(tx, article.id), audit: audit("article.create", article.id) };
   });
 }

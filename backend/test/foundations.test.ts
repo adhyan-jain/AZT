@@ -1,8 +1,11 @@
 import sharp from "sharp";
-import { beforeEach, describe, expect, it } from "vitest";
+import { HeadObjectCommand } from "@aws-sdk/client-s3";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { s3Bucket, s3Client } from "@/lib/s3";
 import { admin, app, makeUser, prisma, resetDb } from "./helpers";
 
 beforeEach(resetDb);
+afterEach(() => vi.restoreAllMocks());
 
 describe("audit log", () => {
   it("cannot be updated, deleted or truncated", async () => {
@@ -54,6 +57,39 @@ describe("errors and uploads", () => {
 
   it("does not crash on a bad query string", async () => {
     expect((await app().get("/api/articles?skip=abc")).body.error.code).toBeDefined();
+  });
+
+  it("limits how many articles one request can ask for", async () => {
+    await prisma.article.createMany({
+      data: Array.from({ length: 101 }, (_, n) => ({ title: `खबर ${n}`, slug: `khabar-${n}`, isPublished: true })),
+    });
+    for (const query of ["limit=1000", "take=1000"]) {
+      const res = await app().get(`/api/articles?${query}`);
+      expect([res.body.data.length, res.body.limit, res.body.total], query).toEqual([100, 100, 101]);
+    }
+    for (const query of ["skip=-1", "take=-5", "limit=-1", "page=-1", "take=abc", "limit=abc", "take=1&take=2"]) {
+      expect((await app().get(`/api/articles?${query}`)).status, query).toBe(400);
+    }
+  });
+
+  it("stores only directory PDFs through the old upload route", async () => {
+    const boss = await admin();
+    const send = (query: string, body: string, name = "private-name.pdf", type = "application/pdf") =>
+      app().post(`/api/upload/pdf${query}`).set(boss.bearer).attach("file", Buffer.from(body), { filename: name, contentType: type });
+    const log = vi.spyOn(console, "log");
+
+    for (const query of ["", "?folder=epaper", "?batchId=abc"]) {
+      expect((await send(query, "%PDF-1.7 x")).body.error.code, query).toBe("VALIDATION");
+    }
+    expect((await send("?folder=directory", "<html>not a pdf")).body.error.code).toBe("VALIDATION");
+
+    const res = await send("?folder=directory&batchId=../Epaper", "%PDF-1.7 x");
+    expect(res.status).toBe(201);
+    expect(res.body.url).toMatch(/\/Directory\/\d+-[0-9a-f]{8}\.pdf$/);
+    const key = `Directory/${res.body.url.split("/Directory/")[1]}`;
+    const head = await s3Client.send(new HeadObjectCommand({ Bucket: s3Bucket, Key: key }));
+    expect(head.ContentType).toBe("application/pdf");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("private-name");
   });
 
   it("uploads an image to the local object store", async () => {

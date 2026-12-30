@@ -4,7 +4,7 @@ import { ApiError } from "@/lib/errors";
 import { assertCan } from "@/lib/authorise";
 import { clock } from "@/lib/clock";
 import { can, Permission, UserActor } from "@/policy";
-import { approvalBlockers, approvalIsValid, currentFile, issueNotFound, issueResource } from "./model";
+import { approvalBlockers, approvalIsValid, candidateFile, issueNotFound, issueResource } from "./model";
 import { fileView } from "./files";
 
 /**
@@ -108,10 +108,13 @@ export async function adminGetIssue(actor: UserActor, id: number) {
     orderBy: { id: "asc" },
     include: { pages: { orderBy: { pageNumber: "asc" } } },
   });
-  const file = currentFile(edition, files);
+  const file = candidateFile(edition, files);
   return {
     ...adminSummary(actor, edition),
     files: files.map(fileView),
+    // `pages` and `blockers` describe `fileId`; readers still get `liveFileId`.
+    fileId: file?.id ?? null,
+    liveFileId: edition.publication === "LIVE" ? edition.liveFileId : null,
     pages: (file?.pages ?? []).map(({ pageNumber, state, widthPt, heightPt }) => ({ pageNumber, state, widthPt, heightPt })),
     blockers: approvalBlockers(edition, file),
     approval: edition.approvedFileId

@@ -11,17 +11,17 @@ Run `SET TIME ZONE 'UTC'` on every connection. All `timestamp` columns hold UTC 
 | type | handled by | payload | dedupeKey |
 |---|---|---|---|
 | `edition.prepare` | Python | `{"fileId": int}` | `edition.prepare:{fileId}` |
-| `import.page` | Python (no producer yet) | `{"runId": int, "pageNumber": int}` | `import.page:{runId}:{pageNumber}` |
-| `import.assemble` | Python (no producer yet) | `{"runId": int}` | `import.assemble:{runId}` |
+| `import.page` | Python | `{"runId": int, "pageNumber": int}` | `import.page:{runId}:{pageNumber}` |
+| `import.assemble` | Python | `{"runId": int}` | `import.assemble:{runId}` |
 | `article.release` | Node | `{"articleId", "revisionId", "publishAt"}` | `article.release:{revisionId}:{publishAt}` |
 
-The two `import.*` payloads are a proposal: no route creates those jobs yet. A worker claims only its own types.
+Node inserts `import.page` (start and retry of a run). The worker inserts `import.assemble`. A worker claims only its own types.
 
 ## `"Job"` columns
 
 `id`, `type`, `status` (`QUEUED|RUNNING|SUCCEEDED|DEAD|CANCELLED`), `payload` jsonb, `"dedupeKey"`, `attempts`, `"maxAttempts"`, `"runAfter"`, `"leaseUntil"`, `"leasedBy"`, `"heartbeatAt"`, `"lastError"`, `"createdById"`, `"createdAt"`, `"updatedAt"`, `"finishedAt"`.
 
-The worker writes `status`, `attempts`, `"leaseUntil"`, `"leasedBy"`, `"heartbeatAt"`, `"lastError"`, `"runAfter"`, `"updatedAt"`, `"finishedAt"`. It never inserts jobs.
+The worker writes `status`, `attempts`, `"leaseUntil"`, `"leasedBy"`, `"heartbeatAt"`, `"lastError"`, `"runAfter"`, `"updatedAt"`, `"finishedAt"`. The only job it inserts is `import.assemble` (below).
 
 `"leasedBy"` must be unique per worker process, for example `py-{host}-{pid}-{random}`.
 
@@ -138,18 +138,79 @@ A file is `READY` with warnings when some pages failed, and `REJECTED` when it c
 
 If the job ends `DEAD`, the worker leaves the file alone. The Node job runner then moves it to `REJECTED` with a `PREPARE_FAILED` issue, and staff can retry, which re-queues the same job row with `attempts = 0`.
 
+## Extraction runs
+
+One run has one `import.page` job per page, then one `import.assemble` job. The source PDF is
+`editions/{editionId}/files/{fileId}/source.pdf` of the run's `"editionFileId"`.
+
+**Lock the run row** (`SELECT state FROM "ImportRun" WHERE id = %(runId)s FOR UPDATE`) in every
+transaction that writes, after the lease-owner check. Node takes the same lock to cancel, retry and
+edit candidates. If the state is not `QUEUED` or `RUNNING`, write nothing and complete the job.
+
+### `import.page {runId, pageNumber}`
+
+1. First transaction: lease check, lock the run, then
+   ```sql
+   UPDATE "ImportRun" SET state = 'RUNNING', "updatedAt" = now() WHERE id = %(runId)s AND state = 'QUEUED';
+   UPDATE "ImportPage" SET state = 'RUNNING', "updatedAt" = now()
+   WHERE "runId" = %(runId)s AND "pageNumber" = %(n)s AND state IN ('PENDING', 'RUNNING');
+   ```
+   No row updated by the second statement: complete the job and stop.
+2. Read the page outside any transaction. Keep the result where `import.assemble` can find it
+   (`"ImportPage".stats`, or the `derived/` prefix of the bucket).
+3. Last transaction: lease check, lock the run, set the page `DONE` or `FAILED` (with `error`, a code
+   with no page text), then, if no page of the run is `PENDING` or `RUNNING`, insert the next job;
+   then Complete. The lock is what stops two last pages from each thinking the other is unfinished.
+   ```sql
+   INSERT INTO "Job" (type, "dedupeKey", payload)
+   VALUES ('import.assemble', 'import.assemble:' || %(runId)s::text, jsonb_build_object('runId', %(runId)s::int))
+   ON CONFLICT ("dedupeKey") DO UPDATE SET
+     status = 'QUEUED', payload = EXCLUDED.payload, attempts = 0, "runAfter" = now(),
+     "leasedBy" = NULL, "leaseUntil" = NULL, "heartbeatAt" = NULL, "lastError" = NULL,
+     "finishedAt" = NULL, "updatedAt" = now()
+   WHERE "Job".status <> 'RUNNING' OR "Job"."leaseUntil" < now();
+   ```
+   It must be an upsert: after a retry the row from the first assembly is still there.
+
+A bad page is not a job failure: mark it `FAILED` and complete. For errors worth retrying, use Fail and
+leave the page as it is.
+
+### `import.assemble {runId}`
+
+Last transaction: lease check, lock the run, write the candidates and blocks, then set the run state and
+`"engineVersion"`, then Complete. State is `PARTIAL` if any page is `FAILED` (even all of them), else
+`REVIEW_READY`. If the state is still `QUEUED` (a retried run), treat it as `RUNNING`. If a page is
+still `PENDING` or `RUNNING`, complete and do nothing: its job will insert this one again.
+
+**After a retry, assembly runs again on a run that already has candidates.** Never change or delete a
+candidate with `"touchedAt"` set or one in any state other than `NEEDS_REVIEW` or `EXCLUDED`, and do not
+make a second candidate from a region such a candidate already holds. Untouched ones may be replaced.
+
+### Jobs that die
+
+The worker leaves the run alone. The Node job runner marks a dead page job's page `FAILED`
+(`error = 'PAGE_JOB_FAILED'`), inserting `import.assemble` if that was the last one, and moves a run
+whose assemble job died to `FAILED`. Staff can retry both.
+
 ## Extraction tables
 
-No routes use these yet. Every column not listed as required has a default.
+Every column not listed as required has a default.
 
 | table | required on insert | other columns |
 |---|---|---|
 | `"ImportRun"` | `"editionFileId"` | `state` (`QUEUED|RUNNING|REVIEW_READY|COMPLETED|PARTIAL|CANCELLED|FAILED`), `"engineVersion"`, `"createdById"` |
 | `"ImportPage"` | `"runId"`, `"pageNumber"` (unique pair) | `state` (`PENDING|RUNNING|DONE|FAILED`), `error`, `stats` jsonb |
-| `"Candidate"` | `"runId"` | `state` (`NEEDS_REVIEW|VERIFIED|DRAFT_CREATED|LINKED|EXCLUDED|SPLIT|MERGED`), `kind` (`STORY|AD|NOTICE|UNCERTAIN`), `title`, `byline`, `confidence`, `flags` jsonb array, `"order"`, `"articleId"`, `"touchedAt"` |
+| `"Candidate"` | `"runId"` | `state` (`NEEDS_REVIEW|VERIFIED|DRAFT_CREATED|LINKED|EXCLUDED|SPLIT|MERGED`), `kind` (`STORY|AD|NOTICE|UNCERTAIN`), `title`, `byline`, `confidence`, `flags` jsonb array, `"order"`, `"articleId"`, `"touchedAt"`, `version`, `"sourceIds"` (the last two belong to Node) |
 | `"CandidateBlock"` | `"candidateId"`, `"pageNumber"`, `bbox` jsonb | `role` (`HEADLINE|DECK|BYLINE|BODY|CAPTION|IMAGE`), `text`, `source` (`TEXT|OCR|MANUAL`), `confidence`, `"order"` |
 
-`order` is a reserved word: always write `"order"`. Set `"updatedAt" = now()` on every update. A candidate with `"touchedAt"` set was edited by a person and must never be overwritten or deleted.
+- `bbox` is `[x0, y0, x1, y1]`, fractions 0..1 of the page as shown, origin top left (the extractor's format).
+- `flags` entries are `{"code": str, "message": str, "messageHi": str, "page": int (optional)}`.
+- Excluded and unresolved regions are candidates too: state `EXCLUDED` with the reason in `flags`, kind
+  `AD`, `NOTICE` or `UNCERTAIN`.
+- A candidate's `title` and `byline` are what a draft gets; set them from the headline and byline text,
+  and leave them NULL when unknown. `CAPTION` and `BODY` blocks become the body, `DECK` the summary.
+- Body text: separate paragraphs with a blank line.
+- `order` is a reserved word: always write `"order"`. Set `"updatedAt" = now()` on every update.
 
 ## Database login for the worker
 
@@ -158,10 +219,10 @@ Suggested grants. Migrations do not create this role; local development uses the
 ```sql
 GRANT SELECT ON "Job", "Edition", "EditionFile", "EditionPage",
   "ImportRun", "ImportPage", "Candidate", "CandidateBlock" TO azt_worker;
-GRANT UPDATE ON "Job" TO azt_worker;
+GRANT INSERT, UPDATE ON "Job" TO azt_worker;
 GRANT UPDATE (state, issues, "pageCount", "checkedAt", "updatedAt") ON "EditionFile" TO azt_worker;
 GRANT INSERT, UPDATE ON "EditionPage", "ImportRun", "ImportPage", "Candidate", "CandidateBlock" TO azt_worker;
-GRANT DELETE ON "CandidateBlock" TO azt_worker;
-GRANT USAGE ON SEQUENCE "EditionPage_id_seq", "ImportRun_id_seq", "ImportPage_id_seq",
+GRANT DELETE ON "Candidate", "CandidateBlock" TO azt_worker;
+GRANT USAGE ON SEQUENCE "Job_id_seq", "EditionPage_id_seq", "ImportRun_id_seq", "ImportPage_id_seq",
   "Candidate_id_seq", "CandidateBlock_id_seq" TO azt_worker;
 ```

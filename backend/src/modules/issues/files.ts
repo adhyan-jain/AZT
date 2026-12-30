@@ -22,6 +22,15 @@ import { UserActor } from "@/policy";
 import { issueResource, keys, lockIssue, NO_APPROVAL } from "./model";
 import { createFileInput } from "./schemas";
 
+/**
+ * Files that make an upload a duplicate. Replaced files, and any older than the
+ * public one, do not count: sending those bytes again is how to roll back.
+ */
+const duplicateScope = (liveFileId: number | null) => ({
+  state: { notIn: ["CANCELLED" as const, "REPLACED" as const] },
+  id: { gte: liveFileId ?? 0 },
+});
+
 export const prepareKey = (fileId: number) => `edition.prepare:${fileId}`;
 
 const partCount = (file: EditionFile) => Math.ceil(file.size / file.partSize);
@@ -70,7 +79,7 @@ export function createFile(actor: UserActor, editionId: number, body: unknown, c
 
     const existing = input.sha256
       ? await tx.editionFile.findFirst({
-          where: { editionId, sha256: input.sha256, size: input.size, state: { not: "CANCELLED" } },
+          where: { editionId, sha256: input.sha256, size: input.size, ...duplicateScope(edition.liveFileId) },
           orderBy: { id: "desc" },
         })
       : null;
@@ -152,13 +161,18 @@ export async function completeFile(actor: UserActor, fileId: number, ctx: Comman
   const result = await runCommand<{ fileId: number; state: EditionFile["state"]; sha256?: string; duplicateOf?: number }>(
     { name: "editionFile.complete", actorId: actor.id, input: { fileId }, ctx },
     async (tx) => {
-      await lockIssue(tx, before.editionId);
+      const { liveFileId } = await lockIssue(tx, before.editionId);
       const file = await authorise(tx, actor, fileId);
       if (file.state !== "UPLOADING" || !stored) {
         throw new ApiError("ILLEGAL_TRANSITION", "This upload is already closed", "यह अपलोड पहले ही बंद हो चुका है");
       }
       const duplicate = await tx.editionFile.findFirst({
-        where: { editionId: file.editionId, sha256: stored.sha256, id: { not: fileId }, state: { not: "CANCELLED" } },
+        where: {
+          editionId: file.editionId,
+          sha256: stored.sha256,
+          ...duplicateScope(liveFileId),
+          NOT: { id: fileId },
+        },
       });
       if (duplicate) {
         assertTransition(FILE_TRANSITIONS, file.state, "CANCELLED");

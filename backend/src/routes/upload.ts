@@ -2,7 +2,7 @@ import { Router, Request, Response, NextFunction } from "express";
 import { asyncHandler } from "@/lib/http";
 import { ApiError } from "@/lib/errors";
 import { upload } from "@/middleware/upload";
-import { uploadPdf } from "@/controllers/uploadController";
+import { uploadDirectoryPdf } from "@/controllers/uploadController";
 import { uploadImage } from "@/modules/media/routes";
 import { authenticate, requireAdmin } from "@/middleware/auth";
 
@@ -25,7 +25,7 @@ router.post(
   authenticate,
   requireAdmin,
   (req, res, next) => upload.single("file")(req, res, (err) => handleUploadErrors(err, req, res, next)),
-  asyncHandler(uploadPdf),
+  asyncHandler(uploadDirectoryPdf),
 );
 router.post("/image", uploadImage);
 

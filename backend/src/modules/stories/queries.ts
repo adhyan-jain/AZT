@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { Request } from "express";
 import type { ArticleRevision, Prisma } from "@/generated/prisma/client";
 import prisma from "@/utils/prisma";
@@ -58,14 +59,19 @@ function serialize(article: Prisma.ArticleGetPayload<{ include: typeof include }
   };
 }
 
+const MAX_LIMIT = 100;
+const count = z.coerce.number().int().min(0).optional();
+const pagingQuery = z.object({ page: count, limit: count, skip: count, take: count });
+
 export async function listArticles(req: Request) {
   const includeUnpublished = canSeeUnpublished(req) && req.query.includeUnpublished === "true";
   const where = includeUnpublished ? {} : { isPublished: true };
 
-  const page = Math.max(1, Number(req.query.page) || 1);
-  const limit = Math.max(1, Number(req.query.limit) || DEFAULT_LIMIT);
-  const skip = req.query.skip !== undefined ? Number(req.query.skip) : (page - 1) * limit;
-  const take = req.query.take !== undefined ? Number(req.query.take) : limit;
+  const asked = pagingQuery.parse(req.query);
+  const page = asked.page || 1;
+  const limit = Math.min(asked.limit || DEFAULT_LIMIT, MAX_LIMIT);
+  const skip = asked.skip ?? (page - 1) * limit;
+  const take = Math.min(asked.take ?? limit, MAX_LIMIT);
 
   const [rows, total] = await Promise.all([
     prisma.article.findMany({

@@ -29,13 +29,14 @@ Private bucket keys: `editions/{editionId}/files/{fileId}/source.pdf`, `.../page
 |---|---|---|
 | POST /editions | edition.manage | `{title, startDate, endDate, year?, issueNo?, price?, description?}`; dates are required, `endDate` exclusive; overlap with another regular issue returns 409 unless `special: true` |
 | PATCH /editions/:id | edition.manage | same fields plus `expectedVersion`; replaces the old PUT; dates of a LIVE issue cannot change (withdraw first) |
-| GET /admin/editions, GET /admin/editions/:id | revision.view, or edition.manage / file.manage on your own issues | publication state, files, pages, blockers, allowedActions |
-| POST /editions/:id/files | file.manage | `{name, size, sha256?}` -> `{fileId, partSize, uploadedParts}`; max 500 MB; PDF only; same sha256 on the same issue returns the existing file |
+| GET /admin/editions, GET /admin/editions/:id | revision.view, or edition.manage / file.manage on your own issues | publication state, files, pages, blockers, allowedActions. `pages` and `blockers` describe `fileId`, the file awaiting approval (the newest usable one uploaded after the live file, else the live file); `liveFileId` is what readers get (null unless LIVE) |
+| POST /editions/:id/files | file.manage | `{name, size, sha256?}` -> `{fileId, partSize, uploadedParts}`; max 500 MB; PDF only; same sha256 on the same issue returns the existing file, except a CANCELLED or REPLACED one, or one older than the live file (send the bytes again to roll back) |
 | PUT /edition-files/:id/parts/:n | file.manage | raw body, `partSize` is 5 MiB, streamed to storage multipart; resending a part is safe |
 | GET /edition-files/:id | file.manage | state, uploadedParts (part numbers), progress (0-100), issues (code, severity, message, messageHi, page) |
 | POST /edition-files/:id/complete | file.manage | checks size and `%PDF-` signature, moves to CHECKING, enqueues `edition.prepare` |
 | POST /edition-files/:id/cancel, /retry | file.manage | |
-| POST /editions/:id/cover | file.manage | `{pageNumber, expectedVersion}`; defaults to page 1 |
+| GET /edition-files/:id/pdf, /pages/:n/preview, /pages/:n/thumb | revision.view, or edition.manage / file.manage on your own issues | staff preview of any uploaded file, including a replacement for a LIVE issue; `private, no-store`; Range for the PDF |
+| POST /editions/:id/cover | file.manage | `{pageNumber, expectedVersion}`; defaults to page 1; the page must exist in the file awaiting approval (`fileId` above), and that file must be READY |
 | POST /editions/:id/approve | approval.grant | `{fileId, sha256, clearedWholeFile: true, expectedVersion}`; the approval binds to file hash, dates and cover; changing any of them voids it |
 | POST /editions/:id/release | publication.publish | needs a valid approval; sets LIVE and `releasedAt`. On a LIVE issue it releases a newly approved file or cover as a correction (also needs publication.correct) |
 | POST /editions/:id/withdraw | publication.withdraw | `{reason}`; PDF, pages, page text and search results stop at once |
@@ -46,9 +47,13 @@ An `edition.prepare` job that dies leaves its file REJECTED with issue `PREPARE_
 
 `GET /editions/current` returns `{current, latest, isLate}` by issue dates in Asia/Kolkata. Legacy editions that already have `pdfUrl` are backfilled LIVE and keep using it.
 
+## Directory uploads
+`POST /upload/pdf?folder=directory` (ADMIN, multipart field `file`) returns `{url}`. Only `folder=directory`; the bytes must start with `%PDF-`; anything else is 400 VALIDATION. These PDFs are still public objects, unlike issue files. Issue PDFs go through `POST /editions/:id/files`.
+
 ## Stories
 | Method and path | Permission | Notes |
 |---|---|---|
+| GET /articles?page=&limit=&skip=&take= | public | `{data, total, page, limit}`; `limit` and `take` are capped at 100 (use `total` to page); negative or non-numeric values are 400 |
 | POST /articles | draft.create | creates Article plus revision 1 as DRAFT; returns `{id, version, slug, revisionId, state, contentHash, publication}`; every story command returns the same shape. The slug never changes afterwards |
 | PUT /articles/:id | draft.edit; publication.publish for `isHighlighted`, `score` | placement only: `{editionId?, pdfPageNumber?, standalone?, isHighlighted?, score?, expectedVersion?}`; also needs publication.correct to move a live story. Title, text, tags and `isPublished` are refused |
 | DELETE /articles/:id | draft.edit | only a story never published |
@@ -78,12 +83,51 @@ Claim: `SELECT ... FOR UPDATE SKIP LOCKED` on QUEUED jobs whose `runAfter` has p
 - The worker DB login writes only to `Job`, `EditionFile` (state, checks), `EditionPage`, `ImportRun`, `ImportPage`, `Candidate`, `CandidateBlock`.
 
 ## Extraction and proof desk (M4)
-`ImportRun(editionFileId, state, engineVersion)`, `ImportPage(runId, pageNumber, state, error, stats)`, `Candidate(runId, state, kind STORY|AD|NOTICE|UNCERTAIN, title, byline, confidence, flags, order, articleId?)`, `CandidateBlock(candidateId, pageNumber, bbox, role HEADLINE|DECK|BYLINE|BODY|CAPTION|IMAGE, text, source TEXT|OCR|MANUAL, confidence, order)`.
-| Method and path | Permission |
-|---|---|
-| POST /edition-files/:id/imports; POST /imports/:id/cancel, /retry | extraction.run |
-| GET /imports/:id, GET /imports/:id/pages/:n (page image, blocks, candidates) | proof.work |
-| PATCH /candidates/:id (title, byline, kind, block text, order) | proof.work |
-| POST /candidates/:id/split `{blockIds}`, /candidates/merge `{ids}`, /candidates/:id/exclude `{reason}`, /verify, /reopen | proof.work |
-| POST /imports/:id/drafts `{candidateIds}` | draft.prepare; makes DRAFT articles with page links; ads and unverified candidates refused; never publishes |
-Manual edits are kept: a new run never overwrites a candidate a person has touched.
+All routes need a signed-in staff session (MFA done), answer `{data}` with `Cache-Control: private, no-store`, and are scoped to the issue: a production operator only on issues they created. All writes accept `Idempotency-Key`.
+
+| Method and path | Permission | Body |
+|---|---|---|
+| POST /edition-files/:id/imports | extraction.run | none; 201 `{id, state: "QUEUED"}` |
+| GET /edition-files/:id/imports | proof.work or extraction.run | list of runs, newest first |
+| POST /imports/:id/cancel | extraction.run | none; `{id, state: "CANCELLED"}` |
+| POST /imports/:id/retry | extraction.run | none; failed pages only; `{id, state, pages: [n]}` |
+| GET /imports/:id | proof.work | run |
+| GET /imports/:id/pages/:n | proof.work | page |
+| PATCH /candidates/:id | proof.work | `{expectedVersion, title?, byline?, kind?, order?, blocks?: [{id, text?, role?, order?}]}`; returns the candidate |
+| POST /candidates/:id/verify | proof.work | `{expectedVersion}`; returns the candidate |
+| POST /candidates/:id/exclude, /reopen | proof.work | `{expectedVersion, reason}`; returns the candidate |
+| POST /candidates/:id/split | proof.work | `{expectedVersion, blockIds}`; returns `[rest, chosen]` |
+| POST /candidates/merge | proof.work | `{candidates: [{id, expectedVersion}]}` (2 to 50); returns the new candidate |
+| POST /imports/:id/drafts | draft.prepare | `{candidateIds}` (1 to 100) |
+
+### Shapes
+```
+RunListItem  {id, editionFileId, state, engineVersion, createdAt, updatedAt,
+              pageCount, pagesDone, failedPages: [n], counts}
+Run          {id, editionFileId, editionId, state, engineVersion, createdAt, updatedAt, counts,
+              pages: [{pageNumber, state, error, counts}],
+              candidates: [Candidate without blocks]}
+Page         {runId, runState, editionFileId, pageNumber, pageCount, state, error, stats,
+              widthPt, heightPt, image: {preview, thumb},   // paths under the API base, need the session
+              counts, candidates: [Candidate]}              // every one with a block on this page
+Candidate    {id, runId, state, kind, title, byline, confidence, flags, order, articleId,
+              version, touchedAt, sourceIds, pages: [n], blocks: [Block]}
+Block        {id, pageNumber, bbox: [x0, y0, x1, y1], role, text, source, confidence, order}
+counts       {total, needsReview, unresolved, ads, verified, excluded, drafted}
+flag         {code, message, messageHi, page?}
+Drafts       {runId, state, drafts: [{candidateId, articleId, slug, created}]}
+```
+`bbox` is in fractions of the page, origin top left. `counts` leave out SPLIT and MERGED rows; `unresolved` is kind UNCERTAIN still NEEDS_REVIEW; `ads` is kind AD in any other state. A run's `candidates` include SPLIT and MERGED rows (history, hide them in the list); a page's do not. A candidate's `blocks` include those on other pages.
+
+### Rules
+- Start: the file must be READY (409 BLOCKED); one QUEUED, RUNNING or PARTIAL run per file (409 CONFLICT, `details.runId`).
+- `expectedVersion` is required on every candidate write; a mismatch is 409 CONFLICT with `details.currentVersion`. A move the state table does not allow is 409 ILLEGAL_TRANSITION. Nothing on a CANCELLED run can change (409 BLOCKED).
+- PATCH only while NEEDS_REVIEW: reopen a VERIFIED or EXCLUDED item first. Changed block text gets `source: MANUAL`. A blank `title` or `byline` clears it. Changing a block's text does not change `title`.
+- Exclude stores the reason as a flag `EXCLUDED_BY_STAFF`; reopen removes that flag.
+- Split: `blockIds` is some, not all, of the item's blocks. Each part takes its title and byline from its own headline and byline blocks. Merge: blocks follow the order listed; kinds that differ become UNCERTAIN. Split and merge results are NEEDS_REVIEW, and `sourceIds` names the originals.
+- Drafts: each id must be a VERIFIED STORY, or nothing is made: 409 BLOCKED with `details: [{candidateId, code: NOT_VERIFIED|NOT_A_STORY, message, messageHi}]`. An id already drafted returns its article with `created: false`. Makes a DRAFT article (body from BODY and CAPTION blocks, summary from DECK, headline and byline from the candidate, nothing else filled in) with page links and regions. Never submits or publishes. The run must be REVIEW_READY, PARTIAL or COMPLETED; it becomes COMPLETED when a REVIEW_READY run has nothing left to review and no verified story undrafted.
+- A new run is separate: it never changes another run's candidates.
+
+### Known gaps
+- A second run on the same file can draft a story that an earlier run already drafted.
+- LINKED (attach a candidate to an existing article) has no route yet.

@@ -561,6 +561,10 @@ model Candidate {
   articleId  Int?
   // Set when a person edits it; a new run must not overwrite such a candidate.
   touchedAt  DateTime?
+  // Bumped by every change a person makes.
+  version    Int              @default(1)
+  // The SPLIT or MERGED candidates this one was made from.
+  sourceIds  Int[]            @default([])
   createdAt  DateTime         @default(now())
   updatedAt  DateTime         @default(now()) @updatedAt
   blocks     CandidateBlock[]

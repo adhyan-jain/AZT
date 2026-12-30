@@ -20,8 +20,6 @@ export const s3Client = new S3Client({
       : undefined,
 });
 
-export type S3Folder = "Articles" | "Epaper" | "Directory";
-
 export async function uploadBufferToS3(
   buffer: Buffer,
   key: string,

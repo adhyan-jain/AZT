@@ -7,8 +7,9 @@ import prisma from "@/utils/prisma";
 import * as commands from "./commands";
 import * as files from "./files";
 import * as queries from "./queries";
-import { Asset, sendAsset } from "./assets";
+import { Asset, sendAsset, sendFileAsset } from "./assets";
 import { issueNotFound } from "./model";
+import { fileImports } from "@/modules/extraction/routes";
 import { withoutInternals } from "@/modules/stories/queries";
 import { PART_BYTES } from "./schemas";
 
@@ -84,6 +85,15 @@ export const editionFilesRouter = Router();
 editionFilesRouter.use(staff);
 
 editionFilesRouter.get("/:id", command((req) => files.fileStatus(actor(req), id(req))));
+editionFilesRouter.get("/:id/imports", ...fileImports.list);
+editionFilesRouter.post("/:id/imports", fileImports.create);
+editionFilesRouter.get("/:id/pdf", asyncHandler((req, res) => sendFileAsset(req, res, id(req), { kind: "pdf" })));
+for (const kind of ["preview", "thumb"] as const) {
+  editionFilesRouter.get(
+    `/:id/pages/:n/${kind}`,
+    asyncHandler((req, res) => sendFileAsset(req, res, id(req), { kind, page: idParam.parse(req.params.n) })),
+  );
+}
 // Authentication runs first, so only signed-in staff can make the server buffer a part.
 editionFilesRouter.put(
   "/:id/parts/:n",

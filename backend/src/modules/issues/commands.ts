@@ -11,7 +11,7 @@ import {
   approvalHash,
   approvalIsValid,
   assertVersion,
-  issueResource,
+  candidateFile, issueResource,
   lockIssue,
   NO_APPROVAL,
 } from "./model";
@@ -125,9 +125,11 @@ export function setCover(actor: UserActor, id: number, body: unknown, ctx: Comma
     const edition = await lockIssue(tx, id);
     assertCan(actor, "file.manage", issueResource(edition));
     assertVersion(edition.version, input.expectedVersion);
-    const pageCount = await tx.editionPage.count({
-      where: { pageNumber: input.pageNumber, state: "READY", file: { editionId: id, state: "READY" } },
-    });
+    const candidate = candidateFile(edition, await tx.editionFile.findMany({ where: { editionId: id } }));
+    const pageCount =
+      candidate?.state === "READY"
+        ? await tx.editionPage.count({ where: { fileId: candidate.id, pageNumber: input.pageNumber, state: "READY" } })
+        : 0;
     if (!pageCount) throw new ApiError("VALIDATION", "That page has no image", "उस पन्ने की तस्वीर नहीं है");
     const result = await tx.edition.update({
       where: { id },

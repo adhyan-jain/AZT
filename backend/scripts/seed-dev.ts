@@ -112,6 +112,87 @@ async function liveIssue(actor: UserActor) {
   return { editionId: issue.id, fileId: file.id };
 }
 
+/** An extraction as the worker would leave it, to try the proof desk on. */
+async function proofRun(actorId: number) {
+  const issue = await prisma.edition.findUnique({ where: { slug: ISSUE_SLUG } });
+  if (!issue?.liveFileId || (await prisma.importRun.count({ where: { editionFileId: issue.liveFileId } }))) return;
+  const run = await prisma.importRun.create({
+    data: {
+      editionFileId: issue.liveFileId,
+      state: "REVIEW_READY",
+      engineVersion: "seed",
+      createdById: actorId,
+      pages: { createMany: { data: [1, 2, 3].map((pageNumber) => ({ pageNumber, state: "DONE" as const })) } },
+    },
+  });
+
+  type Block = [role: "HEADLINE" | "DECK" | "BYLINE" | "BODY", text: string, bbox: number[]];
+  const flag = (code: string, message: string, messageHi: string) => ({ code, message, messageHi });
+  const items = [
+    {
+      page: 1,
+      kind: "STORY" as const,
+      title: "पार्क में नए झूले लगे",
+      byline: "नमूना संवाददाता",
+      confidence: 0.94,
+      blocks: [
+        ["HEADLINE", "पार्क में नए झूले लगे", [0.06, 0.08, 0.6, 0.14]],
+        ["DECK", "बच्चों के लिए तीन नए झूले", [0.06, 0.15, 0.6, 0.18]],
+        ["BYLINE", "नमूना संवाददाता", [0.06, 0.19, 0.3, 0.21]],
+        ["BODY", "यह एक काल्पनिक खबर है।\n\nमोहल्ले के पार्क में इस सप्ताह नए झूले लगाए गए।", [0.06, 0.22, 0.6, 0.45]],
+      ] as Block[],
+    },
+    {
+      page: 1,
+      kind: "AD" as const,
+      state: "EXCLUDED" as const,
+      confidence: 0.88,
+      flags: [flag("AD", "Looks like an advertisement", "विज्ञापन लगता है")],
+      blocks: [["BODY", "काल्पनिक मिठाई भंडार", [0.64, 0.08, 0.94, 0.4]]] as Block[],
+    },
+    {
+      page: 1,
+      kind: "UNCERTAIN" as const,
+      confidence: 0.41,
+      flags: [flag("LOW_CONFIDENCE", "The text was hard to read", "पाठ पढ़ने में कठिनाई हुई")],
+      blocks: [["BODY", "बैठक रविवार को होगी", [0.06, 0.55, 0.45, 0.62]]] as Block[],
+    },
+    {
+      page: 2,
+      kind: "STORY" as const,
+      state: "VERIFIED" as const,
+      title: "पुस्तक मेले की तैयारी शुरू",
+      confidence: 0.97,
+      blocks: [
+        ["HEADLINE", "पुस्तक मेले की तैयारी शुरू", [0.08, 0.1, 0.92, 0.17]],
+        ["BODY", "यह एक काल्पनिक खबर है। आयोजकों ने जगह तय कर ली है।", [0.08, 0.2, 0.5, 0.5]],
+      ] as Block[],
+    },
+    {
+      page: 3,
+      kind: "NOTICE" as const,
+      title: "आवश्यक सूचना",
+      confidence: 0.72,
+      blocks: [["BODY", "पानी की आपूर्ति सोमवार सुबह बंद रहेगी (काल्पनिक सूचना)।", [0.1, 0.6, 0.9, 0.72]]] as Block[],
+    },
+  ];
+  for (const [order, { page, blocks, ...item }] of items.entries()) {
+    await prisma.candidate.create({
+      data: {
+        ...item,
+        order,
+        runId: run.id,
+        blocks: {
+          createMany: {
+            data: blocks.map(([role, text, bbox], i) => ({ role, text, bbox, pageNumber: page, order: i })),
+          },
+        },
+      },
+    });
+  }
+  console.log(`Seeded extraction run ${run.id} on file ${issue.liveFileId} (5 items to proof).`);
+}
+
 async function main() {
   assertLocalEnv(); // refuses production and non-local hosts
 
@@ -171,6 +252,7 @@ async function main() {
     }
     console.log("Seeded 1 live issue (3 pages) and 6 stories (4 live, 1 in review, 1 draft).");
   }
+  await proofRun(user.id);
   console.log(`Admin login: ${EMAIL} / ${PASSWORD}`);
 }
 

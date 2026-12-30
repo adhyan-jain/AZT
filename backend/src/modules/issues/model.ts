@@ -50,12 +50,23 @@ export function approvalIsValid(edition: Edition, files: EditionFile[]) {
   return edition.approvalHash === approvalHash({ fileId: file.id, sha256: file.sha256, startDate, endDate, coverPage });
 }
 
-/** The file staff are working on: the public one while live, otherwise the newest. */
+/**
+ * The file awaiting approval: the newest usable one uploaded after the public
+ * file, otherwise the public file itself.
+ */
+export function candidateFile<F extends EditionFile>(edition: Edition, files: F[]): F | undefined {
+  const live = edition.publication === "LIVE" ? edition.liveFileId : null;
+  const newest = files
+    .filter((f) => f.state !== "CANCELLED" && f.state !== "REPLACED" && (!live || f.id > live))
+    // A rejected upload is shown only when there is nothing better.
+    .sort((a, b) => Number(a.state === "REJECTED") - Number(b.state === "REJECTED") || b.id - a.id)[0];
+  return newest ?? files.find((f) => f.id === live);
+}
+
+/** What the slug routes serve: while live, only the released file. */
 export function currentFile<F extends EditionFile>(edition: Edition, files: F[]): F | undefined {
   if (edition.publication === "LIVE") return files.find((f) => f.id === edition.liveFileId);
-  return files
-    .filter((f) => f.state !== "CANCELLED" && f.state !== "REPLACED")
-    .sort((a, b) => b.id - a.id)[0];
+  return candidateFile(edition, files);
 }
 
 const blocker = (code: string, message: string, messageHi: string) => ({ code, message, messageHi });
