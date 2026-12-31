@@ -10,9 +10,11 @@ from . import __version__
 from .db import one
 from .errors import WorkerError
 from .extract import extract_page
-from .layout import DIGITS, analyse_page, read_graphics
+from .geometry import page_geometry
+from .layout import DIGITS, analyse_page, banners, read_graphics
 from .messages import flag
 from .pdf import get_page, open_pdf, sha256_file
+from .render import render_region
 
 log = logging.getLogger("azt_worker")
 
@@ -75,6 +77,7 @@ def import_page(ctx) -> None:
         ctx.check()
         ctx.storage.put_json(_key(run_id, number), layout)
         items = layout["items"]
+        _save_crops(ctx, path, run_id, number, _photos(layout))
         stats = json.dumps({
             "items": len(items),
             "stories": sum(i["kind"] == "STORY" for i in items),
@@ -94,7 +97,35 @@ def import_page(ctx) -> None:
         ctx.complete(con)
 
 
-def read_layout(path: str, number: int, cache_dir: str | None, sha: str) -> dict:
+def _photos(layout: dict) -> set[tuple]:
+    """The areas staff may want as pictures. NOTHING_READ stands for the whole page, not for a photo."""
+    return {tuple(b["bbox"]) for i in layout["items"]
+            if not i["excluded"] and not any(f["code"] == "NOTHING_READ" for f in i["flags"])
+            for b in i["blocks"] if b["role"] == "IMAGE"}
+
+
+def _save_crops(ctx, path: str, run_id: int, number: int, boxes: set[tuple]) -> None:
+    """One JPEG for each box, under the key in docs/jobs.md. A photo that cannot be made is left out."""
+    if not boxes:
+        return
+    out = os.path.join(ctx.tmp, "crop.jpg")
+    doc = open_pdf(path)
+    page = get_page(doc, number)
+    try:
+        geo = page_geometry(page)
+        for box in sorted(boxes):
+            ctx.check()
+            name = "-".join(str(round(v * 100_000)) for v in box)
+            try:
+                render_region(page, geo, box).save(out, quality=85)
+                ctx.storage.upload_jpeg(f"derived/imports/{run_id}/images/{number}/{name}.jpg", out)
+            except Exception as e:
+                log.warning("job %s: page %d: a photo crop failed: %s", ctx.job["id"], number, type(e).__name__)
+    finally:
+        page.close()
+
+
+def read_layout(path: str, number: int, cache_dir: str | None, sha: str, repeated: set = frozenset()) -> dict:
     result = extract_page(path, number, cache_dir=cache_dir, source_sha256=sha)
     doc = open_pdf(path)
     page = get_page(doc, number)
@@ -102,7 +133,7 @@ def read_layout(path: str, number: int, cache_dir: str | None, sha: str) -> dict
         graphics = read_graphics(page)
     finally:
         page.close()
-    return analyse_page(result, graphics)
+    return analyse_page(result, graphics, repeated)
 
 
 def _source(ctx, file_id: int) -> tuple[str | None, str]:
@@ -192,12 +223,19 @@ def _held(box, page) -> tuple:
 
 def assemble(ctx) -> None:
     run_id = ctx.job["payload"]["runId"]
-    run = one(ctx.con, 'SELECT state FROM "ImportRun" WHERE id = :run', run=run_id)
+    run = one(ctx.con, 'SELECT state, "editionFileId" FROM "ImportRun" WHERE id = :run', run=run_id)
     if not run or run["state"] not in _OPEN or ctx.con.run(_UNFINISHED, run=run_id):
         return
     done = ctx.con.run('SELECT "pageNumber" FROM "ImportPage" WHERE "runId" = :run AND state = \'DONE\' '
                        'ORDER BY "pageNumber"', run=run_id)
     layouts = [ctx.storage.get_json(_key(run_id, n)) for (n,) in done]
+    # Only here are all pages known: with a banner, the pages are laid out again without it.
+    if repeated := banners(layouts):
+        path, sha = _source(ctx, run["editionFileId"])
+        if path:
+            for index, (n,) in enumerate(done):
+                before, layouts[index] = layouts[index], read_layout(path, n, ctx.settings.cache_dir, sha, repeated)
+                _save_crops(ctx, path, run_id, n, _photos(layouts[index]) - _photos(before))
     items = join_pages(layouts)
     ctx.check()
 

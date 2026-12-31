@@ -6,6 +6,7 @@ A throwaway database is created for the run and dropped afterwards.
 """
 
 import hashlib
+import io
 import os
 import secrets
 import signal
@@ -17,14 +18,17 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
+import pypdfium2 as pdfium
 import pytest
 from botocore.exceptions import ClientError
+from PIL import Image, ImageChops, ImageStat
+from reportlab.lib.utils import ImageReader
 
 from azt_worker import __version__, config, imports, jobs, prepare
 from azt_worker.db import connect, one, transaction
 from azt_worker.storage import Storage
 
-from fixtures import UNICODE_LINES, image_of, pdf, unicode_page
+from fixtures import UNICODE_LINES, draw_lines, image_of, pdf, unicode_font, unicode_page
 
 MIGRATIONS = Path(os.environ.get("MIGRATIONS_DIR", "/app/migrations"))
 BUCKET = "azt-worker-test"
@@ -517,3 +521,130 @@ def test_import_with_a_lost_lease_writes_nothing(database, db, issue_pdf, monkey
     run_id = new_import(database, db, issue_pdf, pages=1)
     drain(database, db, ["import.page"])
     assert page_states(db, run_id) == [("RUNNING", None)] and assemble_jobs(db) == []
+
+
+def test_assembly_leaves_a_repeated_banner_out_of_the_stories(database, db, tmp_path):
+    banner = "नगर में सफाई पर जोर, पानी की नई लाइन"
+
+    def page(title):
+        def draw(c):
+            draw_lines(c, [banner], unicode_font(), x=20, y=520, size=20)
+            draw_lines(c, [title], unicode_font(), x=20, y=470, size=18)
+            long = [" ".join(UNICODE_LINES[:2])] * 8  # long enough to set the body size
+            draw_lines(c, long, unicode_font(), x=20, y=440, size=10, leading=14)
+        return draw
+
+    run_id = new_import(database, db, pdf(tmp_path / "b.pdf", *map(page, UNICODE_LINES[:3])))
+    drain(database, db)
+    found = candidates(db, run_id)
+    assert [c["state"] for c in found if c["flags"] and c["flags"][0]["code"] == "BANNER"] == ["EXCLUDED"] * 3
+    assert [c["title"] for c in found if c["title"]] == UNICODE_LINES[:3]
+
+
+
+# ------------------------------------------------------------------ photo crops
+
+def quadrants(width=200, height=120):
+    """A picture whose corners differ, so a turned or misplaced crop shows."""
+    img = Image.new("RGB", (width, height))
+    for x, y, colour in ((0, 0, "red"), (1, 0, "lime"), (0, 1, "blue"), (1, 1, "yellow")):
+        img.paste(colour, (x * width // 2, y * height // 2, (x + 1) * width // 2, (y + 1) * height // 2))
+    return ImageReader(img)
+
+
+def crop_keys(database):
+    client = Storage(database).client
+    return sorted(o["Key"] for o in client.list_objects_v2(Bucket=BUCKET, Prefix="derived/imports/").get("Contents", [])
+                  if "/images/" in o["Key"])
+
+
+@pytest.fixture
+def no_crops(database):
+    for key in crop_keys(database):  # run ids restart with every test
+        Storage(database).client.delete_object(Bucket=BUCKET, Key=key)
+
+
+def image_blocks(db, run_id):
+    rows = db.run('SELECT b.bbox FROM "CandidateBlock" b JOIN "Candidate" c ON c.id = b."candidateId" '
+                  'WHERE c."runId" = :r AND b.role = \'IMAGE\' ORDER BY b.bbox::text', r=run_id)
+    return [r[0] for r in rows]
+
+
+def expected_key(run_id, bbox):
+    return f"derived/imports/{run_id}/images/1/" + "-".join(str(round(v * 100_000)) for v in bbox) + ".jpg"
+
+
+def stored_image(database, key):
+    body = Storage(database).client.get_object(Bucket=BUCKET, Key=key)["Body"].read()
+    return Image.open(io.BytesIO(body)).convert("RGB")
+
+
+@pytest.mark.parametrize("rotation, options", [
+    (0, {}), (90, {}), (180, {}), (270, {}), (0, {"cropBox": (30, 40, 380, 560)}), (90, {"cropBox": (30, 40, 560, 380)}),
+    (90, {"cropBox": (30, 40, 380, 560)}),  # reaches past the media box
+])
+def test_a_photo_is_cropped_from_the_page(database, db, no_crops, tmp_path, rotation, options):
+    def draw(c):
+        c.setPageRotation(rotation)
+        c.drawImage(quadrants(), 90, 200, 200, 120)
+
+    path = pdf(tmp_path / "photo.pdf", draw, **options)
+    run_id = new_import(database, db, path, pages=1)
+    drain(database, db)
+    [bbox] = image_blocks(db, run_id)
+    assert crop_keys(database) == [expected_key(run_id, bbox)]
+
+    crop = stored_image(database, expected_key(run_id, bbox))
+    assert 700 < max(crop.size) <= 1600
+    # The same area cut from the whole page, rendered without any cropping of our own.
+    page = pdfium.PdfDocument(path)[0].render(scale=4).to_pil().convert("RGB")
+    wanted = page.crop(tuple(round(v * s) for v, s in zip(bbox, page.size * 2)))
+    diff = ImageChops.difference(crop.resize((40, 40)), wanted.resize((40, 40)))
+    assert max(ImageStat.Stat(diff).mean) < 12
+
+
+def test_a_failed_crop_does_not_fail_the_page(database, db, no_crops, tmp_path, monkeypatch, caplog):
+    def draw(c):
+        c.drawImage(quadrants(), 90, 80, 200, 120)
+        c.drawImage(quadrants(), 90, 340, 200, 120)
+
+    real, calls = Storage.upload_jpeg, []
+
+    def first_one_fails(self, key, path):
+        calls.append(key)
+        if len(calls) == 1:
+            raise OSError("no")
+        real(self, key, path)
+
+    monkeypatch.setattr(Storage, "upload_jpeg", first_one_fails)
+    run_id = new_import(database, db, pdf(tmp_path / "two.pdf", draw), pages=1)
+    drain(database, db)
+    assert page_states(db, run_id) == [("DONE", None)]
+    assert len(calls) == 2 and crop_keys(database) == calls[1:]
+    assert "a photo crop failed" in caplog.text
+
+
+def test_the_whole_page_stand_in_is_not_cropped(database, db, no_crops, tmp_path):
+    run_id = new_import(database, db, pdf(tmp_path / "drawn.pdf", lambda c: c.rect(50, 200, 300, 200, fill=1)), pages=1)
+    drain(database, db)
+    assert [f["code"] for c in candidates(db, run_id) for f in c["flags"]] == ["NOTHING_READ"]
+    assert image_blocks(db, run_id) and crop_keys(database) == []
+
+
+def test_a_photo_that_appears_when_the_banner_is_removed_is_cropped_too(database, db, no_crops, tmp_path, monkeypatch):
+    run_id = new_import(database, db, pdf(tmp_path / "late.pdf", lambda c: c.drawImage(quadrants(), 90, 200, 200, 120)),
+                        pages=1)
+    drain(database, db, ["import.page"])
+    [first] = crop_keys(database)
+    real = imports.read_layout
+
+    def with_another_photo(*args, **kwargs):
+        layout = real(*args, **kwargs)
+        item = layout["items"][0]
+        layout["items"].append(item | {"blocks": [item["blocks"][0] | {"bbox": [0.1, 0.1, 0.3, 0.2]}]})
+        return layout
+
+    monkeypatch.setattr(imports, "banners", lambda layouts: {"x"})
+    monkeypatch.setattr(imports, "read_layout", with_another_photo)
+    drain(database, db)
+    assert crop_keys(database) == sorted([first, expected_key(run_id, [0.1, 0.1, 0.3, 0.2])])

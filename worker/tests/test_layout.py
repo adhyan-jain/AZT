@@ -1,7 +1,7 @@
 """Layout and continuation rules on hand-built pages with invented content."""
 
 from azt_worker.imports import join_pages
-from azt_worker.layout import Graphics, analyse_page
+from azt_worker.layout import Graphics, analyse_page, banners
 
 W, H = 600, 900
 BLACK, RED = "#241f1f", "#cc0000"
@@ -149,3 +149,35 @@ def test_a_page_where_nothing_was_read_is_still_listed():
     left = only(items, excluded=None)
     assert [f["code"] for f in left["flags"]] == ["NOTHING_READ"]
     assert left["kind"] == "UNCERTAIN"
+
+
+BANNER = "नगर की सेवा में हमारे बारह सुनहरे साल"
+
+
+def bannered(number, *, skip=frozenset()):
+    result = {"page": number, "geometry": {"width_pt": W, "height_pt": H}, "warnings": [], "regions": [
+        region(30, 60, [BANNER], size=30, width=550), *story(30, 120, f"पानी की नई लाइन {number}")]}
+    wide = Graphics([(20, 580, 40)], [], [], [])
+    return analyse_page(result, wide, skip)
+
+
+def test_a_headline_on_three_pages_is_the_issues_banner():
+    found = banners([bannered(n) for n in (2, 3, 4)])
+    items = bannered(2, skip=found)["items"]
+    assert only(items, excluded="BANNER")["blocks"][0]["text"] == BANNER
+    assert only(items, kind="STORY")["title"] == "पानी की नई लाइन 2"
+
+
+def test_a_headline_on_two_pages_is_a_continued_story_not_a_banner():
+    assert banners([bannered(n) for n in (2, 3)]) == set()
+
+
+
+def test_a_headline_does_not_reach_past_another_storys_box():
+    items = analyse(region(30, 60, ["नगर की बड़ी सभा"], size=40),
+                    *story(30, 160, "पानी की नई लाइन"),
+                    region(30, 400, ["बाग में आम के पेड"], size=24), region(30, 440, [SENTENCE] * 5),
+                    boxes=[(20, 150, 320, 320)])
+    assert [i["title"] for i in items if i["kind"] == "STORY"] == ["पानी की नई लाइन", "बाग में आम के पेड"]
+    assert only(items, title="नगर की बड़ी सभा")["blocks"][0]["text"] == "नगर की बड़ी सभा"
+    assert [b["role"] for b in only(items, title="बाग में आम के पेड")["blocks"]] == ["HEADLINE", "BODY"]

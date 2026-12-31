@@ -7,12 +7,13 @@ Every text region ends up in exactly one item.
 
 import ctypes
 import re
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 
 import pypdfium2.raw as raw
 
-from .geometry import page_geometry
+from .geometry import TILE_SHARE, join_tiles, page_geometry
 
 # Sizes are relative to the page's running-text size.
 HEADLINE = 1.45
@@ -57,6 +58,7 @@ def read_graphics(page) -> Graphics:
     geo = page_geometry(page)
     width, height = geo.size
     found = Graphics([], [], [], [])
+    images = []
     for obj in page.get_objects(filter=[raw.FPDF_PAGEOBJ_PATH, raw.FPDF_PAGEOBJ_IMAGE], max_depth=1):
         x0, y0, x1, y1 = geo.view_rect(*obj.get_bounds())
         x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, width), min(y1, height)
@@ -64,14 +66,16 @@ def read_graphics(page) -> Graphics:
         if w <= 0 and h <= 0:
             continue
         if obj.type == raw.FPDF_PAGEOBJ_IMAGE:
-            if w * h >= 0.003 * width * height:
-                found.pictures.append((x0, y0, x1, y1))
+            if w > 0 and h > 0:
+                images.append((x0, y0, x1, y1))
         elif h <= 4 and w >= 40:
             found.rules_h.append((x0, x1, (y0 + y1) / 2))
         elif w <= 4 and h >= 40:
             found.rules_v.append((y0, y1, (x0 + x1) / 2))
         elif w >= 40 and h >= 25 and w * h <= 0.8 * width * height and _visible(obj.raw):
             found.boxes.append((x0, y0, x1, y1))
+    found.pictures = [b for b in join_tiles(images, TILE_SHARE * width * height)
+                      if _area(b) >= 0.003 * width * height]
     return found
 
 
@@ -242,8 +246,25 @@ class _Group:
         return max(u.size for u in self.heads)
 
 
-def analyse_page(result: dict, graphics: Graphics) -> dict:
-    """`result` is the extractor's azt.page/1 JSON for the same page."""
+def _wording(text: str) -> str:
+    """Letters and vowel signs only, to compare a line across pages."""
+    return "".join(c for c in text if unicodedata.category(c)[0] in "LM")
+
+
+def banners(layouts: list[dict]) -> set[str]:
+    """A long headline set word for word on three or more pages is the issue's own banner, not a
+    story's. Two pages is what a continued story does."""
+    seen: dict[str, set] = {}
+    for layout in layouts:
+        for item in layout["items"]:
+            for block in item["blocks"]:
+                if block["role"] == "HEADLINE" and len(words := _wording(block["text"])) >= 20:
+                    seen.setdefault(words, set()).add(layout["page"])
+    return {words for words, pages in seen.items() if len(pages) >= 3}
+
+
+def analyse_page(result: dict, graphics: Graphics, repeated: frozenset | set = frozenset()) -> dict:
+    """`result` is the extractor's azt.page/1 JSON for the same page, `repeated` the issue's `banners`."""
     number = result["page"]
     width, height = result["geometry"]["width_pt"], result["geometry"]["height_pt"]
     area = width * height
@@ -275,6 +296,10 @@ def analyse_page(result: dict, graphics: Graphics) -> dict:
         if part:
             take(part)
             emit("UNCERTAIN", members=part, excluded=reason)
+
+    for u in [u for u in free if _wording(u.text) in repeated]:
+        take([u])
+        emit("UNCERTAIN", members=[u], excluded="BANNER")
 
     for u in [u for u in free if len(u.text) <= 160 and TEASER.search(u.text) and not JUMP_TO.search(u.text.translate(DIGITS))]:
         take([u])
@@ -368,7 +393,7 @@ def analyse_page(result: dict, graphics: Graphics) -> dict:
                 continue
             if ruled(g.box[3], box[1], box) or walled(g.box, box):
                 continue
-            if any(g.box[3] <= b[1] and b[3] <= box[1] and _across(b, box) > 0.6 * (box[2] - box[0]) for b in blocks):
+            if any(g.box[3] <= b[1] and b[3] <= box[1] and _across(b, box) > 0.6 * (box[2] - box[0]) for b in blocks + frames):
                 continue
             if best is None or g.box[3] > best.box[3]:
                 best = g

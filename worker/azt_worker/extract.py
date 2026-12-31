@@ -10,7 +10,7 @@ from pypdfium2 import version as pdfium_version
 
 from . import __version__, legacy, ocr, quality
 from .cache import cache_key, cached
-from .geometry import page_geometry
+from .geometry import TILE_SHARE, join_tiles, page_geometry
 from .pdf import get_page, open_pdf, sha256_file
 from .render import render_trimmed
 from .spans import Block, read_page, union
@@ -23,7 +23,7 @@ MAX_IMAGE_OCR_PIXELS = 6_000_000  # full-page adverts otherwise take about a min
 class Config:
     lang: str = "hin+eng"
     ocr_workers: int = 2
-    min_image_area: float = 0.02  # of the page, before an image is OCRed
+    min_image_area: float = TILE_SHARE  # of the page, before an image is OCRed
     debug: bool = False  # adds ocr_check_text to text regions, for evaluation
 
 
@@ -205,8 +205,10 @@ def _image_boxes(page, geo, min_area: float) -> list[tuple]:
     for obj in page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE], max_depth=1):
         x0, y0, x1, y1 = geo.view_rect(*obj.get_bounds())
         x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, width), min(y1, height)
-        if x1 > x0 and y1 > y0 and (x1 - x0) * (y1 - y0) >= min_area * width * height:
+        if x1 > x0 and y1 > y0:
             boxes.append((x0, y0, x1, y1))
+    least = min_area * width * height
+    boxes = [b for b in join_tiles(boxes, least) if (b[2] - b[0]) * (b[3] - b[1]) >= least]
     # Overlapping images (scan strips, layered art) are read once, as one area.
     merged: list[tuple] = []
     for box in boxes:

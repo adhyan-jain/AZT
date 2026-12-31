@@ -89,11 +89,58 @@ def _crop_marks(page, crop: Box) -> Box | None:
     return (xs[0], ys[0], xs[1], ys[1]) if xs and ys else None
 
 
+SLIVER_PT = 12  # a side this short is a strip of a cut-up picture, not a photo
+TOUCH_PT = 0.5
+TILE_SHARE = 0.02  # of the page: an image smaller than this may be a piece of a larger one
+
+
+def join_tiles(boxes: list, small: float) -> list:
+    """A picture exported as many pieces counts as one. Pieces of area below `small` that touch are
+    joined if the group holds a sliver and fills half of the rectangle around it, so photos standing
+    side by side and thin frames stay as they are. Boxes are (x0, y0, x1, y1)."""
+    def area(b):
+        return (b[2] - b[0]) * (b[3] - b[1])
+
+    order = sorted((i for i, b in enumerate(boxes) if area(b) < small), key=lambda i: boxes[i][1])
+    parent = {i: i for i in order}
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for k, i in enumerate(order):
+        a = boxes[i]
+        for j in order[k + 1:]:
+            b = boxes[j]
+            if b[1] > a[3] + TOUCH_PT:
+                break
+            if min(a[2], b[2]) - max(a[0], b[0]) >= -TOUCH_PT:
+                parent[find(i)] = find(j)
+    groups: dict[int, list] = {}
+    for i in order:
+        groups.setdefault(find(i), []).append(i)
+
+    joined, gone = [], set()
+    for members in groups.values():
+        pieces = [boxes[i] for i in members]
+        x0, y0, x1, y1 = zip(*pieces)
+        around = (min(x0), min(y0), max(x1), max(y1))
+        if len(pieces) > 1 and any(min(b[2] - b[0], b[3] - b[1]) < SLIVER_PT for b in pieces) \
+                and 2 * sum(map(area, pieces)) >= area(around):
+            joined.append(around)
+            gone.update(members)
+    return [b for i, b in enumerate(boxes) if i not in gone] + joined
+
+
 def page_geometry(page) -> Geometry:
     """`page` is a pypdfium2 PdfPage."""
     media = tuple(page.get_mediabox())
     crop = tuple(page.get_cropbox())
     trim = tuple(page.get_trimbox())
+    # What is displayed never reaches past the media box, whatever the crop box says.
+    crop = (max(crop[0], media[0]), max(crop[1], media[1]), min(crop[2], media[2]), min(crop[3], media[3]))
     source = "trimbox"
     if all(abs(a - b) < 1 for a, b in zip(trim, crop)):
         marks = _crop_marks(page.raw, crop)

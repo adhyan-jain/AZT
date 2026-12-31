@@ -2,11 +2,15 @@ import json
 
 import fixtures
 import pytest
+from reportlab.lib.utils import ImageReader
 
 from azt_worker import spans
 from azt_worker import quality
 from azt_worker.errors import WorkerError
 from azt_worker.extract import Config, extract_page
+from azt_worker.geometry import join_tiles
+from azt_worker.layout import read_graphics
+from azt_worker.pdf import get_page, open_pdf
 from azt_worker.render import render_pages
 
 DEBUG = Config(debug=True)
@@ -202,3 +206,30 @@ def test_a_line_does_not_cross_a_drawn_column_rule(tmp_path):
 
     result = extract_page(fixtures.pdf(tmp_path / "r.pdf", page), 1)
     assert sorted(l["text"] for r in result["regions"] for l in r["lines"]) == ["left side words", "right side words"]
+
+
+def test_a_picture_cut_into_strips_is_one_picture(tmp_path):
+    art = fixtures.image_of(fixtures.pdf(tmp_path / "s.pdf", fixtures.unicode_page())).crop((120, 200, 1320, 800))
+
+    def page(c):
+        fixtures.draw_lines(c, ["Weekly market opens today", "Call for free delivery"], "Helvetica",
+                            y=560, size=14, leading=20)
+        for i in range(30):  # 300 x 150 pt as 5 pt strips, none large enough to be read alone
+            c.drawImage(ImageReader(art.crop((0, i * 20, 1200, i * 20 + 20))), 30, 245 - i * 5, 300, 5)
+
+    path = fixtures.pdf(tmp_path / "t.pdf", page)
+    result = extract_page(path, 1)
+    read = "\n".join(r["text"] for r in result["regions"] if r["source"] == "image")
+    assert_close(read, fixtures.UNICODE_LINES, 0.8)
+    [picture] = read_graphics(get_page(open_pdf(path), 1)).pictures
+    assert picture == pytest.approx((30, 350, 330, 500), abs=1)
+
+
+def test_photos_side_by_side_are_not_joined():
+    photos = [(0, 0, 50, 70), (50, 0, 100, 70), (0, 70, 50, 140)]
+    assert join_tiles(photos, 10_000) == photos
+
+
+def test_thin_pictures_that_only_outline_an_area_are_not_joined():
+    frame = [(0, 0, 300, 3), (0, 3, 3, 200)]
+    assert join_tiles(frame, 10_000) == frame

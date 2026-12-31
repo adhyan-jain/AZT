@@ -35,6 +35,7 @@ FLAGS = {
     "AD_PAGE": ("The page is headed as advertising", "पन्ने के ऊपर विज्ञापन लिखा है"),
     "MASTHEAD": ("Masthead of the paper", "अख़बार का शीर्ष भाग"),
     "FOLIO": ("Running head or foot of the page", "पन्ने का ऊपरी या निचला पट्टा"),
+    "BANNER": ("A banner printed on several pages", "कई पन्नों पर छपा बैनर"),
     "TEASER": ("Pointer to another page", "दूसरे पन्ने की ओर इशारा"),
     "MIXED_SIGNALS": ("Reads partly like news and partly like an advertisement. Check which it is.",
                       "यह कुछ ख़बर और कुछ विज्ञापन जैसा है। जाँचें कि क्या है।"),
