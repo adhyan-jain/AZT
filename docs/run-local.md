@@ -42,5 +42,6 @@ npm run dev          # proxies /api to BACKEND_URL, default http://localhost:400
 ## Checks
 ```sh
 ./check.sh backend
+./check.sh frontend  # builds into frontend/.next: stop a running `next start` first
 ./check.sh worker
 ```

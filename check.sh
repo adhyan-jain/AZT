@@ -18,7 +18,16 @@ check_backend() {
 
 # Extension points: add the commands to the matching function.
 check_frontend() {
-  echo "frontend: no checks wired yet"
+  cd "$ROOT/frontend"
+  # Next loads frontend/.env.local, which holds live settings; what is set here wins over it.
+  export NEXT_PUBLIC_API_URL=http://127.0.0.1:4000 NEXT_PUBLIC_GOOGLE_CLIENT_ID= \
+    BACKEND_URL=http://127.0.0.1:4000 NEXT_TELEMETRY_DISABLED=1
+  # Writes the route types that tsc reads; a fresh checkout has none.
+  npx next typegen
+  npx tsc --noEmit
+  npm run lint
+  npm test
+  npm run build
 }
 
 check_worker() {
