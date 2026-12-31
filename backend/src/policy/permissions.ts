@@ -39,6 +39,7 @@ export const PERMISSIONS = {
   "role.manage": ["Manage roles", "भूमिका प्रबंधन"],
   "site.manage": ["Manage website content", "वेबसाइट की सामग्री सँभालना"],
   "settings.manage": ["Manage settings", "सेटिंग प्रबंधन"],
+  "feed.manage": ["Manage feed tokens", "फ़ीड टोकन सँभालना"],
   "ops.manage": ["Manage operations", "सिस्टम का काम सँभालना"],
   "audit.read": ["Read the audit log", "ऑडिट लॉग पढ़ना"],
   "override.apply": ["Apply overrides", "अपवाद लागू करना"],

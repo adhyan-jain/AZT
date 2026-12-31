@@ -1,6 +1,6 @@
 import { takedownImpact } from "./takedown";
 import { currentSubject, subjectPath } from "@/modules/taxonomy/subjects.queries";
-import { filterMedia } from "@/modules/media/queries";
+import { filterMedia, publicPicture } from "@/modules/media/queries";
 import { z } from "zod";
 import type { Request } from "express";
 import type { ArticleRevision, Prisma } from "@/generated/prisma/client";
@@ -17,6 +17,7 @@ const DEFAULT_LIMIT = 12;
 
 const include = {
   edition: { include: { files: { where: { publicBlockedAt: { not: null } }, select: { id: true } } } },
+  revisions: { where: { releasedAt: { not: null } }, select: { releasedAt: true }, orderBy: { releasedAt: "asc" }, take: 1 },
   tags: true,
   regions: { include: { region: true } },
   communities: { include: { community: true } },
@@ -44,10 +45,11 @@ export function withoutInternals<T extends Record<string, any>>(article: T) {
 }
 
 function serialize(article: Prisma.ArticleGetPayload<{ include: typeof include }>, staff: boolean) {
-  const { edition, regions, communities, categories, pageLinks, ...rest } = article;
+  const { edition, regions, communities, categories, pageLinks, revisions, ...rest } = article;
   const issue = edition?.publication === "LIVE" ? edition : null;
   return {
     ...withoutInternals(rest),
+    firstPublishedAt: revisions[0]?.releasedAt ?? article.releasedAt,
     // Readers learn nothing about an issue that is not live.
     edition: issue ? publicIssue(issue, 0, issue.files.some(({ id }) => id === issue.liveFileId)) : null,
     ...(issue || staff ? {} : { editionId: null, pdfPageNumber: null }),
@@ -67,7 +69,7 @@ function serialize(article: Prisma.ArticleGetPayload<{ include: typeof include }
 
 const MAX_LIMIT = 100;
 const count = z.coerce.number().int().min(0).optional();
-const pagingQuery = z.object({ page: count, limit: count, skip: count, take: count, ids: z.string().max(3000).regex(/^\d+(,\d+)*$/).optional(), collection: z.string().max(180).optional() });
+const pagingQuery = z.object({ order: z.literal("published").optional(), recent: z.literal("true").optional(), page: count, limit: count, skip: count, take: count, ids: z.string().max(3000).regex(/^\d+(,\d+)*$/).optional(), collection: z.string().max(180).optional() });
 
 export async function listArticles(req: Request) {
   const staff = req.query.includeUnpublished === "true" ? req.auth?.actor : undefined;
@@ -79,8 +81,15 @@ export async function listArticles(req: Request) {
   const collection: Prisma.CollectionWhereInput | undefined = asked.collection
     ? { slug: asked.collection, hidden: false, type: { not: "GALLERY" } }
     : undefined;
+  const now = clock.now();
+  const since = new Date(now.getTime() - 48 * 60 * 60 * 1000);
+  const firstReleased: Prisma.ArticleWhereInput = { OR: [
+    { revisions: { some: { releasedAt: { gte: since, lte: now } }, none: { releasedAt: { lt: since } } } },
+    { releasedAt: { gte: since, lte: now }, revisions: { none: { releasedAt: { not: null } } } },
+  ] };
   const where: Prisma.ArticleWhereInput = {
-    AND: [access],
+    AND: asked.recent ? [access, firstReleased] : [access],
+    ...(asked.order ? { releasedAt: { not: null } } : {}),
     ...(ids ? { id: { in: ids } } : {}),
     ...(collection ? { OR: [
       { categories: { some: { category: { collections: { some: collection } } } } },
@@ -98,7 +107,8 @@ export async function listArticles(req: Request) {
     prisma.article.findMany({
       where,
       include,
-      orderBy: [{ isHighlighted: "desc" }, { score: "desc" }, { createdAt: "desc" }],
+      orderBy: asked.order ? [{ releasedAt: "desc" }, { id: "desc" }]
+        : [{ isHighlighted: "desc" }, { score: "desc" }, { createdAt: "desc" }, { id: "desc" }],
       skip,
       take,
     }),
@@ -144,7 +154,10 @@ export async function getArticle(req: Request) {
     select: { name: true, kind: true, slug: true }, orderBy: [{ order: "asc" }, { name: "asc" }],
   });
   const view = { ...serialize(article, staff), subjects: subjects.map(({ name, kind, slug }) => ({ name, path: subjectPath(kind, slug) })) };
-  return { data: staff ? view : (await filterMedia([view]))[0] };
+  if (staff) return { data: view };
+  const [filtered] = await filterMedia([view]);
+  const shareImage = await publicPicture(filtered.featuredImage);
+  return { data: { ...filtered, shareImage } };
 }
 
 const STAFF_ACTIONS: Permission[] = [

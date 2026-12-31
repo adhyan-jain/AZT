@@ -12,6 +12,7 @@ import { topicStories } from "@/lib/sections";
 import { buttonClass } from "@/components/ui/button";
 import { issueLinks, topics } from "@/lib/nav";
 import Link from "next/link";
+import { publicMetadata } from "@/lib/metadata";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -19,8 +20,13 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const topic = topics.find((t) => t.slug === slug);
-  return { title: topic?.label, alternates: { canonical: `/topics/${slug}` } };
+  try {
+    const topic = await readSite<Collection>(`/collections/${pathPart(slug)}`);
+    return publicMetadata(`/topics/${encodeURIComponent(topic.slug)}`, topic.label, topic.intro);
+  } catch (error) {
+    unstable_rethrow(error);
+    return { title: "Topic", robots: { index: false } };
+  }
 }
 
 export default async function TopicPage({ params }: Props) {

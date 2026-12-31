@@ -24,7 +24,9 @@
     "promote-admin": "ts-node -r tsconfig-paths/register scripts/promote-admin.ts",
     "seed-dummy-admin": "ts-node -r tsconfig-paths/register scripts/with-local-env.ts .env.development.local ts-node -r tsconfig-paths/register scripts/seed-dummy-admin.ts",
     "seed:dev": "ts-node -r tsconfig-paths/register scripts/with-local-env.ts .env.development.local ts-node -r tsconfig-paths/register scripts/seed-dev.ts",
-    "seed-categories": "ts-node -r tsconfig-paths/register scripts/with-local-env.ts .env.development.local ts-node -r tsconfig-paths/register scripts/seed-categories.ts"
+    "seed-categories": "ts-node -r tsconfig-paths/register scripts/with-local-env.ts .env.development.local ts-node -r tsconfig-paths/register scripts/seed-categories.ts",
+    "docs:generate": "ts-node -r tsconfig-paths/register scripts/generate-docs.ts",
+    "docs:check": "ts-node -r tsconfig-paths/register scripts/generate-docs.ts --check"
   },
   "license": "MIT",
   "dependencies": {

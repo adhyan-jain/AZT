@@ -21,7 +21,8 @@ function documentPayload(revision: SiteRevision, key: Kind, now: Date) {
 }
 
 async function clearPicture<T extends { picture: string | null }>(seo: T): Promise<T> {
-  const picture = seo.picture && publicAsset(await prisma.mediaAsset.findUnique({ where: { name: seo.picture } }));
+  const asset = seo.picture ? await prisma.mediaAsset.findUnique({ where: { name: seo.picture } }) : null;
+  const picture = asset?.kind === "IMAGE" && publicAsset(asset);
   return { ...seo, picture: picture ? seo.picture : null };
 }
 

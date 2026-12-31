@@ -11,6 +11,7 @@ check_backend() {
   cd "$ROOT/backend"
   npm run prisma:generate
   npm run typecheck
+  npm run docs:check
   npm test
   npm run rehearse
   npm run build

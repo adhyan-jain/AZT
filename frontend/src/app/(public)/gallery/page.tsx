@@ -1,9 +1,10 @@
+import { publicMetadata } from "@/lib/metadata";
 import Link from "next/link";
 import { ContentPage, ContentState, GalleryCards } from "@/components/azt/site-content";
 import { loadSiteList } from "@/lib/site-api";
 import type { Collection, GalleryCard } from "@/lib/site-content";
 
-export const metadata = { title: "Photo Gallery" };
+export const metadata = publicMetadata("/gallery", "Photo Gallery");
 
 export default async function GalleriesPage() {
   const [galleries, collections] = await Promise.all([

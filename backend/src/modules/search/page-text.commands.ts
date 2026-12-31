@@ -1,3 +1,4 @@
+import { appendChanges } from "@/modules/distribution/journal";
 import { runCommand, type CommandContext } from "@/lib/command";
 import { ApiError } from "@/lib/errors";
 import type { SessionInfo } from "@/modules/auth/session";
@@ -19,6 +20,9 @@ export function clearPageText(session: SessionInfo, id: number, fileId: number, 
     }
     await tx.editionPage.update({ where: { id: page.id }, data: { publicText: input.publicText, printLabel: input.printLabel } });
     const result = await tx.edition.update({ where: { id }, data: { version: { increment: 1 } }, select: { id: true, version: true } });
+    if (edition.publication === "LIVE" && edition.liveFileId === fileId) {
+      await appendChanges(tx, { kind: "ISSUE", objectId: id, action: "UPDATE", issueRevision: true });
+    }
     return { result, audit: { action, resourceType: "Edition", resourceId: id, diff: { fileId, pageNumber } } };
   });
 }

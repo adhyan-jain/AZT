@@ -1,6 +1,7 @@
 import { Request, Router } from "express";
 import { asyncHandler } from "@/lib/http";
 import { commandContext } from "@/lib/command";
+import { ApiError } from "@/lib/errors";
 import { authenticate, optionalAuthenticate, requireStaff } from "@/middleware/auth";
 import { limitRequests } from "@/lib/rateLimit";
 import { assignStory, endStoryAssignment } from "./assignments";
@@ -13,11 +14,18 @@ import { getArticle, listArticles } from "./queries";
 const router = Router();
 const staff = [authenticate, requireStaff];
 
-router.get("/", optionalAuthenticate, asyncHandler(async (req, res) => res.json(await listArticles(req))));
+router.get("/", optionalAuthenticate, asyncHandler(async (req, res) => {
+  res.set("Cache-Control", req.auth ? "private, no-store" : "no-store");
+  res.json(await listArticles(req));
+}));
 router.get("/:slug", optionalAuthenticate, asyncHandler(async (req, res) => {
   res.set("Cache-Control", req.auth ? "private, no-store" : "no-store");
-  const result = await getArticle(req);
+  const result = await getArticle(req).catch((error: unknown) => {
+    if (error instanceof ApiError && error.status === 410) res.set("X-Robots-Tag", "noindex");
+    throw error;
+  });
   if (result.redirect) return res.redirect(308, `/api/articles/${encodeURIComponent(result.redirect)}`);
+  if (result.data && !result.data.isPublished) res.set("X-Robots-Tag", "noindex");
   res.json(result);
 }));
 

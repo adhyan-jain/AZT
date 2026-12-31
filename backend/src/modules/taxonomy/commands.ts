@@ -1,12 +1,15 @@
-import type { SubjectKind } from "@/generated/prisma/client";
+import { Prisma, type SubjectKind } from "@/generated/prisma/client";
 import { authorizeStaff } from "@/lib/authorise";
 import { CommandContext, runCommand, type Tx } from "@/lib/command";
 import type { SessionInfo } from "@/modules/auth/session";
+import { appendChanges } from "@/modules/distribution/journal";
+import { publicStoryWhere } from "@/modules/stories/model";
 import { uniqueSlug } from "@/utils/slugify";
 import { Taxonomy, taxonomyTable } from "./queries";
 import { taxonomyInput } from "./schemas";
 
 const subjectKind: Record<Taxonomy, SubjectKind> = { region: "PLACE", community: "COMMUNITY", category: "TOPIC" };
+const tableName = { region: Prisma.sql`"Region"`, community: Prisma.sql`"Community"`, category: Prisma.sql`"Category"` };
 
 async function syncSubject(tx: Tx, taxonomy: Taxonomy, legacy: { id: number; name: string; slug: string }) {
   const kind = subjectKind[taxonomy];
@@ -55,8 +58,14 @@ export function deleteTaxonomy(session: SessionInfo, kind: Taxonomy, id: number,
     name: action, actorId: session.user.id, input: { id }, ctx,
     authorize: (tx) => authorizeStaff(tx, session, "settings.manage"),
   }, async (tx) => {
+    // The parent lock prevents new classifications between the lookup and the cascading delete.
+    await tx.$queryRaw`SELECT id FROM ${tableName[kind]} WHERE id = ${id} FOR UPDATE`;
+    const reference = { region: { regions: { some: { regionId: id } } }, community: { communities: { some: { communityId: id } } },
+      category: { categories: { some: { categoryId: id } } } }[kind];
+    const articles = await tx.article.findMany({ where: { ...publicStoryWhere, ...reference }, select: { id: true }, orderBy: { id: "asc" } });
     await taxonomyTable(tx, kind).delete({ where: { id } });
     await tx.subject.updateMany({ where: { kind: subjectKind[kind], legacyId: id }, data: { hidden: true, version: { increment: 1 } } });
+    await appendChanges(tx, ...articles.map(({ id }) => ({ kind: "STORY", objectId: id, action: "UPDATE" } as const)));
     return { result: { ok: true }, audit: { action, resourceType: kind, resourceId: id } };
   });
 }

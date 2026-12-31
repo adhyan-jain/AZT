@@ -13,7 +13,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(site.url),
   title: { default: `${site.name} | मासिक समाचार पत्र`, template: `%s | ${site.name}` },
   description: site.description,
-  openGraph: { type: "website", locale: "hi_IN", url: site.url, siteName: site.name, title: site.name, description: site.description },
+  alternates: { types: { "application/rss+xml": "/rss.xml" } },
+  openGraph: { type: "website", locale: "hi_IN", siteName: site.name, title: site.name, description: site.description },
   twitter: { card: "summary", title: site.name, description: site.description },
   robots: { index: true, follow: true },
 };

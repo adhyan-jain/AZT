@@ -2,6 +2,7 @@ import { notFound, unstable_rethrow } from "next/navigation";
 import { ContentPage, ContentState, GalleryCards, Picture } from "@/components/azt/site-content";
 import { errorStatus } from "@/lib/api";
 import { pathPart, readSite } from "@/lib/site-api";
+import { publicMetadata } from "@/lib/metadata";
 import type { Collection, Gallery, GalleryCard } from "@/lib/site-content";
 
 async function get<T>(path: string) {
@@ -11,6 +12,15 @@ async function get<T>(path: string) {
     unstable_rethrow(error);
     return errorStatus(error) === 404 ? undefined : null;
   }
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const key = pathPart((await params).slug);
+  const gallery = await get<Gallery>(`/galleries/${key}`);
+  if (gallery) return publicMetadata(`/gallery/${key}`, gallery.title, undefined, gallery.cover?.url);
+  const group = gallery === undefined ? await get<Collection>(`/collections/${key}`) : null;
+  return group?.type === "GALLERY" ? publicMetadata(`/gallery/${key}`, group.label, group.intro)
+    : { title: "Photo Gallery", robots: { index: false } };
 }
 
 export default async function GalleryPage({ params }: { params: Promise<{ slug: string }> }) {

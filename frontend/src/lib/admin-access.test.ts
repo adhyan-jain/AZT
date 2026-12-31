@@ -140,3 +140,11 @@ test("opens listing and subject desks only to settings staff", () => {
     assert.ok(canOpenAdmin(path, "ADMIN", sessionAccess("ADMIN")));
   }
 });
+
+test("opens feed token management only to admins", () => {
+  const path = "/admin/feed-tokens";
+  assert.deepEqual(decide(200, session("ADMIN"), path), { kind: "allow" });
+  assert.deepEqual(decide(200, { ...session(), access: staff("feed.manage") }, path), { kind: "forbidden" });
+  assert.deepEqual(decide(200, session(), path), { kind: "missing" });
+  assert.ok(adminMenu("ADMIN", sessionAccess("ADMIN")).some(({ links }) => links.some((link) => link === path)));
+});

@@ -15,8 +15,8 @@ import { fileImports } from "@/modules/extraction/routes";
 import { withoutInternals } from "@/modules/stories/queries";
 import { storyAccessWhere } from "@/modules/stories/access";
 import { publicStoryWhere } from "@/modules/stories/model";
+import { filterMedia, publicPicture } from "@/modules/media/queries";
 import { PART_BYTES } from "./schemas";
-import { filterMedia } from "@/modules/media/queries";
 
 const staff = [authenticate, requireStaff];
 const actor = (req: Request) => req.auth!.actor;
@@ -58,8 +58,15 @@ editionsRouter.get(
         } },
       }),
     ]);
-    const visibleArticles = await filterMedia(articles.map(withoutInternals), (article) => article.isPublished);
-    res.json({ data: { ...queries.publicIssue(edition, pages.length, blocked), pages, articles: visibleArticles } });
+    if (edition.publication !== "LIVE") res.set("X-Robots-Tag", "noindex");
+    const view = queries.publicIssue(edition, pages.length, blocked);
+    const [visibleArticles, shareImage] = await Promise.all([
+      filterMedia(articles.map(withoutInternals), (article) => article.isPublished),
+      view.printAvailable
+        ? edition.liveFileId ? view.coverImage : publicPicture(view.coverImage)
+        : null,
+    ]);
+    res.json({ data: { ...view, shareImage, pages, articles: visibleArticles } });
   }),
 );
 

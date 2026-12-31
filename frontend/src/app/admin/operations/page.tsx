@@ -23,14 +23,16 @@ const jobKinds: Record<string, string> = {
   "operations.cache.prune": "अस्थायी फ़ाइलें साफ़ करें", "operations.media.purge": "पुरानी मीडिया फ़ाइल मिटाएँ", "analytics.retention": "पुराने आँकड़े हटाएँ",
 };
 const tabs = [
-  { value: "jobs", label: "चल रहे काम" }, { value: "status", label: "सिस्टम की हालत" },
-  { value: "orphans", label: "बिना इस्तेमाल की फ़ाइलें" }, { value: "settings", label: "सेटिंग" },
+  { value: "jobs", label: "Jobs" }, { value: "status", label: "Status" },
+  { value: "orphans", label: "Unused Files" }, { value: "settings", label: "Settings" },
 ] as const;
 type Tab = (typeof tabs)[number]["value"];
 type Settings = { version: number; issueDay: number; ocrWorkers: number; cacheDays: number; cachePruneLimit: number; dailyExtractionJobs: number;
-  publicAnalytics: boolean; cmsNotifications: boolean };
+  analyticsDays?: number; publicAnalytics: boolean; cmsNotifications: boolean };
 type Job = { id: number; type: string; status: string; attempts: number; maxAttempts: number; ageSeconds: number; lastError: string | null };
-type Overall = { health: { staleJobs: number; overduePublications: number; missedPublications: number }; config: Settings; checkedAt: number; usedToday: number; featureFlags: Flag[];
+type Overall = { config: Settings; checkedAt: number; usedToday: number; featureFlags: Flag[];
+  health: { issueDueSince: string | null; overdueStories: number; staleJobs: number; waitingJobs: number;
+    overduePublications: number; missedPublications: number };
   backup: { state: "recorded"; finishedAt: string; bytes: number } | { state: "missing" | "unavailable" };
   workers: { kind: string; heartbeatAt: string; cacheAt: string | null; cacheBytes: number | null; cacheEntries: number | null }[];
   storage: { prefix: string; bytes: number; unknown: number }[] };
@@ -186,6 +188,15 @@ function SystemStatus({ data, reload }: { data: Overall; reload: () => void }) {
           {data.checkedAt - +new Date(row.heartbeatAt) < 300_000 ? <StatusChip status="published">चल रहा है</StatusChip> : <StatusChip status="importFailed">रुका हुआ</StatusChip>}
         </li>)}</ul> : <EmptyState title="अभी कोई स्थिति दर्ज नहीं है" />}
       </Panel>
+      <Panel title="Publication and Queue">
+        <dl className="space-y-2">
+          <div><dt className="font-bold">इस महीने का अंक</dt><dd>{data.health.issueDueSince
+            ? `${dateText(data.health.issueDueSince)} से प्रकाशन बाकी है।` : "प्रकाशित है।"}</dd></div>
+          <div><dt className="font-bold">तय समय पर खबरें नहीं छपीं</dt><dd>{numberText(data.health.overdueStories)}</dd></div>
+          <div><dt className="font-bold">चल रहे कामों की समय सीमा बीती</dt><dd>{numberText(data.health.staleJobs)}</dd></div>
+          <div><dt className="font-bold">कतार में दो मिनट से ज़्यादा इंतज़ार</dt><dd>{numberText(data.health.waitingJobs)}</dd></div>
+        </dl>
+      </Panel>
       <Panel title="File Storage">
         <dl className="space-y-2">{data.storage.map(({ prefix, bytes: size, unknown }) => <div key={prefix} className="flex flex-wrap justify-between gap-2">
           <dt>{({ "editions/": "अंक", "submissions/": "पाठक संदेश", "events/": "कार्यक्रम", "media/": "फ़ोटो और फ़ाइलें" })[prefix]}</dt><dd>{bytes(size)}
@@ -244,6 +255,7 @@ function SettingsForm({ data, reload }: { data: Overall; reload: () => void }) {
       const result = await api.put<{ data: Settings }>(`${base}/settings`, {
         version, issueDay: Number(fields.get("issueDay")), ocrWorkers: Number(fields.get("ocrWorkers")), cacheDays: Number(fields.get("cacheDays")),
         cachePruneLimit: Number(fields.get("cachePruneLimit")), dailyExtractionJobs: Number(fields.get("dailyExtractionJobs")),
+        analyticsDays: Number(fields.get("analyticsDays")),
         publicAnalytics: fields.has("publicAnalytics"), cmsNotifications: fields.has("cmsNotifications"),
       });
       setVersion(result.data.version);
@@ -277,6 +289,8 @@ function SettingsForm({ data, reload }: { data: Overall; reload: () => void }) {
     </Panel>
     <Panel title="Features On or Off">
       {data.featureFlags.map((key) => <Checkbox key={key} name={key} label={flagNames[key]} defaultChecked={config[key]} />)}
+      <Line label="पाठकों के आँकड़े कितने दिन रखें" name="analyticsDays" type="number" required min={1} max={365}
+        defaultValue={config.analyticsDays ?? 365} error={errors.analyticsDays} />
     </Panel>
     <Button type="submit" busy={save.busy}>सेटिंग सहेजें</Button>
   </form>;

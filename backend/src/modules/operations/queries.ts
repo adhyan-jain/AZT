@@ -2,9 +2,11 @@ import { open } from "node:fs/promises";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import type { Tx } from "@/lib/command";
+import { LEASE_MS } from "@/jobs/queue";
+import { publicIssueWhere } from "@/modules/issues/model";
 import { clock } from "@/lib/clock";
 import { mediaName, jobFilter } from "./schemas";
-import { featureFlags, editorialDate, settings } from "./settings";
+import { featureFlags, editorialDate, issueWindow, settings } from "./settings";
 import { orphanReport } from "./orphans";
 
 const backupRecord = z.strictObject({ finishedAt: z.iso.datetime(), bytes: z.number().int().positive() });
@@ -52,9 +54,12 @@ export async function jobs(db: Tx, filter: z.infer<typeof jobFilter>) {
 }
 
 export async function operations(db: Tx) {
-  const [config, usage, workers, storage, backup, health] = await Promise.all([
-    settings(db),
-    db.extractionUsage.findUnique({ where: { date: new Date(editorialDate(clock.now())) } }),
+  const now = clock.now();
+  const config = await settings(db);
+  const { start } = issueWindow(now, config.issueDay);
+  const grace = new Date(now.getTime() - LEASE_MS);
+  const [usage, workers, storage, backup, health, currentIssue, overdueStories, waitingJobs] = await Promise.all([
+    db.extractionUsage.findUnique({ where: { date: new Date(editorialDate(now)) } }),
     db.workerStatus.findMany({ orderBy: { kind: "asc" } }),
     db.$queryRaw<{ prefix: string; bytes: bigint; unknown: bigint }[]>`
       SELECT 'editions/' prefix, COALESCE(SUM(size), 0)::bigint bytes, COUNT(*) FILTER (WHERE size IS NULL) unknown
@@ -68,9 +73,14 @@ export async function operations(db: Tx) {
         COUNT(*) FILTER (WHERE v.size IS NULL)
         FROM "MediaAsset" a LEFT JOIN "MediaVersion" v ON v."assetName" = a.name WHERE a."purgedAt" IS NULL`,
     backupStatus(),
-    jobHealth(db),
+    jobHealth(db, now),
+    db.edition.count({ where: { ...publicIssueWhere, special: false, startDate: { lte: now }, endDate: { gt: now } } }),
+    db.article.count({ where: { deletedAt: null, workingRevision: { state: "SCHEDULED", scheduledFor: { lt: grace } } } }),
+    db.job.count({ where: { status: "QUEUED", runAfter: { lt: grace } } }),
   ]);
-  return { config, checkedAt: +clock.now(), health, usedToday: usage?.pages ?? 0, featureFlags, backup, aiProviders: [],
+  return { config, checkedAt: now.getTime(), health: {
+    ...health, issueDueSince: currentIssue ? null : start, overdueStories, waitingJobs,
+  }, usedToday: usage?.pages ?? 0, featureFlags, backup, aiProviders: [],
     workers: workers.map(({ cacheBytes, ...worker }) => ({ ...worker, cacheBytes: cacheBytes === null ? null : Number(cacheBytes) })),
     storage: storage.map(({ prefix, bytes, unknown }) => ({ prefix, bytes: Number(bytes), unknown: Number(unknown) })),
   };
@@ -78,8 +88,7 @@ export async function operations(db: Tx) {
 
 export const orphans = (db: Tx, after: unknown) => orphanReport(db, z.union([mediaName, z.literal("storage"), z.string().regex(/^storage:[^\u0000]{1,1000}$/u)]).optional().parse(after) ?? null);
 
-export async function jobHealth(db: Tx) {
-  const now = clock.now();
+export async function jobHealth(db: Tx, now = clock.now()) {
   const overdue = new Date(+now - 5 * 60_000);
   const [staleJobs, overduePublications, missed] = await Promise.all([
     db.job.count({ where: { status: "RUNNING", OR: [{ leaseUntil: { lte: now } }, { leaseUntil: null }] } }),

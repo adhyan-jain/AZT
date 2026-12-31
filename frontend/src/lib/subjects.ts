@@ -8,5 +8,5 @@ export const subjectKinds = {
 
 export type SubjectKind = keyof typeof subjectKinds;
 export type SubjectOption = { id: number; kind: SubjectKind; name: string; slug: string; path?: string };
-export const subjectHref = (item: SubjectOption) => `/subjects/${subjectKinds[item.kind].path}/${encodeURIComponent(item.slug)}`;
+export const subjectHref = (item: Pick<SubjectOption, "kind" | "slug">) => `/subjects/${subjectKinds[item.kind].path}/${encodeURIComponent(item.slug)}`;
 export const janakpuriSearch = "/search?place=janakpuri";

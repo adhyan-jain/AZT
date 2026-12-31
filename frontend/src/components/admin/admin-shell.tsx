@@ -1,6 +1,6 @@
 "use client";
 
-import { House, ChartNoAxesColumn, Settings, ArchiveRestore, CalendarDays, Eye, FileUp, History, Images, Inbox, LayoutList, Menu as MenuIcon, Newspaper, PenLine, ScanSearch, Send, Users, type LucideIcon } from "lucide-react";
+import { House, ChartNoAxesColumn, Settings, ArchiveRestore, CalendarDays, KeyRound, Eye, FileUp, History, Images, Inbox, LayoutList, Menu as MenuIcon, Newspaper, PenLine, ScanSearch, Send, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -15,6 +15,7 @@ import { cn } from "@/lib/cn";
 const items: Record<AdminMenuHref, { label: string; short?: string; icon: LucideIcon }> = {
   "/admin": { label: "Dashboard", icon: House },
   "/admin/operations": { label: "System Jobs", icon: Settings },
+  "/admin/feed-tokens": { label: "Feed Tokens", icon: KeyRound },
   "/admin/analytics": { label: "Reader Stats", icon: ChartNoAxesColumn },
   "/admin/articles": { label: "All Stories", short: "Stories", icon: LayoutList },
   "/admin/inbox": { label: "Reader Messages", icon: Inbox },

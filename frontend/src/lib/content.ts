@@ -23,13 +23,13 @@ export async function loadArticles(limit = 100): Promise<Article[] | null> {
 }
 
 /** Every published story, a page at a time: the API returns at most 100 per request. */
-export async function loadAllArticles(): Promise<Article[] | null> {
+export async function loadAllArticles(options?: { order: "published"; recent: "true" }, cap = Infinity): Promise<Article[] | null> {
   try {
     const all: Article[] = [];
     for (let page = 1; ; page++) {
-      const { data = [], total = 0 } = await fetchArticles({ limit: 100, page });
+      const { data = [], total = 0 } = await fetchArticles({ limit: 100, page, ...options });
       all.push(...data);
-      if (!data.length || all.length >= total) return all;
+      if (!data.length || all.length >= total || all.length >= cap) return all.slice(0, cap);
     }
   } catch (err) {
     unstable_rethrow(err);

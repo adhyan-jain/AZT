@@ -1,3 +1,4 @@
+import { appendChanges } from "@/modules/distribution/journal";
 import type { Article, ArticleRevision } from "@/generated/prisma/client";
 import { blockStoryPrint, takedownImpact } from "./takedown";
 import { assertCan, authorizeStaff } from "@/lib/authorise";
@@ -342,6 +343,7 @@ export function release(session: SessionInfo, id: number, body: unknown, ctx: Co
       await mirror(tx, id, revision);
       await tx.article.update({ where: { id }, data: { publication: "LIVE", isPublished: true, releasedAt: clock.now(),
         withdrawnAt: null, withdrawReason: null } });
+      await appendChanges(tx, { kind: "STORY", objectId: id, action: "PUBLISH" });
       return { diff: { publication: { from: "WITHDRAWN", to: "LIVE" }, revisionId: revision.id } };
     });
   }
@@ -404,11 +406,14 @@ export function withdraw(session: SessionInfo, id: number, body: unknown, ctx: C
     }
     const now = clock.now();
     const impact = await takedownImpact(tx, article);
-    await blockStoryPrint(tx, article, now);
+    const blockedIssues = await blockStoryPrint(tx, article, now);
     await tx.article.update({
       where: { id },
       data: { publication: "WITHDRAWN", isPublished: false, withdrawnAt: now, withdrawReason: input.reason },
     });
+    await appendChanges(tx, { kind: "STORY", objectId: id, action: "WITHDRAW" },
+      ...blockedIssues.sort((a, b) => a.id - b.id).map(({ id }) =>
+        ({ kind: "ISSUE", objectId: id, action: "RIGHTS_REVOKED" } as const)));
     return { reason: input.reason, diff: { from: "LIVE", to: "WITHDRAWN", ...impact } };
   });
 }
@@ -426,12 +431,13 @@ export function setPlacement(session: SessionInfo, id: number, body: unknown, ct
       if (!changes.standalone && changes.editionId !== article.editionId) await assertIssue(tx, actor, changes.editionId);
       need(actor, { ...article, editionId: changes.standalone ? null : changes.editionId ?? null }, ...needed);
     }
-  }, async (tx) => {
+  }, async (tx, article) => {
     const fields = Object.keys(changes);
     await tx.article.update({
       where: { id },
       data: changes.standalone ? { ...changes, editionId: null, pdfPageNumber: null } : changes,
     });
+    if (fields.length && article.isPublished) await appendChanges(tx, { kind: "STORY", objectId: id, action: "UPDATE" });
     return { diff: { fields } };
   });
 }
@@ -464,6 +470,7 @@ export function setPages(session: SessionInfo, id: number, body: unknown, ctx: C
       data: links.map((l) => ({ ...l, articleId: id, regions: l.regions ?? [] })),
       skipDuplicates: true,
     });
+    if (article.isPublished) await appendChanges(tx, { kind: "STORY", objectId: id, action: "UPDATE" });
     return { diff: { links: links.length } };
   });
 }
@@ -560,6 +567,7 @@ export function changeSlug(session: SessionInfo, id: number, body: unknown, ctx:
     }
     await tx.storySlug.create({ data: { slug: article.slug, articleId: id } });
     await tx.article.update({ where: { id }, data: { slug: input.slug } });
+    if (article.isPublished) await appendChanges(tx, { kind: "STORY", objectId: id, action: "UPDATE" });
   });
 }
 

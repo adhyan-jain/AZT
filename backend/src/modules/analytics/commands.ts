@@ -53,6 +53,7 @@ export async function recordEvent(raw: unknown, privateSignal: boolean, ctx: Com
 
 export async function pruneAnalytics(tx: Tx) {
   assertCan({ type: "job", permissions: ["cache.update"] }, "cache.update");
-  const cutoff = dayAfter(new Date(editorialDate(clock.now())), -365);
+  const { analyticsDays } = await settings(tx);
+  const cutoff = dayAfter(new Date(editorialDate(clock.now())), -analyticsDays);
   return (await tx.analyticsDaily.deleteMany({ where: { date: { lt: cutoff } } })).count;
 }

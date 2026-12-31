@@ -46,3 +46,24 @@ Run `npm run rehearse` before applying migrations. It creates disposable fixture
 ## Browser Accessibility Checks
 
 From `frontend/`, run `npm run axe:check -- / /search /submit` with `AXE_BROWSER` set to a Chromium executable and `AXE_URL` pointing to the local site. For admin routes, pass a local session via `AXE_STAFF_SESSION` and list pages that the account can access. The script runs axe at a desktop width and half that width with reduced motion, and reports undersized controls and horizontal overflow. Walk the corresponding workflows with keyboard only and with the browser set to 200% zoom.
+
+## Missed publication and stale jobs
+
+1. Open **System → System Jobs**, then **Status**. The **Publication and Queue** panel shows a regular issue missing for the current editorial window, stories still scheduled more than two minutes after their time, expired job leases, and jobs ready for over two minutes that are still queued. Check the last API and extraction worker heartbeats under **System Health**. The page marks a heartbeat more than five minutes old as stopped.
+2. Open the **Dashboard** and check the issue date, approval and upcoming work. If the current issue is missing, confirm that the assigned issue covers the configured start day in Asia/Kolkata and that the prepared PDF and exact cover are approved. Release from the issue desk.
+3. For a story, check the original story, its working revision and its approval. Check the queue for **खबर प्रकाशित करें** and review the blocked or failed CMS notice. Fix the reasons in the story desk. Schedule again or release the approved revision. Confirm the public URL and poll the distribution journal from the last checkpoint.
+4. If jobs are late, check both worker processes and their local DB and object store access. A running job with an expired lease can be reclaimed by the queue. Inspect dead jobs after the workers come back. For an import, use its existing resume or retry command and review the resulting pages and candidates. A new immutable source file needs a new upload or replacement. Recheck manual corrections before publishing.
+
+The current status view is checked when opened or refreshed. API failures and job-runner failures have JSON log records. Use event name, time and route template to correlate them with system logs and the admin audit view. Keep raw request data and job payloads out of shared logs.
+
+## Production backup and restore
+
+Record the deployed versions, the database backup timestamp, and the object store snapshot or version set together. Back up Postgres, private source and derivative objects, and the configuration needed to use them. Keep credentials and encryption keys under separate restricted access. Provide restore identities only the database and bucket access needed. Set backup frequency, retention and storage location with the owner before launch.
+
+Restore to a separate, empty database and private bucket first. Pause API background jobs and the extraction worker there until storage and DB consistency are confirmed. Check several issue PDFs and page images, one approved story, a withdrawn item, authorized private previews, and a queued job. Compare counts and dates with the backup record and run the same checks after the cutover. Record recovery time and any writes missing since the backup. For a point-in-time restore, discard downstream feed cursors and resync current content before polling again. Revoke and reissue feed tokens if an old backup could restore a revoked token. Keep the previous services available during verification.
+
+## Rollback
+
+For a faulty release, record the affected deployment and timestamp, pause mutation traffic and job runners where necessary, and redeploy the prior compatible application and worker revision. The distribution migration is additive and its tables can stay in place. A rollback to code that predates journaling interrupts the journal. Keep feed readers paused during that interval and require a full sync after journaling resumes.
+
+For an incorrect story, withdraw urgently if needed, then release a corrected, approved revision or restore a previously released revision through the story desk. For an incorrect issue, withdraw it if needed, check the replacement file, approve its exact dates and cover, then release it. Confirm the old public assets are blocked and the revised story or issue is visible. For database corruption, use the backup-and-restore procedure and verify before reopening writes. Avoid rolling back the database solely to remove additive schema objects.

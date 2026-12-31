@@ -135,7 +135,7 @@ Story creation and draft saves accept `subjectIds`. The names linked to the live
 ## Stories
 | Method and path | Permission | Notes |
 |---|---|---|
-| GET /articles?page=&limit=&skip=&take= | public | `{data, total, page, limit}`; `limit` and `take` are capped at 100 (use `total` to page); negative or non-numeric values are 400 |
+| GET /articles?page=&limit=&skip=&take= | public | `{data, total, page, limit}`; `limit` and `take` are capped at 100 (use `total` to page); negative or non-numeric values are 400. `order=published` sorts by release time, newest first. `recent=true` keeps stories first published in the past 48 hours. |
 | POST /articles | draft.create | Creates Article plus revision 1 as DRAFT. The usual story command result is `{id,version,slug,revisionId,state,contentHash,publication}`. |
 | PUT /articles/:id | draft.edit; publication.publish for `isHighlighted`, `score` | placement only: `{editionId?, pdfPageNumber?, standalone?, isHighlighted?, score?, expectedVersion?}`; also needs publication.correct to move a live story. Title, text, tags and `isPublished` are refused |
 | DELETE /articles/:id | draft.edit | Moves a never-released story to the bin; accepts `{expectedVersion?}`. |
@@ -344,13 +344,13 @@ All routes below `/admin` require a live staff session and satisfied MFA. Dashbo
 | GET /admin/checks | Per tab | `kind=alt\|rights\|consent\|links`, `page`. Returns `{data:[{id,label,detail,href}],next,checkedAt?}`. Alt uses `revision.view`. Rights and the latest link report use `site.manage`. Consent uses scoped `event.manage`. Start a fresh link check with the existing site links route. |
 | GET /admin/restore | Per tab | `kind=story\|issue\|event\|media`, `page`. Returns scoped `{data,next}` with impact, dates, current version, desk link and a direct action when available. Stories require `revision.view` and editing, purge or publication rights. Issues require issue access and publication rights. Events use `event.manage`, media uses `site.manage`. |
 | POST /articles/:id/release | publication.publish | The existing route also accepts `{restore:true,expectedVersion}` for a withdrawn story. It republishes the previously released and approved revision after checking its content and release blockers. A legacy story without such a revision needs approval in the story desk. |
-| GET /admin/operations | ops.manage | Settings, day usage, typed flag keys, worker heartbeats, cache size and sample time, database-recorded storage bytes and counts of unknown sizes by prefix, backup status, and an empty provider list. Database sizes can omit legacy files and generated issue derivatives. |
+| GET /admin/operations | ops.manage | Settings, day usage, typed flag keys, worker heartbeats, cache size and sample time, database-recorded storage bytes and counts of unknown sizes by prefix, backup status, and an empty provider list. The `health` object includes `issueDueSince`, `overdueStories`, `staleJobs`, `waitingJobs`, `overduePublications` and `missedPublications`. Database sizes can omit legacy files and generated issue derivatives. |
 | GET /admin/operations/retention | ops.manage | Dry run. Returns `{data:{submissions,entries,minors}}` with eligible counts at the time of the request. |
 | GET /admin/operations/jobs | ops.manage | `state,kind,before`. Returns `{data,before,counts}`. Includes safe error summaries and age in seconds, excludes payloads and private paths. |
 | POST /admin/operations/jobs/:id/:action | ops.manage | `retry` or `cancel`, body `{confirmation}` with the job ID as text. Only dead jobs can change state through this route. A retry requeues the same job and clears its attempts. |
 | GET /admin/operations/orphans | ops.manage | `after` cursor. Returns `{data:[{name,createdAt}],after}`. Lists old unreferenced media records, followed by media objects without a record. A storage page may be empty with another cursor. |
 | POST /admin/operations/orphans/:name/purge | ops.manage | `{confirmation}` must equal the full media name. Returns 202 after queueing. The worker rechecks references and the storage modification time before deleting. Every existing object must be older than seven full days. |
-| PUT /admin/operations/settings | ops.manage | `{version,issueDay,ocrWorkers,cacheDays,cachePruneLimit,dailyExtractionJobs,publicAnalytics,cmsNotifications}`. Issue day 1–28, OCR threads 1–8, cache age 1–365 days, limits 1–10,000. The daily extraction cap counts pages queued and manually requeued. |
+| PUT /admin/operations/settings | ops.manage | `{version,issueDay,ocrWorkers,cacheDays,cachePruneLimit,dailyExtractionJobs,publicAnalytics,cmsNotifications,analyticsDays?}`. Issue day 1–28, OCR threads 1–8, cache and analytics age 1–365 days, limits 1–10,000. Omit `analyticsDays` to keep the current value. The daily extraction cap counts pages queued and manually requeued. |
 | POST /admin/operations/cache/prune | ops.manage | `{limit}` up to the configured limit. Returns 202. The extraction worker removes up to this many files older than the configured cache age. |
 | GET /admin/notifications | Staff | `{enabled,unread,data,preferences}`. Lists up to 50 visible notices, unread first, with explicit per-kind settings. Visibility is rechecked against current rights. |
 | PATCH /admin/notifications/:id | Recipient | `{read:boolean}`. An unavailable or inaccessible notice returns 404. |
@@ -371,6 +371,30 @@ See [operations recovery](operations-recovery.md) for the local backup and resto
 | empty_search | `term`. Normalises case, space and Unicode. Drops terms containing @ or over six digits, including non-ASCII digits. |
 | returning_readership | `returning:boolean` |
 
-Reader events for unavailable content do not count. Submission and correction totals are recorded by their domain commands. Empty-search rows with a daily count below five are omitted from reports and exports. A daily retention job removes totals older than 365 days.
+Reader events for unavailable content do not count. Submission and correction totals are recorded by their domain commands. Empty-search rows with a daily count below five are omitted from reports and exports. A daily job removes totals older than the configured `analyticsDays` (365 by default).
 
 `GET /admin/analytics?from=&to=&page=` requires `analytics.aggregate.read` and returns `{from,to,page,data,next,totals}`. Dates are inclusive Indian calendar days, with the last 30 days as default. `GET /admin/analytics/export.csv` uses the same permission and dates and audits the filtered CSV export. Narrow the date range if it exceeds 10,000 rows.
+
+## Distribution API v1
+
+| Method and path | Access | Response |
+|---|---|---|
+| GET /v1/feed | Bearer feed token | `{data,nextCursor,changeCursor}`. Live stories followed by live issues, each in ascending ID order. Start without a cursor. A null `nextCursor` ends the list. |
+| GET /v1/changes | Bearer feed token | `{data,nextCursor,hasMore}`. Changes strictly after the supplied cursor, in journal order. Each has `cursor,kind,action,occurredAt,item`. An empty poll returns the supplied cursor. |
+| GET /admin/feed-tokens | ADMIN and recent sign-in | `{data:[{id,label,scope,createdAt,revokedAt}]}`. |
+| POST /admin/feed-tokens | ADMIN and recent sign-in | `{label,scope}` → 201 with token metadata and `token`. Supply an idempotency key. Reusing it returns 409. |
+| DELETE /admin/feed-tokens/:id | ADMIN and recent sign-in | Returns the updated token metadata. Revocation is permanent. |
+
+The scopes are `STORIES`, `ISSUES` and `BOTH`. Feed reads accept only `Authorization: Bearer <feed-token>`. Feed tokens have no staff access. Unknown and revoked tokens get 401. The secret is displayed once on creation and stored only as a digest. Management uses the same 15-minute reauthentication rules as account management.
+
+Both read routes accept `limit` from 1 to 100 and default to 50. Treat the two kinds of cursor as opaque strings, with a separate checkpoint per feed scope. Both reads return private, non-cacheable responses. They share a limit of 120 requests per minute per IP. Wait for the rate-limit reset before retrying a 429.
+
+Start a full sync by keeping the `changeCursor` from the **first** feed page. Continue with its `nextCursor` until it is null, then consume changes from the saved change checkpoint. This reconciles live updates that happened while listing pages. The live feed includes legacy releases. The journal starts at migration `20261231200000_change_feed`. To replay the journal from its beginning, omit the change cursor or use `0`. Save the returned cursor after applying each page, including when `hasMore` is false. Use `kind` and `item.id` as the object key and the change cursor as the event key.
+
+`PUBLISH`, `UPDATE`, `WITHDRAW` and `RIGHTS_REVOKED` identify the original changes. Event identity, order and time are durable. Each event projects the currently visible copy at read time. A withdrawal event, or any event for an item currently unavailable, carries only `{id,status:"WITHDRAWN"}` as its item. Remove that item and its media from the consumer. For a live item, replace the stored projection and its entire media list. A rights event may remove a single picture while keeping the story or issue available. `CLEARED` describes current publication clearance. Licensing terms are outside the feed. Apply each picture's `expiresAt` locally. After that time the server omits it on every read. Explicit rights revocations, archives and edits that immediately expire a live picture are journaled.
+
+Withdrawing a story can block the print copies that contain it. Each affected live issue gets a `RIGHTS_REVOKED` event and its cover is omitted until a cleared replacement is released.
+
+Story classifications contain region, community, category and tag IDs. Issue classification indicates whether it is a special issue. Live records include canonical URLs, the public title and summary, the latest release time, approved media and a correction flag. A story's `revision` is its released revision ID. An issue's `revision` is the journal ID for its latest editorial release or correction, encoded as a string. Picture rights changes leave the issue revision and correction flag as they were. Legacy issues may have a null revision until their first journaled release or correction. A current issue cover uses the approved public derivative. External legacy pictures without a checked media record are omitted. Private files, notes, contact fields, working revisions and storage data are excluded. Set backend `PUBLIC_SITE_URL` and frontend `NEXT_PUBLIC_SITE_URL` to the same public origin when using a different host.
+
+See [interface examples](api-examples-v1.md) and the [generated API reference](generated/openapi.json).

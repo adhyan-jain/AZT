@@ -1,0 +1,33 @@
+name: Check
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - run: npm ci
+        working-directory: backend
+      - run: npm ci
+        working-directory: frontend
+      - name: Start Postgres and object storage service containers
+        run: docker compose up -d --wait postgres storage
+      - name: Run repository checks
+        run: ./check.sh
+      - name: Remove local service containers and test volumes
+        if: always()
+        run: docker compose down --volumes

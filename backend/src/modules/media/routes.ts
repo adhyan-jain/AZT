@@ -15,6 +15,7 @@ import { asyncHandler } from "@/lib/http";
 import { s3Bucket as Bucket, s3Client } from "@/lib/s3";
 import { authenticate, optionalAuthenticate, requireStaff } from "@/middleware/auth";
 import { storyAccessWhere } from "@/modules/stories/access";
+import { publicIssueWhere } from "@/modules/issues/model";
 import { publicStoryWhere } from "@/modules/stories/model";
 import { can, isStaff, UserActor } from "@/policy";
 import { MAX_IMAGE_BYTES, notAnImage } from "./store";
@@ -88,12 +89,16 @@ router.get(
     const liveStory = async () => !!(await prisma.article.findFirst({
       where: { ...publicStoryWhere, ...usage }, select: { id: true },
     }));
-    const live = available && ((picture && await liveStory()) ||
+    const liveIssueCover = () => prisma.edition.findFirst({
+      where: { ...publicIssueWhere, liveFileId: null, legacyPdfBlockedAt: null, coverImage: `/api/media/${name}` }, select: { id: true },
+    });
+    const live = available && ((picture && (await liveStory() || (asset?.kind === "IMAGE" && await liveIssueCover()))) ||
       !!(asset && Object.values(await siteMediaUse(name, true)).some((uses) => uses.length)));
     if (!live && !siteStaff && !(actor && picture && await canPreview(actor, name, usage))) {
       throw new ApiError("NOT_FOUND");
     }
 
+    if (!live) res.set("X-Robots-Tag", "noindex");
     await sendStoredMedia(req, res, name, asset?.objectName ?? name);
   }),
 );

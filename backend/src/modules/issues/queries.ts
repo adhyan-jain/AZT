@@ -4,7 +4,7 @@ import { ApiError } from "@/lib/errors";
 import { editionAccessWhere, storyAccessWhere } from "@/modules/stories/access";
 import { clock } from "@/lib/clock";
 import { Permission, UserActor } from "@/policy";
-import { approvalBlockers, approvalIsValid, candidateFile, canViewIssue, issueAssignments, issueDecision, issueNotFound, issueResource, type IssueScope } from "./model";
+import { approvalBlockers, approvalIsValid, candidateFile, canViewIssue, issueAssignments, issueDecision, issueNotFound, issueResource, publicIssueWhere, type IssueScope } from "./model";
 import { countCandidates } from "@/modules/extraction/model";
 import { issueProofBlockers } from "@/modules/extraction/proof";
 import { fileView } from "./files";
@@ -19,6 +19,7 @@ export function publicIssue(e: Edition, pageCount = 0, blocked = false) {
   const { id, title, slug, startDate, endDate, description, createdAt, year, issueNo, price, special } = e;
   const uploaded = e.liveFileId !== null;
   const pdfUrl = uploaded || e.legacyPdfBlockedAt ? null : publicObjectUrl(e.pdfUrl);
+  const base = `/api/editions/${encodeURIComponent(slug)}`;
   return {
     id,
     title,
@@ -34,10 +35,11 @@ export function publicIssue(e: Edition, pageCount = 0, blocked = false) {
     publication: e.publication,
     releasedAt: e.releasedAt,
     printAvailable: e.publication === "LIVE" && !blocked && (uploaded || !!pdfUrl),
-    pageCount: uploaded ? pageCount : 0,
+    pageCount: uploaded && !blocked ? pageCount : 0,
     pdfUrl,
     coverImage: blocked || (!uploaded && e.legacyPdfBlockedAt) ? null
-      : uploaded ? `/api/editions/${encodeURIComponent(slug)}/cover` : publicObjectUrl(e.coverImage),
+      : uploaded ? `${base}/cover` : publicObjectUrl(e.coverImage),
+    coverThumb: e.publication === "LIVE" && uploaded && !blocked ? `${base}/pages/${e.liveCoverPage ?? 1}/thumb` : null,
   };
 }
 
@@ -55,7 +57,7 @@ async function withPageCounts(editions: Edition[]) {
 
 export async function listIssues() {
   return withPageCounts(
-    await prisma.edition.findMany({ where: { publication: "LIVE" }, orderBy: { startDate: "desc" } }),
+    await prisma.edition.findMany({ where: publicIssueWhere, orderBy: { startDate: "desc" } }),
   );
 }
 
@@ -71,7 +73,7 @@ export async function issuePages(fileId: number | null) {
 /** `current` covers today; `latest` is the newest that has started. */
 export async function currentIssue() {
   const now = clock.now();
-  const where = { publication: "LIVE" as const, special: false, startDate: { lte: now } };
+  const where = { ...publicIssueWhere, special: false, startDate: { lte: now } };
   const orderBy = [{ startDate: "desc" as const }, { id: "desc" as const }];
   const [current, latest] = await Promise.all([
     prisma.edition.findFirst({ where: { ...where, endDate: { gt: now } }, orderBy }),

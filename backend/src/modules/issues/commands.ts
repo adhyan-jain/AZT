@@ -1,5 +1,6 @@
 import { issueProofBlockers } from "@/modules/extraction/proof";
 import { Prisma, type Edition } from "@/generated/prisma/client";
+import { appendChanges } from "@/modules/distribution/journal";
 import { countMetric } from "@/modules/analytics/commands";
 import { settings } from "@/modules/operations/settings";
 import { CommandContext, runCommand, Tx, writeChange } from "@/lib/command";
@@ -119,6 +120,9 @@ export function updateIssue(session: SessionInfo, id: number, body: unknown, ctx
       where: { id },
       data: { ...changes, ...(moved ? NO_APPROVAL : {}), version: { increment: 1 } },
     });
+    if (edition.publication === "LIVE" && Object.keys(changes).length) {
+      await appendChanges(tx, { kind: "ISSUE", objectId: id, action: "UPDATE", issueRevision: true });
+    }
     return { result: issueResult(result), audit: audit("edition.update", id, { diff: { fields: Object.keys(changes) } }) };
   });
 }
@@ -242,12 +246,6 @@ export function releaseIssue(session: SessionInfo, id: number, body: unknown, ct
       throw new ApiError("CONFLICT", undefined, "खबरों की वही मंज़ूर सूची चुनें।");
     }
 
-    for (const { article, revision } of selected) {
-      await publish(tx, article, revision, actor.id, null);
-      await tx.article.update({ where: { id: article.id }, data: { version: { increment: 1 } } });
-      await writeChange(tx, actor.id, ctx.correlationId, { action: "article.release", resourceType: "Article",
-        resourceId: article.id, diff: { revisionId: revision.id, editionId: id } });
-    }
     const previous = edition.liveFileId;
     const fileId = edition.approvedFileId!;
     const blockers = await issueProofBlockers(tx, fileId);
@@ -268,6 +266,15 @@ export function releaseIssue(session: SessionInfo, id: number, body: unknown, ct
         withdrawReason: null,
         version: { increment: 1 },
       },
+    });
+    for (const { article, revision } of selected) {
+      await publish(tx, article, revision, actor.id, null);
+      await tx.article.update({ where: { id: article.id }, data: { version: { increment: 1 } } });
+      await writeChange(tx, actor.id, ctx.correlationId, { action: "article.release", resourceType: "Article",
+        resourceId: article.id, diff: { revisionId: revision.id, editionId: id } });
+    }
+    await appendChanges(tx, {
+      kind: "ISSUE", objectId: id, action: corrected ? "UPDATE" : "PUBLISH", issueRevision: true,
     });
     return { result: { ...issueResult(result), corrected }, audit: audit("edition.release", id, { diff: { fileId, corrected } }) };
   });
@@ -291,6 +298,7 @@ export function withdrawIssue(session: SessionInfo, id: number, body: unknown, c
         version: { increment: 1 },
       },
     });
+    await appendChanges(tx, { kind: "ISSUE", objectId: id, action: "WITHDRAW" });
     return { result, audit: audit("edition.withdraw", id, { reason: input.reason }) };
   });
 }

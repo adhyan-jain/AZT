@@ -7,6 +7,10 @@ import { assertCan, authorizeStaff } from "@/lib/authorise";
 import { editionViewPermissions } from "@/modules/stories/access";
 import type { SessionInfo } from "@/modules/auth/session";
 
+export const publicIssueWhere = {
+  publication: "LIVE", OR: [{ liveFileId: { not: null } }, { pdfUrl: { not: null } }],
+} satisfies Prisma.EditionWhereInput;
+
 export const issueNotFound = () => new ApiError("NOT_FOUND", "Issue not found", "अंक नहीं मिला");
 export const fileNotFound = () => new ApiError("NOT_FOUND", "File not found", "फ़ाइल नहीं मिली");
 

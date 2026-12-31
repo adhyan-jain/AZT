@@ -1,18 +1,18 @@
 import type { MediaAsset, Prisma } from "@/generated/prisma/client";
-import { clock } from "@/lib/clock";
 import type { Tx } from "@/lib/command";
+import { clock } from "@/lib/clock";
 import { storyAccessWhere } from "@/modules/stories/access";
 import type { UserActor } from "@/policy";
 import prisma from "@/utils/prisma";
 import { imageUrl } from "./store";
 
 export const visibleMedia = (now = clock.now()): Prisma.MediaAssetWhereInput => ({
-  kind: { not: "EVIDENCE" }, archivedAt: null, revokedAt: null,
+  kind: { not: "EVIDENCE" }, archivedAt: null, revokedAt: null, purgedAt: null,
   OR: [{ rightsExpiresAt: null }, { rightsExpiresAt: { gt: now } }],
 });
 
 export function publicAsset(asset: MediaAsset | null, now = clock.now()) {
-  if (!asset || asset.kind === "EVIDENCE" || asset.archivedAt || asset.revokedAt || (asset.rightsExpiresAt && asset.rightsExpiresAt <= now)) return null;
+  if (!asset || asset.kind === "EVIDENCE" || asset.archivedAt || asset.revokedAt || asset.purgedAt || (asset.rightsExpiresAt && asset.rightsExpiresAt <= now)) return null;
   const { name, caption, credit, alt, focalX, focalY } = asset;
   return { url: imageUrl(name), caption, credit, alt, focalX, focalY };
 }
@@ -39,6 +39,24 @@ export async function blockedMedia(db: Tx, names: string[]) {
   ]);
   return new Set([...assets.map(({ name }) => name),
     ...versions.filter((v) => v.objectName !== v.assetName).map((v) => v.objectName)]);
+}
+
+export function managedImageName(url: string | null) {
+  if (!url) return null;
+  const [name] = mediaNames(url);
+  return name?.endsWith(".webp") && url === imageUrl(name) ? name : null;
+}
+
+export const storyPictureNames = ({ featuredImage, content }: { featuredImage: string | null; content: string | null }) => {
+  const urls = [...(content ?? "").matchAll(/<img\b[^>]*\ssrc=(["'])([^"']+)\1/gi)].map((match) => match[2]);
+  return [...new Set([featuredImage, ...urls].map(managedImageName).filter((name) => name !== null))];
+};
+
+export async function publicPicture(url: string | null, db: Tx = prisma) {
+  const name = managedImageName(url);
+  if (!name) return null;
+  const asset = await db.mediaAsset.findUnique({ where: { name } });
+  return asset?.kind === "IMAGE" ? publicAsset(asset)?.url ?? null : null;
 }
 
 export async function filterMedia<T extends { featuredImage?: string | null; content?: string | null }>(

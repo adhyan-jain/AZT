@@ -1,9 +1,10 @@
+import { publicMetadata } from "@/lib/metadata";
 import { ContentPage, ContentState, Picture } from "@/components/azt/site-content";
 import { loadSiteList } from "@/lib/site-api";
 import { formatDate } from "@/lib/issues";
 import type { Timeline } from "@/lib/site-content";
 
-export const metadata = { title: "Our Achievements" };
+export const metadata = publicMetadata("/achievements", "Our Achievements");
 export default async function AchievementsPage() {
   const entries = await loadSiteList<Timeline>("/timeline");
   return <ContentPage title="Our Achievements">

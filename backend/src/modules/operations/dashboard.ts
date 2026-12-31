@@ -8,7 +8,7 @@ import { editionAccessWhere, editionViewPermissions, storyAccessWhere, storyAssi
 import { mayView } from "@/modules/submissions/queries";
 import { can, sessionAccess, type UserActor } from "@/policy";
 import { auditNames, auditRows } from "./audit";
-import { dayAfter, editorialDate, editorialMidnight, settings } from "./settings";
+import { dayAfter, editorialDate, editorialMidnight, issueWindow, settings } from "./settings";
 
 const articleSelect = { id: true, title: true } as const;
 const editionSelect = { id: true, title: true, startDate: true } as const;
@@ -66,11 +66,7 @@ export async function dashboard(db: Tx, actor: UserActor) {
   };
   if (issueRights) branches.due = async () => {
     const { issueDay } = await settings(db);
-    const month = new Date(editorialDate(now));
-    const cycle = (offset: number) => editorialMidnight(new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + offset, issueDay)).toISOString().slice(0, 10));
-    const offset = cycle(0) > now ? -1 : 0;
-    const start = cycle(offset);
-    const end = cycle(offset + 1);
+    const { start, end } = issueWindow(now, issueDay);
     const where = { publication: "UNRELEASED" as const, startDate: { lt: end }, endDate: { gt: start }, AND: [editions] };
     const [rows, count] = await Promise.all([
       db.edition.findMany({ where, select: editionSelect, orderBy: { startDate: "asc" }, take: 12 }),

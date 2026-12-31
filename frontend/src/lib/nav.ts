@@ -16,7 +16,7 @@ const topic = (label: string, slug: string, tag: string, emptyText?: string): Na
 
 export const site = {
   name: "ऑल जोन टाइम्स",
-  url: "https://allzonetimes.com",
+  url: process.env.NEXT_PUBLIC_SITE_URL || "https://allzonetimes.com",
   description: "जैन, अग्रवाल एवं वैश्य समाज और जनकपुरी की खबरों का मासिक समाचार पत्र",
   city: "नई दिल्ली",
   tagline: "समाज का अपना अख़बार",

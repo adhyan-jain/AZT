@@ -45,3 +45,7 @@ npm run dev          # proxies /api to BACKEND_URL, default http://localhost:400
 ./check.sh frontend  # builds into frontend/.next: stop a running `next start` first
 ./check.sh worker
 ```
+
+## Generated API and policy reference
+
+From `backend/`, run `npm run docs:generate` when routes, schemas, permissions or state transitions change. Run `npm run docs:check` to compare the generated files with the working tree. These two commands work without Postgres or object storage. See the [role matrix](generated/role-matrix.md), [state diagrams](generated/state-diagrams.md), [OpenAPI](generated/openapi.json), [typed client](generated/client.ts) and [interface examples](api-examples-v1.md).

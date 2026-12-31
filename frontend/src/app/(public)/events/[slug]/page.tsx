@@ -10,7 +10,7 @@ import { buttonClass } from "@/components/ui/button";
 import { errorStatus } from "@/lib/api";
 import { eventHref, eventKinds, localEventDate, showEventDate } from "@/lib/events";
 import { publicEvent } from "@/lib/events-api";
-import { site } from "@/lib/nav";
+import { canonicalUrl, jsonLdText, publicMetadata } from "@/lib/metadata";
 import { articleHtml } from "@/lib/sanitize";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ highlight?: string }> };
@@ -28,11 +28,7 @@ async function getEvent(slug: string) {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const event = await getEvent((await params).slug);
   if (!event) return { title: "Events", robots: { index: false } };
-  const url = eventHref(event.slug);
-  return {
-    title: event.title, description: event.summary, alternates: { canonical: url },
-    openGraph: { title: event.title, description: event.summary, url, locale: "hi_IN", siteName: site.name },
-  };
+  return publicMetadata(eventHref(event.slug), event.title, event.summary, event.coverUrl);
 }
 
 export default async function EventPage({ params, searchParams }: Props) {
@@ -47,7 +43,7 @@ export default async function EventPage({ params, searchParams }: Props) {
     "@type": "Event",
     name: event.title,
     description: event.summary,
-    url: site.url + href,
+    url: canonicalUrl(href),
     inLanguage: "hi",
     startDate: time(event.startsAt),
     endDate: event.endsAt ? time(event.endsAt) : undefined,
@@ -56,12 +52,12 @@ export default async function EventPage({ params, searchParams }: Props) {
       : event.state === "PUBLISHED" ? "https://schema.org/EventScheduled" : undefined,
     location: { "@type": "Place", name: event.venue, address: event.address, hasMap: event.mapUrl ?? undefined },
     organizer: { name: event.organiser },
-    image: event.coverUrl ? site.url + event.coverUrl : undefined,
+    image: event.coverUrl ? canonicalUrl(event.coverUrl) : undefined,
   };
 
   return (
     <article className="page-wrap space-y-6 py-4">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(jsonLd) }} />
       <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Events", href: "/events" }, { label: event.title }]} />
       <header className="border-b-2 border-charcoal pb-3">
         <p className="font-semibold text-muted">{eventKinds[event.kind]}</p>

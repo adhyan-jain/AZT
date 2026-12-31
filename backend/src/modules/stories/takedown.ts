@@ -27,12 +27,19 @@ export async function takedownImpact(tx: Tx, story: Story) {
 }
 
 export async function blockStoryPrint(tx: Tx, story: Story, now: Date) {
-  await tx.edition.updateMany({
+  const oldCopies = await tx.edition.updateManyAndReturn({
     where: { ...legacy(story), legacyPdfBlockedAt: null },
     data: { legacyPdfBlockedAt: now, version: { increment: 1 } },
+    select: { id: true, publication: true },
   });
-  await tx.editionFile.updateMany({
+  const files = await tx.editionFile.updateManyAndReturn({
     where: { pageLinks: { some: { articleId: story.id } }, publicBlockedAt: null },
     data: { publicBlockedAt: now },
+    select: { id: true },
   });
+  const live = files.length ? await tx.edition.findMany({
+    where: { publication: "LIVE", liveFileId: { in: files.map(({ id }) => id) } },
+    select: { id: true },
+  }) : [];
+  return [...live, ...oldCopies.filter(({ publication }) => publication === "LIVE")];
 }

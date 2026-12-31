@@ -1,3 +1,4 @@
+import { recordMediaChange } from "@/modules/distribution/commands";
 import { createHash, randomUUID } from "node:crypto";
 import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { authorizeStaff } from "@/lib/authorise";
@@ -8,7 +9,7 @@ import { s3Bucket as Bucket, s3Client } from "@/lib/s3";
 import type { SessionInfo } from "@/modules/auth/session";
 import { imageUrl, newImageName, toWebp } from "./store";
 import { imageInput, mediaActionInput, mediaEditInput } from "./schemas";
-import { staffAsset } from "./queries";
+import { publicAsset, staffAsset } from "./queries";
 
 export const MAX_MEDIA_BYTES = 60 * 1024 * 1024;
 export const mediaTypes = {
@@ -72,6 +73,7 @@ export async function uploadAsset(
         ? await tx.mediaAsset.update({ where: { name }, data: { objectName, version: { increment: 1 } } })
         : await tx.mediaAsset.create({ data: { name, objectName, kind, createdAt } });
       await tx.mediaVersion.create({ data: { objectName, assetName: name, size: bytes.length, createdAt } });
+      if (previous && asset.kind === "IMAGE" && publicAsset(asset)) await recordMediaChange(tx, name, "UPDATE");
       return { result: { url: imageUrl(name), data: staffAsset(asset) }, audit: { action, resourceType: "Media", resourceId: name } };
     });
   } catch (error) {
@@ -107,6 +109,15 @@ export function updateAsset(session: SessionInfo, name: string, operation: "edit
           : { ...metadata, rightsExpiresAt: rightsExpiresAt ? new Date(rightsExpiresAt) : null,
             tags: { set: tags.map((id) => ({ id })) } };
     const asset = await tx.mediaAsset.update({ where: { name }, data: { ...data, version: { increment: 1 } } });
+    if (asset.kind === "IMAGE") {
+      const wasPublic = !!publicAsset(current, now);
+      const isPublic = !!publicAsset(asset, now);
+      if (operation === "revoke" || (wasPublic && !isPublic)) {
+        await recordMediaChange(tx, name, "RIGHTS_REVOKED");
+      } else if (isPublic && (!wasPublic || current.rightsExpiresAt?.getTime() !== asset.rightsExpiresAt?.getTime())) {
+        await recordMediaChange(tx, name, "UPDATE");
+      }
+    }
     return { result: staffAsset(asset), audit: { action, resourceType: "Media", resourceId: name } };
   });
 }

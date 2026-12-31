@@ -1,5 +1,6 @@
 import { ContentBody, ContentPage, ContentState } from "@/components/azt/site-content";
 import { loadSitePage } from "@/lib/site-api";
+import { publicMetadata } from "@/lib/metadata";
 import { generateMetadata as pageMetadata } from "../pages/[slug]/page";
 import Link from "next/link";
 import { Breadcrumb } from "@/components/azt/heading";
@@ -7,7 +8,10 @@ import { EmptyState } from "@/components/azt/messages";
 import { buttonClass } from "@/components/ui/button";
 import { contact, issueLinks, site } from "@/lib/nav";
 
-export const generateMetadata = () => pageMetadata({ params: Promise.resolve({ slug: "about" }) });
+export async function generateMetadata() {
+  const metadata = await pageMetadata({ params: Promise.resolve({ slug: "about" }) });
+  return metadata.alternates ? metadata : publicMetadata("/about", "About Us");
+}
 
 function AboutLinks() {
   return <nav className="mt-4 flex flex-wrap gap-x-5" aria-label="Publication and policies">

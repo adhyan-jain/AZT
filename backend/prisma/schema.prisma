@@ -1325,6 +1325,7 @@ model OperationsSettings {
   issueDay            Int     @default(13)
   ocrWorkers          Int     @default(2)
   cacheDays           Int     @default(30)
+  analyticsDays       Int     @default(365)
   cachePruneLimit     Int     @default(500)
   dailyExtractionJobs Int     @default(500)
   publicAnalytics     Boolean @default(true)
@@ -1470,4 +1471,43 @@ model DirectoryField {
   asset     MediaAsset?     @relation(fields: [assetName], references: [name], onDelete: SetNull)
 
   @@id([listingId, field])
+}
+
+enum DistributionKind {
+  STORY
+  ISSUE
+}
+
+enum DistributionAction {
+  PUBLISH
+  UPDATE
+  WITHDRAW
+  RIGHTS_REVOKED
+}
+
+enum FeedScope {
+  STORIES
+  ISSUES
+  BOTH
+}
+
+model DistributionChange {
+  id          BigInt             @id @default(autoincrement())
+  kind        DistributionKind
+  objectId    Int
+  action      DistributionAction
+  occurredAt  DateTime
+  issueRevision Boolean           @default(false)
+
+  @@index([kind, id])
+  @@index([kind, objectId, issueRevision, action])
+}
+
+model FeedToken {
+  id        Int       @id @default(autoincrement())
+  label     String
+  scope     FeedScope
+  tokenHash String    @unique
+  createdAt DateTime
+  revokedAt DateTime?
 }

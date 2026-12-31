@@ -96,7 +96,7 @@ export function grantedBy(g: Grant): readonly PresetGrant[] {
 export function isStaff(actor: Pick<UserActor, "role" | "status" | "grants">, now = clock.now()) {
   return actor.status === "ACTIVE" && (actor.role === "ADMIN" || actor.grants.some(
     (grant) => grant.effect === "ALLOW" && isLive(grant, now)
-      && grantedBy(grant).some(({ permission }) => permission !== "ops.manage" && !ROLES.viewer.grants.some((right) => right.permission === permission)),
+      && grantedBy(grant).some(({ permission }) => permission !== "ops.manage" && permission !== "feed.manage" && !ROLES.viewer.grants.some((right) => right.permission === permission)),
   ));
 }
 
@@ -113,7 +113,7 @@ export function sessionAccess(actor: UserActor) {
   const permissions = new Set(ROLES.viewer.grants.filter(({ permission }) =>
     !denied(permission, { scopeType: "GLOBAL", scopeId: null })).map(({ permission }) => permission));
   for (const grant of live.filter((row) => row.effect === "ALLOW")) {
-    for (const { permission } of grantedBy(grant)) if (permission !== "ops.manage" && !denied(permission, grant)) permissions.add(permission);
+    for (const { permission } of grantedBy(grant)) if (permission !== "ops.manage" && permission !== "feed.manage" && !denied(permission, grant)) permissions.add(permission);
   }
   return { staff, permissions: ALL_PERMISSIONS.filter((permission) => permissions.has(permission)) };
 }
@@ -142,7 +142,7 @@ export function can(actor: Actor, permission: Permission, resource?: Resource): 
   // ADMIN ignores denies. Integrity checks live in the commands, not here.
   if (actor.role === "ADMIN") return allow(ROLES.admin.label, ROLES.admin.labelHi);
 
-  if (permission === "ops.manage") return DENY.noGrant;
+  if (permission === "ops.manage" || permission === "feed.manage") return DENY.noGrant;
 
   const live = actor.grants.filter((g) => isLive(g, clock.now()));
   const denied = live.some(

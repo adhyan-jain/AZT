@@ -1,3 +1,4 @@
+import { appendChanges } from "@/modules/distribution/journal";
 import sanitizeHtml from "sanitize-html";
 import type { Article, ArticleRevision, Prisma, StoryAssignmentRole } from "@/generated/prisma/client";
 import type { Tx } from "@/lib/command";
@@ -281,4 +282,5 @@ export async function publish(
       withdrawReason: null,
     },
   });
+  await appendChanges(tx, { kind: "STORY", objectId: article.id, action: article.publication === "LIVE" ? "UPDATE" : "PUBLISH" });
 }

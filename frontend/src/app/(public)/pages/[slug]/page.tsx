@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ContentBody, ContentPage, ContentState } from "@/components/azt/site-content";
 import { loadSite, loadSitePage } from "@/lib/site-api";
+import { publicMetadata } from "@/lib/metadata";
 import { mediaUrl } from "@/lib/site-content";
 
 const titles: Record<string, string> = { about: "About Us", privacy: "Privacy Policy", "correction-policy": "Correction Policy", "publication-details": "Publication Details" };
@@ -13,8 +14,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = page.seo.title || page.title;
   const description = page.seo.description || site.seo?.description;
   const image = page.seo.picture || site.seo?.picture;
-  return { title, description, alternates: { canonical: slug === "about" ? "/about" : `/pages/${slug}` },
-    openGraph: { title, description, images: image ? [mediaUrl(image)] : undefined } };
+  return publicMetadata(page.slug === "about" ? "/about" : `/pages/${encodeURIComponent(page.slug)}`,
+    title, description, image ? mediaUrl(image) : undefined);
 }
 
 export default async function Page({ params }: Props) {

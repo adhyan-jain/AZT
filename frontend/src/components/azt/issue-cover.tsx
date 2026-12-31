@@ -24,8 +24,10 @@ export default function IssueCover({
     <span className={cn("block border bg-paper", badge ? "border-2 border-newspaper-red" : "border-border-dark", !available && "bg-cream-dark")}>
       {badge && <span className="block bg-newspaper-red px-2 py-1 text-center text-meta font-bold text-white">{badge}</span>}
       {cover ? (
-        // eslint-disable-next-line @next/next/no-img-element -- storage host is deployment config
-        <img src={getImageUrl(cover)} alt="" width={424} height={576} loading="lazy" className="aspect-[212/288] w-full object-cover" />
+        <picture>
+          {edition.coverThumb && <source media="(max-width: 639px) and (max-resolution: 1dppx)" srcSet={edition.coverThumb} />}
+          <img src={getImageUrl(cover)} alt="" width={424} height={576} loading="lazy" className="aspect-[212/288] w-full object-cover" />
+        </picture>
       ) : (
         <span className="flex aspect-[212/288] flex-col items-center justify-center gap-2 p-3 text-center">
           <span className="font-heading text-section text-newspaper-red">{site.name}</span>

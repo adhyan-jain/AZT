@@ -3,7 +3,7 @@ import { ApiError } from "@/lib/errors";
 import { clock } from "@/lib/clock";
 
 const defaults = {
-  id: 1, version: 1, issueDay: 13, ocrWorkers: 2, cacheDays: 30, cachePruneLimit: 500,
+  id: 1, version: 1, issueDay: 13, ocrWorkers: 2, cacheDays: 30, analyticsDays: 365, cachePruneLimit: 500,
   dailyExtractionJobs: 500, publicAnalytics: true, cmsNotifications: true,
 };
 
@@ -18,6 +18,15 @@ export const dayMs = 86_400_000;
 export const editorialDate = (now: Date) => dayFormat.format(now);
 export const editorialMidnight = (date: string) => new Date(`${date}T00:00:00+05:30`);
 export const dayAfter = (date: Date, days = 1) => new Date(+date + days * dayMs);
+
+export function issueWindow(now: Date, issueDay: number) {
+  const month = new Date(editorialDate(now));
+  const cycle = (offset: number) => editorialMidnight(
+    new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + offset, issueDay)).toISOString().slice(0, 10),
+  );
+  const offset = cycle(0) > now ? -1 : 0;
+  return { start: cycle(offset), end: cycle(offset + 1) };
+}
 
 export async function reserveExtraction(db: Tx, pages: number) {
   const { dailyExtractionJobs } = await settings(db);

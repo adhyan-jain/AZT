@@ -33,7 +33,7 @@ export async function fetchSubject(kind: string, slug: string, page: string) {
   return res.json();
 }
 
-export async function fetchArticles(params?: { editionId?: string; regionId?: string; communityId?: string; featured?: boolean; limit?: number; page?: number; ids?: string; collection?: string }) {
+export async function fetchArticles(params?: { editionId?: string; regionId?: string; communityId?: string; featured?: boolean; limit?: number; page?: number; ids?: string; collection?: string; order?: "published"; recent?: "true" }) {
   const searchParams = new URLSearchParams();
   for (const [key, value] of Object.entries(params ?? {})) if (value) searchParams.set(key, String(value));
   return read(`/articles?${searchParams.toString()}`);
@@ -176,7 +176,7 @@ export const api = {
   post: <T = unknown>(path: string, data?: unknown, options?: RequestOptions) => apiRequest<T>("POST", path, data, options),
   put: <T = unknown>(path: string, data?: unknown, options?: RequestOptions) => apiRequest<T>("PUT", path, data, options),
   patch: <T = unknown>(path: string, data?: unknown) => apiRequest<T>("PATCH", path, data),
-  delete: <T = unknown>(path: string, data?: unknown) => apiRequest<T>("DELETE", path, data),
+  delete: <T = unknown>(path: string, data?: unknown, options?: RequestOptions) => apiRequest<T>("DELETE", path, data, options),
 };
 
 export async function uploadFile(

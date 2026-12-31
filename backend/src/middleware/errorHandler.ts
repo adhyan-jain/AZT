@@ -18,6 +18,7 @@ function toApiError(err: any): ApiError {
     if (err.code === "P2002") return new ApiError("CONFLICT", "That value already exists", "यह पहले से मौजूद है");
     if (err.code === "P2025") return new ApiError("NOT_FOUND");
     if (err.code === "P2003") return new ApiError("VALIDATION", "A referenced record does not exist");
+    if (err.code === "P2034") return new ApiError("CONFLICT", "Another change is in progress. Try again.", "साथ में एक और बदलाव हो रहा है। फिर कोशिश करें।");
   }
   if (err instanceof Prisma.PrismaClientValidationError) return new ApiError("VALIDATION");
   // body-parser errors carry a `type` and a 4xx status.
@@ -26,10 +27,13 @@ function toApiError(err: any): ApiError {
 }
 
 export function errorHandler(err: any, req: Request, res: Response, next: NextFunction) {
-  if (res.headersSent) return next(new ApiError("INTERNAL"));
   const apiError = toApiError(err);
   if (apiError.code === "INTERNAL") {
-    log("error", "api.request.failed", { method: req.method, route: req.baseUrl + (req.route?.path ?? ""), code: apiError.code });
+    log("error", "api.request.failed", {
+      method: req.method, route: req.baseUrl + (req.route?.path ?? ""), code: apiError.code, status: apiError.status,
+      ...(err instanceof Prisma.PrismaClientKnownRequestError ? { databaseCode: err.code } : {}),
+    });
   }
+  if (res.headersSent) return next(new ApiError("INTERNAL"));
   res.status(apiError.status).json(apiError.toBody());
 }

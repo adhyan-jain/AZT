@@ -6,6 +6,9 @@ export interface Edition {
   endDate: string;
   pdfUrl: string;
   coverImage: string;
+  coverThumb?: string | null;
+  shareImage?: string | null;
+  releasedAt?: string | null;
   description: string;
   createdAt: string;
   /** Issues published through the upload pipeline have pages instead of a pdfUrl. */
@@ -23,6 +26,9 @@ export interface Article {
   excerpt: string;
   content: string;
   featuredImage: string;
+  shareImage?: string | null;
+  firstPublishedAt?: string | null;
+  releasedAt?: string | null;
   imageAlt?: string | null;
   imageCredit?: string | null;
   imageCaption?: string | null;
@@ -32,7 +38,6 @@ export interface Article {
   standalone: boolean;
   createdAt: string;
   updatedAt: string;
-  releasedAt?: string | null;
   correctionNote?: string | null;
   editionId: string;
   score: number;

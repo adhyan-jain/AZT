@@ -60,6 +60,7 @@ export function defaultStart(now: Date = new Date()) {
 
 export const pageCount = (e: Edition) => e.pageCount ?? e.pages?.length ?? 0;
 
-export const hasDigitalCopy = (e: Edition) => !!(e.pdfUrl || pageCount(e) || e.publication === "LIVE");
+export const hasDigitalCopy = (e: Edition) => e.printAvailable ?? !!(e.pdfUrl || pageCount(e) || e.publication === "LIVE");
 
-export const coverUrl = (e: Edition) => e.coverImage || (!e.pdfUrl && hasDigitalCopy(e) ? `/editions/${e.slug}/cover` : "");
+export const coverUrl = (e: Edition) => e.printAvailable === false ? ""
+  : e.coverImage || (!e.pdfUrl && hasDigitalCopy(e) ? `/editions/${e.slug}/cover` : "");

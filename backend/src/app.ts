@@ -27,6 +27,8 @@ import { adminAnalyticsRouter, analyticsRouter } from "@/modules/analytics/route
 import { notificationsRouter } from "@/modules/notifications/routes";
 import { deskRouter, operationsRouter } from "@/modules/operations/routes";
 
+import { distributionRouter, feedTokensRouter } from "@/modules/distribution/routes";
+
 export function createApp() {
   const app = express();
   app.disable("x-powered-by");
@@ -89,6 +91,8 @@ export function createApp() {
   app.use("/api/admin/analytics", adminAnalyticsRouter);
   app.use("/api/admin/notifications", notificationsRouter);
   app.use("/api/admin/operations", operationsRouter);
+  app.use("/api/v1", distributionRouter);
+  app.use("/api/admin/feed-tokens", feedTokensRouter);
   app.use("/api/admin", deskRouter);
   app.use("/api/admin", adminRouter);
   app.use("/api/media", mediaRouter);

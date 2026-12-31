@@ -47,9 +47,10 @@ const viewer: UserActor = { type: "user", id: 10, role: "VIEWER", status: "ACTIV
 it.each(ALL_PERMISSIONS)("%s allows its authorized actor and denies an unauthorized actor", (permission) => {
   const readerRight = ROLES.viewer.grants.some((grant) => grant.permission === permission);
   const grant: Grant = { permission, roleKey: null, scopeType: "REGION", scopeId: "1", expiresAt: null, revokedAt: null, effect: "ALLOW" };
-  if (permission === "ops.manage") {
+  if (permission === "ops.manage" || permission === "feed.manage") {
     expect(can({ ...viewer, role: "ADMIN" }, permission).allowed).toBe(true);
     expect(can({ ...viewer, grants: [grant] }, permission, { regionIds: [1] }).allowed).toBe(false);
+    expect(can({ ...viewer, grants: [{ ...grant, scopeType: "GLOBAL", scopeId: null }] }, permission).allowed).toBe(false);
   } else if (readerRight) {
     expect(can(viewer, permission, { ownerId: viewer.id }).allowed).toBe(true);
     expect(can({ ...viewer, grants: [{ ...grant, effect: "DENY" }] }, permission, { ownerId: viewer.id, regionIds: [1] }).allowed).toBe(false);

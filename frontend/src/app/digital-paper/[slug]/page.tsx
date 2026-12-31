@@ -4,9 +4,10 @@ import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { EmptyState } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
 import { buttonClass } from "@/components/ui/button";
-import { fetchEdition } from "@/lib/api";
-import { loadCurrentIssue, loadEditions } from "@/lib/content";
+import { errorStatus, fetchEdition } from "@/lib/api";
+import { loadCurrentIssue } from "@/lib/content";
 import { hasDigitalCopy, issueRange } from "@/lib/issues";
+import { issuePath, publicMetadata } from "@/lib/metadata";
 import { issueLinks, site } from "@/lib/nav";
 import type { Article, Edition } from "@/types";
 import EpaperViewerClient from "./EpaperViewerClient";
@@ -20,21 +21,18 @@ async function loadEdition(slug: string): Promise<(Edition & { articles?: IssueS
     return (await fetchEdition(slug)).data ?? null;
   } catch (err) {
     unstable_rethrow(err);
-    // The list still loading means the service is up and this slug is unknown.
-    const editions = await loadEditions();
-    return editions && !editions.some((e) => e.slug === decodeURIComponent(slug)) ? null : "failed";
+    return errorStatus(err) === 404 ? null : "failed";
   }
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const edition = slug === "current" ? null : await loadEdition(slug);
-  if (!edition || edition === "failed") return { title: "अंक" };
-  return {
-    title: `अंक ${issueRange(edition)}`,
-    description: `${site.name} का ${issueRange(edition)} का अंक ऑनलाइन पढ़ें।`,
-    alternates: { canonical: `/digital-paper/${edition.slug}` },
-  };
+  if (!edition || edition === "failed" || !hasDigitalCopy(edition)) {
+    return { title: "Issue", robots: { index: false, follow: false } };
+  }
+  const range = issueRange(edition);
+  return publicMetadata(issuePath(edition.slug), range, edition.description || `${site.name} का ${range} का अंक ऑनलाइन पढ़ें।`, edition.shareImage);
 }
 
 function Message({ children }: { children: React.ReactNode }) {

@@ -95,6 +95,7 @@ async function stream(req: Request, res: Response, { key, type, cache, downloadN
     "Accept-Ranges": "bytes",
     ETag: etag,
   });
+  if (cache === "private, no-store") res.set("X-Robots-Tag", "noindex");
   if (type === "application/pdf") {
     res.set("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(downloadName)}`);
   }

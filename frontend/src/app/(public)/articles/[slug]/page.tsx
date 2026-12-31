@@ -11,6 +11,7 @@ import { StoryList, storyKicker } from "@/components/azt/story-item";
 import TextSizer from "@/components/azt/text-sizer";
 import { buttonClass } from "@/components/ui/button";
 import { errorStatus, fetchArticle, getImageUrl } from "@/lib/api";
+import { canonicalUrl, jsonLdText, publicMetadata, storyPath } from "@/lib/metadata";
 import { loadArticles } from "@/lib/content";
 import { formatDate, issueRange } from "@/lib/issues";
 import { correction, site } from "@/lib/nav";
@@ -41,27 +42,21 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
   const { slug } = await params;
   const [article, { seo }] = await Promise.all([loadArticle(slug), loadSite()]);
   // Nothing about a withdrawn story goes into the page head.
-  if (article === "withdrawn") return { title: withdrawnTitle, robots: { index: false } };
-  if (typeof article === "string") return { title: "खबर नहीं मिली" };
+  if (article === "withdrawn") return { title: withdrawnTitle, robots: { index: false, follow: false }, openGraph: null, twitter: null };
+  if (typeof article === "string") return { title: "खबर नहीं मिली", robots: { index: false } };
 
-  const images = article.featuredImage ? [getImageUrl(article.featuredImage)] : seo?.picture ? [mediaUrl(seo.picture)] : undefined;
+  const picture = article.shareImage ?? (seo?.picture ? mediaUrl(seo.picture) : undefined);
+  const metadata = publicMetadata(storyPath(article.slug), article.title, article.excerpt, picture);
   return {
-    title: article.title,
-    description: article.excerpt,
-    alternates: { canonical: `/articles/${article.slug}` },
+    ...metadata,
     openGraph: {
-      title: article.title,
-      description: article.excerpt,
-      images,
-      type: "article",
-      publishedTime: article.createdAt,
-      modifiedTime: article.releasedAt ?? article.updatedAt,
-      locale: "hi_IN",
-      siteName: site.name,
+      ...metadata.openGraph, type: "article",
+      publishedTime: article.firstPublishedAt ?? undefined,
+      modifiedTime: article.releasedAt ?? undefined,
     },
     twitter: {
-      card: "summary_large_image",
-      images,
+      card: picture ? "summary_large_image" : "summary",
+      images: picture ? [picture] : undefined,
       title: article.title,
       description: article.excerpt,
     },
@@ -110,14 +105,17 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
   const modified = article.releasedAt ?? article.updatedAt;
   const updated = formatDate(modified) !== formatDate(article.createdAt);
 
-  // JSON-LD structured data for SEO
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "NewsArticle",
     headline: article.title,
     description: article.excerpt,
-    datePublished: article.createdAt,
-    dateModified: modified,
+    url: canonicalUrl(storyPath(article.slug)),
+    mainEntityOfPage: canonicalUrl(storyPath(article.slug)),
+    datePublished: article.firstPublishedAt ?? undefined,
+    dateModified: article.releasedAt ?? undefined,
+    author: article.author ? { name: article.author } : undefined,
+    image: article.shareImage ? canonicalUrl(article.shareImage) : undefined,
     publisher: { "@type": "Organization", name: site.name },
     inLanguage: "hi",
   };
@@ -126,7 +124,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
     <div className="page-wrap py-4">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
+        dangerouslySetInnerHTML={{ __html: jsonLdText(jsonLd) }}
       />
       <Breadcrumb
         items={[

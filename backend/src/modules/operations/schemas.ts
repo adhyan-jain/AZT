@@ -20,6 +20,7 @@ export const extractionSettings = z.strictObject({
   issueDay: z.number().int().min(1).max(28),
   ocrWorkers: z.number().int().min(1).max(8),
   cacheDays: z.number().int().min(1).max(365),
+  analyticsDays: z.number().int().min(1).max(365).optional(),
   cachePruneLimit: z.number().int().min(1).max(10000),
   dailyExtractionJobs: z.number().int().min(1).max(10000),
   publicAnalytics: z.boolean(),

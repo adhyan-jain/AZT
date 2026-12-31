@@ -15,10 +15,16 @@ import LeadingActions from "@/components/shell/leading-actions";
 import { buttonClass } from "@/components/ui/button";
 import { loadArticles, loadCurrentIssue } from "@/lib/content";
 import { formatDate, issueRange, lastDay } from "@/lib/issues";
+import { publicMetadata } from "@/lib/metadata";
 import { navGroups, site, submitNews } from "@/lib/nav";
+import { mediaUrl } from "@/lib/site-content";
 import type { Article } from "@/types";
 
-export const metadata: Metadata = { alternates: { canonical: "/" } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { seo } = await loadSite();
+  const { alternates, openGraph } = publicMetadata("/", seo?.title || site.name, seo?.description, seo?.picture ? mediaUrl(seo.picture) : undefined);
+  return { alternates, openGraph };
+}
 
 /** Stories for one community/locality block, with that group's topic links as a rail. */
 function TopicSection({ title, articles, groups }: { title: string; articles: Article[]; groups: typeof navGroups }) {

@@ -5,11 +5,31 @@ import { EmptyState } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
 import { buttonClass } from "@/components/ui/button";
 import { errorStatus, fetchSubject } from "@/lib/api";
+import { publicMetadata } from "@/lib/metadata";
 import { readHighlights, resultHref } from "@/lib/search-highlight";
 import { subjectHref, subjectKinds, type SubjectKind, type SubjectOption } from "@/lib/subjects";
 
-export const metadata = { title: "News" };
 type Landing = SubjectOption & { description: string; nameEn: string; descriptionEn: string; stories: { id: number; slug: string; title: string; excerpt: string | null }[]; hasMore: boolean };
+
+export async function generateMetadata({ params, searchParams }: {
+  params: Promise<{ kind: string; slug: string }>; searchParams: Promise<{ page?: string }>;
+}) {
+  const { kind, slug } = await params;
+  const key = (Object.keys(subjectKinds) as SubjectKind[]).find((value) => subjectKinds[value].path === kind);
+  if (!key) return { title: "News", robots: { index: false } };
+  try {
+    const page = Math.min(1000, Math.max(1, Number.parseInt((await searchParams).page ?? "", 10) || 1));
+    const { data } = await fetchSubject(key, slug, String(page));
+    if (data) {
+      const item: Landing = data;
+      const path = subjectHref({ kind: key, slug: item.slug });
+      return publicMetadata(page > 1 ? `${path}?page=${page}` : path, item.name, item.description);
+    }
+  } catch (error) {
+    unstable_rethrow(error);
+  }
+  return { title: "News", robots: { index: false } };
+}
 
 export default async function SubjectPage({ params, searchParams }: {
   params: Promise<{ kind: string; slug: string }>; searchParams: Promise<{ page?: string; highlight?: string }>;

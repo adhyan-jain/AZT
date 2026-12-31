@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { clock } from "@/lib/clock";
 import { writeAudit } from "@/lib/command";
 import { claim } from "@/jobs/queue";
+import { pruneAnalytics } from "@/modules/analytics/commands";
 import { purgeMedia } from "@/modules/operations/jobs";
 import { admin, app, prisma, resetDb, signedIn } from "./helpers";
 
@@ -24,6 +25,20 @@ async function draft(id: number, editionId?: number, state: "DRAFT" | "IN_REVIEW
   } });
   return prisma.article.update({ where: { id: article.id }, data: { workingRevisionId: working.id } });
 }
+
+it("applies the saved analytics retention to daily aggregates", async () => {
+  vi.spyOn(clock, "now").mockReturnValue(now);
+  const owner = await admin();
+  const overview = await app().get("/api/admin/operations").set(owner.bearer).expect(200);
+  const { id: _id, ...config } = overview.body.data.config;
+  expect(config.analyticsDays).toBe(365);
+  const saved = await app().put("/api/admin/operations/settings").set(owner.bearer)
+    .send({ ...config, analyticsDays: 2 }).expect(200);
+  expect(saved.body.data.analyticsDays).toBe(2);
+  await prisma.analyticsDaily.createMany({ data: [2, 3].map((age) => ({ date: new Date(+now - age * day), metric: "download" })) });
+  await expect(prisma.$transaction(pruneAnalytics)).resolves.toBe(1);
+  expect(await prisma.analyticsDaily.count()).toBe(1);
+});
 
 it("counts only in-scope dashboard work and omits blocks without permission", async () => {
   vi.spyOn(clock, "now").mockReturnValue(now);

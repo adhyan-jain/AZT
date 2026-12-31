@@ -5,9 +5,18 @@ import { LoadError } from "@/components/azt/retry";
 import { buttonClass } from "@/components/ui/button";
 import { errorStatus, fetchListing } from "@/lib/api";
 import { listingFields, listingKinds, type PublicListing } from "@/lib/directory";
+import { publicMetadata } from "@/lib/metadata";
 import { readHighlights } from "@/lib/search-highlight";
 
-export const metadata = { title: "Directory" };
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  try {
+    const { data } = await fetchListing((await params).slug) as { data: PublicListing };
+    return publicMetadata(`/directory/listings/${encodeURIComponent(data.slug)}`, data.fields.NAME, data.fields.DESCRIPTION, data.photo?.url);
+  } catch (error) {
+    unstable_rethrow(error);
+    return { title: "Directory", robots: { index: false } };
+  }
+}
 
 export default async function ListingPage({ params, searchParams }: {
   params: Promise<{ slug: string }>; searchParams: Promise<{ highlight?: string }>;

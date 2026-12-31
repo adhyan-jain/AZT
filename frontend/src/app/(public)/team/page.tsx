@@ -1,8 +1,9 @@
+import { publicMetadata } from "@/lib/metadata";
 import { ContentPage, ContentState, Picture } from "@/components/azt/site-content";
 import { loadSiteList } from "@/lib/site-api";
 import type { Team } from "@/lib/site-content";
 
-export const metadata = { title: "Our Team" };
+export const metadata = publicMetadata("/team", "Our Team");
 export default async function TeamPage() {
   const members = await loadSiteList<Team>("/team");
   return <ContentPage title="Our Team">

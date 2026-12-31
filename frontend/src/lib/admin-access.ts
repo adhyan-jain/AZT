@@ -19,6 +19,7 @@ const sections: Record<string, readonly string[]> = {
   "/admin/checks": ["revision.view", "site.manage", "event.manage"],
   "/admin/changes": ["audit.read"],
   "/admin/restore": ["draft.edit", "article.purge", "publication.publish", "publication.correct", "event.manage", "site.manage"],
+  "/admin/feed-tokens": ["feed.manage"],
   "/admin/operations": ["ops.manage"],
   "/admin/analytics": ["analytics.aggregate.read"],
   "/admin/imports": ["edition.manage", "extraction.run", "proof.work"],
@@ -37,7 +38,7 @@ const menu = [
   { heading: "Issues", links: ["/admin/editions", "/admin/editions/new", "/admin/checks"] },
   { heading: "Website", links: ["/admin/site", "/admin/pages", "/admin/collections", "/admin/media", "/admin/galleries", "/admin/timeline", "/admin/events"] },
   { heading: "People", links: ["/admin/directory", "/admin/listings", "/admin/subjects", "/admin/users"] },
-  { heading: "System", links: ["/admin/operations", "/admin/analytics"] },
+  { heading: "System", links: ["/admin/operations", "/admin/analytics", "/admin/feed-tokens"] },
 ] as const;
 
 export type AdminMenuHref = (typeof menu)[number]["links"][number];
@@ -48,7 +49,7 @@ const sectionPath = (path: string) => pathname(path).split("/").slice(0, 3).join
 export function canOpenAdmin(path: string, role: Role, access: Access): boolean {
   if (!access.staff) return false;
   if (pathname(path) === "/admin") return true;
-  if (sectionPath(path) === "/admin/operations" && role !== "ADMIN") return false;
+  if (["/admin/operations", "/admin/feed-tokens"].includes(sectionPath(path)) && role !== "ADMIN") return false;
   const permissions = pages[pathname(path).replace(/^\/admin\/articles\/\d+\/revisions$/, "/admin/articles/:id/revisions")] ?? sections[sectionPath(path)];
   return !!permissions && (role === "ADMIN" || permissions.some((key) => access.permissions.includes(key)));
 }
