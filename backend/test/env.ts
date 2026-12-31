@@ -12,6 +12,10 @@ export function loadTestEnv(worker = Number(process.env.VITEST_POOL_ID ?? 1)) {
   Object.assign(process.env, dotenv.parse(readFileSync(path.resolve(__dirname, "../.env.test"))));
   for (const name of ["DATABASE_URL", "DIRECT_URL"]) {
     process.env[name] = process.env[name]!.replace(/_test($|\?)/, `_w${worker}_test$1`);
+    const url = new URL(process.env[name]!);
+    // Throwaway data: waiting for every commit to reach the disk tripled the run time.
+    url.searchParams.set("options", "-c synchronous_commit=off");
+    process.env[name] = url.toString().replace(/\+/g, "%20");
   }
   for (const name of ["S3_BUCKET_NAME", "S3_PUBLIC_URL"]) process.env[name] += `-${worker}`;
   assertLocalEnv();
