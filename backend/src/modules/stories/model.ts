@@ -7,6 +7,8 @@ import { ApiError } from "@/lib/errors";
 import { REVISION_TRANSITIONS } from "@/lib/machines/story";
 import { assertTransition } from "@/lib/machines/transition";
 import { cancel } from "@/jobs/queue";
+import { countMetric } from "@/modules/analytics/commands";
+import { settings } from "@/modules/operations/settings";
 import { can, Resource, UserActor } from "@/policy";
 
 export const storyNotFound = () => new ApiError("NOT_FOUND", "Article not found", "लेख नहीं मिला");
@@ -144,6 +146,12 @@ export async function removalReferences(db: Tx, articleId: number) {
 
 const blocker = (code: string, message: string, messageHi: string) => ({ code, message, messageHi });
 
+export function missingAlt(revision: Pick<Content, "featuredImage" | "imageAlt" | "content">) {
+  const images = (revision.content ?? "").match(/<img\s[^>]*>/gi) ?? [];
+  return Boolean(revision.featuredImage && !revision.imageAlt?.trim())
+    || images.some((tag) => !/\salt\s*=\s*("[^"]*\S[^"]*"|'[^']*\S[^']*')/i.test(tag));
+}
+
 /** What stops a revision from being approved or released. */
 export async function blockers(db: Tx, articleId: number, revision: Content & { id?: number }) {
   const found: (ReturnType<typeof blocker> & { count?: number })[] = [];
@@ -152,11 +160,7 @@ export async function blockers(db: Tx, articleId: number, revision: Content & { 
   if (!plainText(body) && !/<img\s/i.test(body)) {
     found.push(blocker("NO_BODY", "Write the story", "खबर का पाठ लिखें"));
   }
-  const images = body.match(/<img\s[^>]*>/gi) ?? [];
-  if (
-    (revision.featuredImage && !revision.imageAlt?.trim()) ||
-    images.some((tag) => !/\salt\s*=\s*("[^"]*\S[^"]*"|'[^']*\S[^']*')/i.test(tag))
-  ) {
+  if (missingAlt(revision)) {
     found.push(blocker("MISSING_ALT", "Describe every picture (alt text)", "हर तस्वीर का विवरण लिखें"));
   }
   if (await db.articlePageLink.count({ where: { articleId, verified: false } })) {
@@ -238,6 +242,9 @@ export async function publish(
       where: { id: article.liveRevisionId, state: "RELEASED" },
       data: { state: "SUPERSEDED" },
     });
+  }
+  if (article.publication === "LIVE" && (await settings(tx)).publicAnalytics) {
+    await countMetric(tx, "correction", "story", String(article.id));
   }
   await mirror(tx, article.id, revision);
   await tx.article.update({

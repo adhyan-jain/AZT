@@ -69,7 +69,7 @@ def import_page(ctx) -> None:
             if cached and all(cached.get(key) == value for key, value in revision.items()):
                 layout = cached
             else:
-                layout = read_layout(path, number, ctx.settings.cache_dir, sha)
+                layout = read_layout(path, number, ctx.settings.cache_dir, sha, frozenset(), ctx.extraction)
         except (OSError, MemoryError):
             raise
         except Exception as e:
@@ -139,11 +139,12 @@ def _save_crops(ctx, path: str, run_id: int, number: int, boxes: set[tuple]) -> 
         doc.close()
 
 
-def read_layout(path: str, number: int, cache_dir: str | None, sha: str, repeated: set = frozenset()) -> dict:
-    from .extract import extract_page
+def read_layout(path: str, number: int, cache_dir: str | None, sha: str, repeated: set = frozenset(),
+                config=None) -> dict:
+    from .extract import Config, extract_page
     from .pdf import get_page, open_pdf
 
-    result = extract_page(path, number, cache_dir=cache_dir, source_sha256=sha)
+    result = extract_page(path, number, config=config or Config(), cache_dir=cache_dir, source_sha256=sha)
     doc = open_pdf(path)
     page = get_page(doc, number)
     try:
@@ -287,7 +288,7 @@ def assemble(ctx) -> None:
         path, sha = _source(ctx, run["editionFileId"])
         if path:
             for index, (n,) in enumerate(done):
-                before, layouts[index] = layouts[index], read_layout(path, n, ctx.settings.cache_dir, sha, repeated)
+                before, layouts[index] = layouts[index], read_layout(path, n, ctx.settings.cache_dir, sha, repeated, ctx.extraction)
                 _save_crops(ctx, path, run_id, n, _photos(layouts[index]) - _photos(before))
     labels = dict(ctx.con.run('''SELECT "printLabel", min("pageNumber") FROM "EditionPage"
                                 WHERE "fileId" = :id AND "printLabel" IS NOT NULL

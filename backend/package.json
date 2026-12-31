@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.check.json",
     "test": "vitest run",
     "rehearse": "ts-node -r tsconfig-paths/register scripts/with-local-env.ts .env.test ts-node -r tsconfig-paths/register scripts/rehearse-migration.ts",
+    "backup:local": "ts-node -r tsconfig-paths/register scripts/with-local-env.ts .env.development.local ts-node scripts/backup.ts",
     "postinstall": "prisma generate",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "ts-node -r tsconfig-paths/register scripts/with-local-env.ts .env.development.local prisma migrate dev",

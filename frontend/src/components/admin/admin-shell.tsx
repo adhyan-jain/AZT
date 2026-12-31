@@ -1,9 +1,10 @@
 "use client";
 
-import { ArchiveRestore, CalendarDays, Eye, FileUp, History, Images, Inbox, LayoutList, Menu as MenuIcon, Newspaper, PenLine, ScanSearch, Send, Users, type LucideIcon } from "lucide-react";
+import { House, ChartNoAxesColumn, Settings, ArchiveRestore, CalendarDays, Eye, FileUp, History, Images, Inbox, LayoutList, Menu as MenuIcon, Newspaper, PenLine, ScanSearch, Send, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import NotificationBell from "@/components/admin/notification-bell";
 import { OfflineState } from "@/components/admin/page-parts";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { adminMenu, canOpenAdmin, type AdminMenuHref } from "@/lib/admin-access";
@@ -12,6 +13,9 @@ import { site } from "@/lib/nav";
 import { cn } from "@/lib/cn";
 
 const items: Record<AdminMenuHref, { label: string; short?: string; icon: LucideIcon }> = {
+  "/admin": { label: "काम का पन्ना", icon: House },
+  "/admin/operations": { label: "सिस्टम का काम", icon: Settings },
+  "/admin/analytics": { label: "पाठक आँकड़े", icon: ChartNoAxesColumn },
   "/admin/articles": { label: "खबरों की सूची", short: "खबरें", icon: LayoutList },
   "/admin/inbox": { label: "पाठक संदेश", icon: Inbox },
   "/admin/articles/new": { label: "नई खबर", short: "नई खबर", icon: PenLine },
@@ -22,7 +26,7 @@ const items: Record<AdminMenuHref, { label: string; short?: string; icon: Lucide
   "/admin/galleries": { label: "गैलरी और वीडियो", icon: Images },
   "/admin/timeline": { label: "उपलब्धियाँ और टीम", icon: Users },
   "/admin/editions/new": { label: "अंक अपलोड", icon: FileUp },
-  "/admin/checks": { label: "पन्नों की जाँच", short: "जाँच", icon: ScanSearch },
+  "/admin/checks": { label: "अधूरी जानकारी", short: "अधूरी", icon: ScanSearch },
   "/admin/editions": { label: "अंकों की सूची", short: "प्रकाशन", icon: Send },
   "/admin/changes": { label: "बदलाव", icon: History },
   "/admin/directory": { label: "निर्देशिका", icon: Newspaper },
@@ -85,7 +89,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
 
       <div className="hidden bg-charcoal md:block">
       <nav aria-label="संपादन" className="on-dark sticky top-0 h-dvh overflow-y-auto text-white">
-        <p className="px-5 py-3 font-heading text-section">{site.name}</p>
+        <p className="sticky top-0 bg-charcoal px-5 py-3 font-heading text-headline-list">{site.name}</p>
         <Links path={path} />
       </nav>
       </div>
@@ -101,12 +105,13 @@ export default function AdminShell({ children }: { children: ReactNode }) {
             </div>
           </DialogContent>
         </Dialog>
-        <p className="flex-1 px-2 font-heading text-headline-list">संपादन</p>
+        <p className="mr-11 flex-1 px-2 font-heading text-headline-list">संपादन</p>
         <Link href="/" aria-label="वेबसाइट देखें" className="flex size-11 items-center justify-center">
           <Eye aria-hidden />
         </Link>
       </header>
 
+      <NotificationBell />
       <main id="main" className="min-w-0 p-4 pb-24 md:p-7">
         <OfflineState />
         {children}

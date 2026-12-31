@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
+import AnalyticsView from "@/components/azt/analytics-view";
 import Link from "next/link";
 import { EmptyState } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
@@ -54,6 +55,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         <LoadError message="खोज अभी नहीं हो सकी।" />
       ) : found.data.length === 0 ? (
         <EmptyState title="कुछ नहीं मिला" text="दूसरा शब्द लिखें या छाँटना हटाएँ।">
+          {query.q && !query.cursor && <AnalyticsView term={query.q} />}
           <Link href="/search" className={buttonClass("secondary")}>
             सब हटाएँ
           </Link>

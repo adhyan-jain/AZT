@@ -1,3 +1,5 @@
+import { countMetric } from "@/modules/analytics/commands";
+import { settings } from "@/modules/operations/settings";
 import { CommandContext, runCommand, Tx } from "@/lib/command";
 import { ApiError } from "@/lib/errors";
 import { assertCan, authorizeStaff } from "@/lib/authorise";
@@ -203,6 +205,7 @@ export function releaseIssue(session: SessionInfo, id: number, body: unknown, ct
         (!edition.approvedFileId || edition.approvedFileId === edition.liveFileId);
       if (unchanged) throw new ApiError("ILLEGAL_TRANSITION", "This issue is already live", "यह अंक पहले से प्रकाशित है");
       needIssue(actor, edition, "publication.correct");
+      if ((await settings(tx)).publicAnalytics) await countMetric(tx, "correction", "issue", String(id));
     }
     if (!approvalIsValid(edition, files)) {
       throw new ApiError("BLOCKED", undefined, undefined, [

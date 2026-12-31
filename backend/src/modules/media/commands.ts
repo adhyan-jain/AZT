@@ -71,7 +71,7 @@ export async function uploadAsset(
       const asset = previous
         ? await tx.mediaAsset.update({ where: { name }, data: { objectName, version: { increment: 1 } } })
         : await tx.mediaAsset.create({ data: { name, objectName, kind, createdAt } });
-      await tx.mediaVersion.create({ data: { objectName, assetName: name, createdAt } });
+      await tx.mediaVersion.create({ data: { objectName, assetName: name, size: bytes.length, createdAt } });
       return { result: { url: imageUrl(name), data: staffAsset(asset) }, audit: { action, resourceType: "Media", resourceId: name } };
     });
   } catch (error) {

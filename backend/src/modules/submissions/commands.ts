@@ -1,3 +1,5 @@
+import { countMetric } from "@/modules/analytics/commands";
+import { settings } from "@/modules/operations/settings";
 import { randomBytes, randomInt } from "node:crypto";
 import type { Prisma, Submission, SubmissionDirection, SubmissionState } from "@/generated/prisma/client";
 import { assertCan } from "@/lib/authorise";
@@ -28,7 +30,7 @@ const audit = (action: string, item: Pick<Submission, "id" | "state">) => ({
   action, resourceType: "Submission", resourceId: item.id, diff: { state: item.state },
 });
 
-export async function create(raw: unknown, files: Express.Multer.File[], ctx: CommandContext) {
+export async function create(raw: unknown, files: Express.Multer.File[], ctx: CommandContext, privateSignal = false) {
   const input = createInput.parse(raw);
   const now = clock.now();
   const duration = now.getTime() - Number(input.startedAt);
@@ -74,6 +76,7 @@ export async function create(raw: unknown, files: Express.Multer.File[], ctx: Co
         },
         select: { id: true, state: true, reference: true },
       });
+      if (row.state === "RECEIVED" && data.kind !== "ADVERTISING" && !privateSignal && (await settings(tx)).publicAnalytics) await countMetric(tx, "submission", "kind", data.kind);
       return { result: { reference: row.reference }, audit: audit("submission.receive", row) };
     });
     return { ...saved, followUpCode };

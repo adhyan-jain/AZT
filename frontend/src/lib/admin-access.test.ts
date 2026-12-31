@@ -51,13 +51,13 @@ test("opens the inbox and its detail pages to submissions and lead staff", () =>
 test("conceals admin pages from readers and chooses staff landing pages", () => {
   assert.deepEqual(decide(200, session(), "/admin"), { kind: "missing" });
   assert.deepEqual(decide(200, { ...session("ADMIN"), access: { staff: false, permissions: [] } }, "/admin"), { kind: "missing" });
-  assert.deepEqual(decide(200, session("ADMIN"), "/admin"), { kind: "redirect", location: "/admin/articles" });
+  assert.deepEqual(decide(200, session("ADMIN"), "/admin"), { kind: "allow" });
   const manager = { ...session(), access: staff("user.manage") };
-  assert.deepEqual(decide(200, manager, "/admin"), { kind: "redirect", location: "/admin/users" });
+  assert.deepEqual(decide(200, manager, "/admin"), { kind: "allow" });
   assert.deepEqual(decide(200, manager, "/admin/users"), { kind: "allow" });
   assert.deepEqual(decide(200, manager, "/admin/editions"), { kind: "forbidden" });
   assert.deepEqual(decide(200, manager, "/admin/unknown"), { kind: "missing" });
-  assert.deepEqual(decide(200, { ...manager, access: staff("analytics.aggregate.read") }, "/admin"), { kind: "forbidden" });
+  assert.deepEqual(decide(200, { ...manager, access: staff("analytics.aggregate.read") }, "/admin"), { kind: "allow" });
 });
 
 test("fails closed on backend errors and malformed session answers", () => {
@@ -103,14 +103,31 @@ test("site desks require site.manage even for staff who can upload story picture
 
 test("groups the menu and keeps each link scoped while leaving the bin in the story list", () => {
   const full = adminMenu("ADMIN", sessionAccess("ADMIN"));
-  assert.deepEqual(full.map(({ heading }) => heading), ["खबरें", "अंक", "वेबसाइट", "लोग"]);
+  assert.deepEqual(full.map(({ heading }) => heading), ["मेरा काम", "खबरें", "अंक", "वेबसाइट", "लोग", "सिस्टम"]);
   assert.ok(full.every(({ links }) => !links.some((href) => href.startsWith("/admin/articles/bin"))));
   assert.deepEqual(adminMenu("VIEWER", staff("draft.edit", "edition.assign", "user.manage")), [
-    { heading: "खबरें", links: ["/admin/articles"] },
+    { heading: "मेरा काम", links: ["/admin"] },
+    { heading: "खबरें", links: ["/admin/articles", "/admin/restore"] },
     { heading: "अंक", links: ["/admin/editions"] },
     { heading: "लोग", links: ["/admin/users"] },
   ]);
   assert.deepEqual(adminMenu("VIEWER", staff("site.manage")), [
+    { heading: "मेरा काम", links: ["/admin"] },
+    { heading: "खबरें", links: ["/admin/restore"] },
+    { heading: "अंक", links: ["/admin/checks"] },
     { heading: "वेबसाइट", links: ["/admin/site", "/admin/pages", "/admin/collections", "/admin/media", "/admin/galleries", "/admin/timeline"] },
   ]);
+});
+
+test("guards the operations, analytics, audit, checks and restore desks", () => {
+  const paths = {
+    changes: "audit.read", checks: "revision.view", restore: "event.manage", analytics: "analytics.aggregate.read",
+  };
+  for (const [section, permission] of Object.entries(paths)) {
+    assert.ok(canOpenAdmin(`/admin/${section}`, "VIEWER", staff(permission)));
+    assert.equal(canOpenAdmin(`/admin/${section}`, "VIEWER", staff("user.manage")), false);
+  }
+  assert.ok(canOpenAdmin("/admin", "VIEWER", staff("analytics.aggregate.read")));
+  assert.ok(canOpenAdmin("/admin/operations", "ADMIN", sessionAccess("ADMIN")));
+  assert.equal(canOpenAdmin("/admin/operations", "VIEWER", staff("ops.manage")), false);
 });

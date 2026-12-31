@@ -32,6 +32,7 @@ interface PDFViewerInnerProps {
   onSelectPage: (page: number) => void;
   onLoadSuccess: (numPages: number) => void;
   onLoadError: () => void;
+  onPageReady: (page: number) => void;
 }
 
 export default function PDFViewerInner({
@@ -42,6 +43,7 @@ export default function PDFViewerInner({
   onSelectPage,
   onLoadSuccess,
   onLoadError,
+  onPageReady,
 }: PDFViewerInnerProps) {
   const [progress, setProgress] = useState<{ loaded: number; total: number } | null>(null);
   const [numPages, setNumPages] = useState(0);
@@ -98,7 +100,8 @@ export default function PDFViewerInner({
         className="order-1 flex min-h-[60dvh] min-w-0 lg:min-h-0 flex-1 overflow-auto bg-charcoal-light p-3 lg:order-none"
       >
         <div className="m-auto h-fit">
-          <Page pageNumber={pageNumber} width={fit * zoom} renderTextLayer renderAnnotationLayer />
+          <Page pageNumber={pageNumber} width={fit * zoom} renderTextLayer renderAnnotationLayer
+            onRenderSuccess={() => onPageReady(pageNumber)} />
         </div>
       </div>
       <div className="order-3 flex lg:order-none">{aside}</div>

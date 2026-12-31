@@ -14,9 +14,11 @@ const sections: Record<string, readonly string[]> = {
   "/admin/collections": ["site.manage"],
   "/admin/galleries": ["site.manage"],
   "/admin/timeline": ["site.manage"],
-  "/admin/checks": ["proof.work"],
+  "/admin/checks": ["revision.view", "site.manage", "event.manage"],
   "/admin/changes": ["audit.read"],
-  "/admin/restore": ["publication.correct"],
+  "/admin/restore": ["draft.edit", "article.purge", "publication.publish", "publication.correct", "event.manage", "site.manage"],
+  "/admin/operations": ["ops.manage"],
+  "/admin/analytics": ["analytics.aggregate.read"],
   "/admin/imports": ["edition.manage", "extraction.run", "proof.work"],
 };
 
@@ -28,10 +30,12 @@ const pages: Record<string, readonly string[]> = {
 };
 
 const menu = [
+  { heading: "मेरा काम", links: ["/admin"] },
   { heading: "खबरें", links: ["/admin/articles", "/admin/articles/new", "/admin/inbox", "/admin/changes", "/admin/restore"] },
   { heading: "अंक", links: ["/admin/editions", "/admin/editions/new", "/admin/checks"] },
   { heading: "वेबसाइट", links: ["/admin/site", "/admin/pages", "/admin/collections", "/admin/media", "/admin/galleries", "/admin/timeline", "/admin/events"] },
   { heading: "लोग", links: ["/admin/directory", "/admin/users"] },
+  { heading: "सिस्टम", links: ["/admin/operations", "/admin/analytics"] },
 ] as const;
 
 export type AdminMenuHref = (typeof menu)[number]["links"][number];
@@ -41,6 +45,8 @@ const sectionPath = (path: string) => pathname(path).split("/").slice(0, 3).join
 
 export function canOpenAdmin(path: string, role: Role, access: Access): boolean {
   if (!access.staff) return false;
+  if (pathname(path) === "/admin") return true;
+  if (sectionPath(path) === "/admin/operations" && role !== "ADMIN") return false;
   const permissions = pages[pathname(path).replace(/^\/admin\/articles\/\d+\/revisions$/, "/admin/articles/:id/revisions")] ?? sections[sectionPath(path)];
   return !!permissions && (role === "ADMIN" || permissions.some((key) => access.permissions.includes(key)));
 }
@@ -83,10 +89,7 @@ export function decide(status: number, me: unknown, path: string): Decision {
   const rights = sessionAccess(role, access);
   if (!rights.staff) return { kind: "missing" };
 
-  if (pathname(path) === "/admin") {
-    const location = firstAdminSection(role, rights);
-    return location ? { kind: "redirect", location } : { kind: "forbidden" };
-  }
+  if (pathname(path) === "/admin") return { kind: "allow" };
   if (!Object.hasOwn(sections, sectionPath(path))) return { kind: "missing" };
   return { kind: canOpenAdmin(path, role, rights) ? "allow" : "forbidden" };
 }

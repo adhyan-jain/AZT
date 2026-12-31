@@ -240,3 +240,9 @@ GRANT DELETE ON "Candidate", "CandidateBlock" TO azt_worker;
 GRANT USAGE ON SEQUENCE "Job_id_seq", "EditionPage_id_seq", "ImportRun_id_seq", "ImportPage_id_seq",
   "Candidate_id_seq", "CandidateBlock_id_seq" TO azt_worker;
 ```
+
+## Operations jobs
+
+The API records its heartbeat and queues one `analytics.retention` job per Indian calendar day. It also records newly dead jobs for CMS notifications. The extraction worker reports its heartbeat during idle polling and active jobs, and samples cache bytes and file counts when it returns to polling.
+
+`operations.cache.prune` is handled by the extraction worker. It removes up to the requested limit of old extraction cache files. `operations.media.purge` is handled by the API worker, which checks for references and recent writes before deleting. These jobs are created through the operations desk. The job payload and raw errors stay private.

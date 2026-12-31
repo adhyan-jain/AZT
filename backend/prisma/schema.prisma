@@ -43,6 +43,8 @@ model User {
   annotations RevisionAnnotation[]
   storyFilters StoryFilter[]
   siteRevisions SiteRevision[]
+  cmsNotifications CmsNotification[]
+  cmsNotificationPreferences CmsNotificationPreference[]
 }
 
 model DirectoryRelease {
@@ -425,6 +427,7 @@ model Job {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @default(now()) @updatedAt
   finishedAt  DateTime?
+  deadNotifiedAt DateTime?
 
   @@index([status, runAfter])
 }
@@ -900,6 +903,7 @@ model EventAsset {
   eventId   Int
   event     Event          @relation("EventAssets", fields: [eventId], references: [id])
   kind      EventAssetKind
+  size      Int?
   createdAt DateTime       @default(now())
   coverOf   Event?         @relation("EventCover")
   photo     EventPhoto?
@@ -1112,6 +1116,7 @@ model MediaAsset {
   credit          String @default("")
   rights          String @default("")
   rightsExpiresAt DateTime?
+  purgedAt        DateTime?
   focalX          Float @default(0.5)
   focalY          Float @default(0.5)
   archivedAt      DateTime?
@@ -1138,6 +1143,7 @@ enum MediaKind {
 
 model MediaVersion {
   objectName String @id
+  size       Int?
   assetName  String
   asset      MediaAsset @relation(fields: [assetName], references: [name])
   createdAt  DateTime @default(now())
@@ -1223,4 +1229,71 @@ model SiteLinkCheck {
   createdAt DateTime @default(now())
   checked   Int
   broken    Json
+}
+
+model AnalyticsDaily {
+  date        DateTime @db.Date
+  metric      String
+  subjectType String   @default("")
+  subjectId   String   @default("")
+  count       Int      @default(0)
+
+  @@id([date, metric, subjectType, subjectId])
+}
+
+enum NotificationKind {
+  ASSIGNED
+  RETURNED
+  APPROVED
+  JOB_FAILED
+  SCHEDULE_FAILED
+}
+
+model CmsNotification {
+  id           Int              @id @default(autoincrement())
+  userId       Int
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind         NotificationKind
+  source       String
+  resourceType String
+  resourceId   Int
+  createdAt    DateTime         @default(now())
+  readAt       DateTime?
+
+  @@unique([userId, kind, source])
+  @@index([userId, readAt, id])
+}
+
+model CmsNotificationPreference {
+  userId  Int
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind    NotificationKind
+  enabled Boolean          @default(true)
+
+  @@id([userId, kind])
+}
+
+model OperationsSettings {
+  id                  Int     @id
+  version             Int     @default(1)
+  issueDay            Int     @default(13)
+  ocrWorkers          Int     @default(2)
+  cacheDays           Int     @default(30)
+  cachePruneLimit     Int     @default(500)
+  dailyExtractionJobs Int     @default(500)
+  publicAnalytics     Boolean @default(true)
+  cmsNotifications    Boolean @default(true)
+}
+
+model WorkerStatus {
+  kind         String   @id
+  heartbeatAt  DateTime
+  cacheBytes   BigInt?
+  cacheEntries Int?
+  cacheAt      DateTime?
+}
+
+model ExtractionUsage {
+  date  DateTime @id @db.Date
+  pages Int      @default(0)
 }

@@ -1,3 +1,4 @@
+import { privacySignal } from "@/modules/analytics/routes";
 import { randomUUID } from "node:crypto";
 import { Router, type Request, type RequestHandler } from "express";
 import { commandContext } from "@/lib/command";
@@ -23,7 +24,7 @@ export function submissionsRouter() {
   const followUpRate = limitRequests("submissions-follow-up", 10, { windowMs: 15 * 60_000 });
   router.use(privateResponse);
   router.post("/", intakeRate, asyncHandler(async (req, res) => {
-    const data = await withMultipart(req, res, (files) => create(req.body, files, ctx(req)));
+    const data = await withMultipart(req, res, (files) => create(req.body, files, ctx(req), privacySignal(req)));
     res.status(201).json({ data });
   }));
   router.post("/lookup", followUpRate, asyncHandler(async (req, res) => {

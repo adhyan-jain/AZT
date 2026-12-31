@@ -1,6 +1,7 @@
 "use client";
 
 import { Upload } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { EmptyState, ErrorState, LoadingState, NoAccess, Notice, PageHeader } from "@/components/admin/page-parts";
 import { AssetGrid, Choice, Line, Paragraph, SearchBox, fieldErrors, ist, localInput, mediaDesk, mediaKinds, siteDesk, useDesk, type MediaKind } from "@/components/admin/site-fields";
@@ -202,14 +203,20 @@ function Focus({ label, value, onChange }: { label: string; value: number; onCha
 }
 
 const states = [
+  { value: "all", label: "सभी फ़ाइलें" },
   { value: "active", label: "सभी चालू फ़ाइलें" }, { value: "archived", label: "छिपाई हुई" },
   { value: "expired", label: "जिनकी अनुमति खत्म हुई" }, { value: "revoked", label: "हटाई हुई" },
 ];
 
 export default function MediaDeskPage() {
+  const name = useSearchParams().get("q") ?? "";
+  return <MediaDesk key={name} name={name} />;
+}
+
+function MediaDesk({ name }: { name: string }) {
   const { user, access } = useAuth();
   const upload = user?.role === "ADMIN" || access.permissions.includes("media.upload");
-  const [filters, setFilters] = useState({ q: "", state: "active", kind: "" });
+  const [filters, setFilters] = useState({ q: name, state: name ? "all" : "active", kind: "" });
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Asset>();
   const [dirty, setDirty] = useState(false);
@@ -225,7 +232,7 @@ export default function MediaDeskPage() {
     <div className="space-y-4">
       {upload && <UploadMany onDone={reload} />}
       <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
-        <SearchBox label="नाम या कैप्शन से खोजें" onSearch={(q) => filter({ q })} />
+        <SearchBox label="नाम या कैप्शन से खोजें" initial={filters.q} onSearch={(q) => filter({ q })} />
         <Choice label="किस तरह की" value={filters.kind} onChange={(e) => filter({ kind: e.target.value })}
           options={[{ value: "", label: "सभी" }, ...Object.entries(mediaKinds).map(([value, label]) => ({ value, label }))]} />
         <Choice label="कौन सी" value={filters.state} onChange={(e) => filter({ state: e.target.value })} options={states} />

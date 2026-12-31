@@ -9,6 +9,7 @@ import { assertVersion, authorizeIssue, fileNotFound, issueAssignments, needIssu
 import { sha256 } from "@/lib/crypto";
 import type { SessionInfo } from "@/modules/auth/session";
 import { imageUrl } from "@/modules/media/store";
+import { reserveExtraction } from "@/modules/operations/settings";
 import { need as needStory, newArticle } from "@/modules/stories/commands";
 import { storyAccessWhere } from "@/modules/stories/access";
 import { contentOf, lockArticle, storyNotFound, storyViewDecision } from "@/modules/stories/model";
@@ -96,6 +97,7 @@ export function createRun(session: SessionInfo, fileId: number, ctx: CommandCont
     if (active) throw alreadyRunning(active);
 
     const numbers = Array.from({ length: file.pageCount! }, (_, i) => i + 1);
+    await reserveExtraction(tx, numbers.length);
     const run = await tx.importRun.create({
       data: {
         editionFileId: fileId,
@@ -151,6 +153,7 @@ export function retryRun(session: SessionInfo, id: number, ctx: CommandContext) 
       where: { id: { in: pages.map((p) => p.id) } },
       data: { state: "PENDING", error: null },
     });
+    if (pages.length) await reserveExtraction(tx, pages.length);
     for (const p of pages) await enqueue(tx, { ...pageJob(id, p.pageNumber), createdById: actor.id });
     if (!pages.length) {
       if (run.state === "PARTIAL") throw blocked("There are no failed pages", "कोई विफल पन्ना नहीं है");

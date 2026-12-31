@@ -323,6 +323,24 @@ export function unschedule(session: SessionInfo, id: number, body: unknown, ctx:
 }
 
 export function release(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
+  if (body && typeof body === "object" && "restore" in body) {
+    const input = schemas.republishInput.parse(body);
+    return storyCommand("article.republish", session, id, input, ctx, "publication.publish", async (tx, article) => {
+      if (article.publication !== "WITHDRAWN") throw new ApiError("ILLEGAL_TRANSITION");
+      assertTransition(ARTICLE_TRANSITIONS, article.publication, "LIVE");
+      const revision = article.liveRevisionId && await tx.articleRevision.findFirst({
+        where: { id: article.liveRevisionId, articleId: id, state: "RELEASED" },
+      });
+      if (!revision || !revision.approvedAt || contentHash(revision) !== revision.contentHash) {
+        throw new ApiError("BLOCKED", undefined, "इस खबर को फिर से मंज़ूर करें");
+      }
+      await assertNoBlockers(tx, id, revision);
+      await mirror(tx, id, revision);
+      await tx.article.update({ where: { id }, data: { publication: "LIVE", isPublished: true, releasedAt: clock.now(),
+        withdrawnAt: null, withdrawReason: null } });
+      return { diff: { publication: { from: "WITHDRAWN", to: "LIVE" }, revisionId: revision.id } };
+    });
+  }
   const input = schemas.releaseInput.parse(body);
   return storyCommand("article.release", session, id, input, ctx, (actor, article, replay) => {
     need(actor, article, ...(replay && !input.correctionNote ? ["publication.publish" as const] : releasePermissions(article)));

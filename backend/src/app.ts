@@ -21,6 +21,9 @@ import { notFound, errorHandler } from "@/middleware/errorHandler";
 import { ApiError } from "@/lib/errors";
 import { isRead, limitRequests } from "@/lib/rateLimit";
 import { readToken } from "@/modules/auth/session";
+import { adminAnalyticsRouter, analyticsRouter } from "@/modules/analytics/routes";
+import { notificationsRouter } from "@/modules/notifications/routes";
+import { deskRouter, operationsRouter } from "@/modules/operations/routes";
 
 export function createApp() {
   const app = express();
@@ -58,7 +61,7 @@ export function createApp() {
       },
     }),
   );
-  app.use("/api", limitRequests("writes", 600, { skip: (req) => isRead(req.method) }));
+  app.use("/api", limitRequests("writes", 600, { skip: (req) => isRead(req.method) || /^\/analytics\/?$/i.test(req.path) }));
   app.use("/api/search", limitRequests("search", 600, { skip: (req) => !isRead(req.method), passOnStoreError: true }));
   app.use(
     ["/api/articles", "/api/editions", "/api/media", "/api/regions", "/api/communities", "/api/categories", "/api/directory"],
@@ -80,6 +83,11 @@ export function createApp() {
   app.use("/api/admin/media", adminMediaRouter);
   app.use("/api/site", publicSiteRouter);
   app.use("/api/admin/story-tags", storyTagsRouter);
+  app.use("/api/analytics", analyticsRouter);
+  app.use("/api/admin/analytics", adminAnalyticsRouter);
+  app.use("/api/admin/notifications", notificationsRouter);
+  app.use("/api/admin/operations", operationsRouter);
+  app.use("/api/admin", deskRouter);
   app.use("/api/admin", adminRouter);
   app.use("/api/media", mediaRouter);
   app.use("/api/search", searchRouter);

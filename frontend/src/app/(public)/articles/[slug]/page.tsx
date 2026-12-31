@@ -17,6 +17,7 @@ import { mediaUrl } from "@/lib/site-content";
 import { articleHtml } from "@/lib/sanitize";
 import { moreStories, withdrawnText, withdrawnTitle } from "@/lib/withdrawn-story";
 import { Article } from "@/types";
+import AnalyticsView from "@/components/azt/analytics-view";
 import ShareActions from "./ShareActions";
 
 interface ArticlePageProps {
@@ -151,7 +152,8 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
 
           <div className="my-4 flex flex-wrap items-center gap-3 border-y border-border-dark py-2">
             <TextSizer />
-            <ShareActions title={article.title} shareText={seo?.shareText} url={`${site.url}/articles/${article.slug}`} />
+            <AnalyticsView storyId={Number(article.id)} />
+            <ShareActions storyId={Number(article.id)} title={article.title} shareText={seo?.shareText} url={`${site.url}/articles/${article.slug}`} />
             {printHref && (
               <Link href={printHref} className={buttonClass("secondary")}>
                 <Newspaper aria-hidden className="size-5" />

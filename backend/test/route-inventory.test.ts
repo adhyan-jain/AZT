@@ -93,6 +93,25 @@ const inventory: Route[] = [
 
   staff("get", "/api/admin/editions", "revision.view", "edition.manage", "file.manage", "extraction.run", "proof.work", "draft.prepare", "edition.assign"),
   staff("get", "/api/admin/editions/:id", "revision.view", "edition.manage", "file.manage", "extraction.run", "proof.work", "draft.prepare", "edition.assign"),
+  publicRoute("post", "/api/analytics"),
+  staff("get", "/api/admin/dashboard"),
+  staff("get", "/api/admin/changes", "audit.read"),
+  staff("get", "/api/admin/changes/export.csv", "audit.read"),
+  staff("get", "/api/admin/changes/:id", "audit.read"),
+  staff("get", "/api/admin/checks", "revision.view", "site.manage", "event.manage"),
+  staff("get", "/api/admin/restore", "revision.view", "draft.edit", "article.purge", "publication.publish", "publication.correct", "event.manage", "site.manage"),
+  staff("get", "/api/admin/operations", "ops.manage"),
+  staff("get", "/api/admin/operations/jobs", "ops.manage"),
+  staff("post", "/api/admin/operations/jobs/:id/:action", "ops.manage"),
+  staff("put", "/api/admin/operations/settings", "ops.manage"),
+  staff("post", "/api/admin/operations/cache/prune", "ops.manage"),
+  staff("get", "/api/admin/operations/orphans", "ops.manage"),
+  staff("post", "/api/admin/operations/orphans/:name/purge", "ops.manage"),
+  staff("get", "/api/admin/analytics", "analytics.aggregate.read"),
+  staff("get", "/api/admin/analytics/export.csv", "analytics.aggregate.read"),
+  staff("get", "/api/admin/notifications"),
+  staff("patch", "/api/admin/notifications/:id"),
+  staff("put", "/api/admin/notifications/preferences/:kind"),
   staff("get", "/api/admin/articles", "revision.view"),
   staff("get", "/api/admin/editions/:id/assignment-options", "edition.assign"),
   staff("get", "/api/admin/articles/edition-options", "revision.view", "edition.manage", "file.manage", "extraction.run", "proof.work", "draft.prepare", "edition.assign"),
@@ -241,6 +260,7 @@ it("protects every staff route with a live session, staff access, MFA and CSRF",
   const server = request(createApp());
   for (const route of inventory) {
     if (route.access !== "staff") continue;
+    await prisma.rateLimitCounter.deleteMany();
     const url = route.path.replace(/:\w+/g, "1");
     const send = (headers: Record<string, string> = {}) => server[route.method](url).set(headers);
     const label = `${route.method} ${route.path} (${route.permissions.join(", ")})`;

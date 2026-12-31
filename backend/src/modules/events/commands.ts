@@ -510,7 +510,7 @@ export async function uploadAsset(session: SessionInfo, eventId: number, type: u
       attempted = true;
       await putImage(key, webp);
       await eventActor(tx, session, event, true);
-      await tx.eventAsset.create({ data: { id, eventId, kind } });
+      await tx.eventAsset.create({ data: { id, eventId, kind, size: webp.length } });
       return { result: { id, url: staffAssetUrl(eventId, id) }, audit: eventAudit("asset.upload", eventId) };
     });
   } catch (error) {

@@ -59,6 +59,7 @@ export const releaseInput = z.strictObject({
   correctionNote: note.optional(),
   ...version,
 });
+export const republishInput = z.strictObject({ restore: z.literal(true), expectedVersion });
 export const publishNowInput = z.strictObject({ correctionNote: note.optional(), ...version });
 export const restoreInput = z.strictObject({ revisionId: id, ...version });
 

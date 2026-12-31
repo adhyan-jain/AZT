@@ -296,3 +296,46 @@ Activation archives the preceding live copy. A delayed activation stays private 
 | GET /media/:name | Public when used by live content, otherwise authorised staff or an authorised story editor | Checks access and rights on every delivery. Revoked assets return 404 and their references are removed from public response projections. MP4 supports single-byte-range requests. No public response caches the file stream. |
 
 Existing story image uploads keep their existing response shape. Site reads, previews, library uploads and link-check requests have separate rate-limit buckets. The library accepts 15 MiB images, 1 MiB captions and up to 60 MiB MP4 or evidence PDFs.
+
+## Dashboard, checks and recovery (S7)
+
+All routes below `/admin` require a live staff session and satisfied MFA. Dashboard and notifications are available to every staff role. Other views apply the permissions below, including object scope. Operations requires ADMIN and uses the owner-only `ops.manage` permission. Settings changes, recovery and notification writes recheck the live session in their transaction.
+
+| Method and path | Access | Contract |
+|---|---|---|
+| GET /admin/dashboard | Staff | `{data: {tasks?,approvals?,due?,names?,jobs?,rights?,calendar?,workload?,filters?,activity?}}`. Each returned block has `{data}` or `{error}`. Counts and links use current rights. Names are OCR bylines awaiting a human check. Due issues use the configured monthly start day and Indian time. The calendar runs Monday through Sunday in Indian time. |
+| GET /admin/changes | audit.read | `actor` is an account ID, `action` matches work keys, `object` matches a type or numeric ID, `q` searches action and object, `from,to` are inclusive Indian calendar dates, and `before` is the page cursor. Returns `{data,before}`. |
+| GET /admin/changes/:id | audit.read | `{data:{id,actorId,action,resourceType,resourceId,occurredAt,diff}}`. Diffs include structured state, field and ID changes that can safely be shown. Private reasons, free text, contacts, hashes and tokens are omitted. |
+| GET /admin/changes/export.csv | audit.read | Same filters without pagination. Audits a successful export. UTF-8 BOM and spreadsheet-safe fields. Narrow the date range if it exceeds 10,000 records. |
+| GET /admin/checks | Per tab | `kind=alt\|rights\|consent\|links`, `page`. Returns `{data:[{id,label,detail,href}],next,checkedAt?}`. Alt uses `revision.view`. Rights and the latest link report use `site.manage`. Consent uses scoped `event.manage`. Start a fresh link check with the existing site links route. |
+| GET /admin/restore | Per tab | `kind=story\|issue\|event\|media`, `page`. Returns scoped `{data,next}` with impact, dates, current version, desk link and a direct action when available. Stories require `revision.view` and editing, purge or publication rights. Issues require issue access and publication rights. Events use `event.manage`, media uses `site.manage`. |
+| POST /articles/:id/release | publication.publish | The existing route also accepts `{restore:true,expectedVersion}` for a withdrawn story. It republishes the previously released and approved revision after checking its content and release blockers. A legacy story without such a revision needs approval in the story desk. |
+| GET /admin/operations | ops.manage | Settings, day usage, typed flag keys, worker heartbeats, cache size and sample time, database-recorded storage bytes and counts of unknown sizes by prefix, backup status, and an empty provider list. Database sizes can omit legacy files and generated issue derivatives. |
+| GET /admin/operations/jobs | ops.manage | `state,kind,before`. Returns `{data,before,counts}`. Includes safe error summaries and age in seconds, excludes payloads and private paths. |
+| POST /admin/operations/jobs/:id/:action | ops.manage | `retry` or `cancel`, body `{confirmation}` with the job ID as text. Only dead jobs can change state through this route. A retry requeues the same job and clears its attempts. |
+| GET /admin/operations/orphans | ops.manage | `after` cursor. Returns `{data:[{name,createdAt}],after}`. Lists old unreferenced media records, followed by media objects without a record. A storage page may be empty with another cursor. |
+| POST /admin/operations/orphans/:name/purge | ops.manage | `{confirmation}` must equal the full media name. Returns 202 after queueing. The worker rechecks references and the storage modification time before deleting. Every existing object must be older than seven full days. |
+| PUT /admin/operations/settings | ops.manage | `{version,issueDay,ocrWorkers,cacheDays,cachePruneLimit,dailyExtractionJobs,publicAnalytics,cmsNotifications}`. Issue day 1–28, OCR threads 1–8, cache age 1–365 days, limits 1–10,000. The daily extraction cap counts pages queued and manually requeued. |
+| POST /admin/operations/cache/prune | ops.manage | `{limit}` up to the configured limit. Returns 202. The extraction worker removes up to this many files older than the configured cache age. |
+| GET /admin/notifications | Staff | `{enabled,unread,data,preferences}`. Lists up to 50 visible notices, unread first, with explicit per-kind settings. Visibility is rechecked against current rights. |
+| PATCH /admin/notifications/:id | Recipient | `{read:boolean}`. An unavailable or inaccessible notice returns 404. |
+| PUT /admin/notifications/preferences/:kind | Staff | `{enabled:boolean}`. Kinds are `ASSIGNED,RETURNED,APPROVED,JOB_FAILED,SCHEDULE_FAILED`. Delivery stays in the CMS. |
+
+See [operations recovery](operations-recovery.md) for the local backup and restore process.
+
+## Reader analytics (S7)
+
+`POST /analytics` accepts same-origin JSON without a session cookie and returns 204. It has a separate in-memory rate limit of 90 requests per minute per client address, per API process. DNT and GPC requests do not count. The aggregate store has date, metric, subject type, subject ID and count. It stores no session or device ID, cookie, client address or user agent. Returning readership uses an on-device yes/no flag and contributes once per browser tab session. Browser intake accepts these shapes.
+
+| Metric | Extra fields |
+|---|---|
+| issue_open, download | `issueId` |
+| page_read | `issueId,page` |
+| story_read | `storyId` |
+| share_click | `target=story\|issue,id,channel=whatsapp\|native\|copy`. Counts clicks. |
+| empty_search | `term`. Normalises case, space and Unicode. Drops terms containing @ or over six digits, including non-ASCII digits. |
+| returning_readership | `returning:boolean` |
+
+Reader events for unavailable content do not count. Submission and correction totals are recorded by their domain commands. Empty-search rows with a daily count below five are omitted from reports and exports. A daily retention job removes totals older than 365 days.
+
+`GET /admin/analytics?from=&to=&page=` requires `analytics.aggregate.read` and returns `{from,to,page,data,next,totals}`. Dates are inclusive Indian calendar days, with the last 30 days as default. `GET /admin/analytics/export.csv` uses the same permission and dates and audits the filtered CSV export. Narrow the date range if it exceeds 10,000 rows.

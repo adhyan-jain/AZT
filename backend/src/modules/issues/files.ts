@@ -332,25 +332,30 @@ export function interruptFile(session: SessionInfo, fileId: number, ctx: Command
   });
 }
 
+/** Send a rejected file back to the worker, with the export rules for a Quark source. */
+export async function reopenFile(tx: Tx, file: EditionFile) {
+  assertTransition(FILE_TRANSITIONS, file.state, "CHECKING");
+  if (file.exportForId) {
+    const source = await tx.editionFile.findUnique({ where: { id: file.exportForId } });
+    const competing = await tx.editionFile.findFirst({
+      where: { exportForId: file.exportForId, id: { not: file.id }, state: { in: ["UPLOADING", "CHECKING", "READY", "INTERRUPTED"] } },
+    });
+    if (source?.state !== "NEEDS_EXPORT" || competing) {
+      throw new ApiError("BLOCKED", "Another export is in use", "इस Quark फ़ाइल की दूसरी PDF चल रही है।");
+    }
+    await tx.importRun.updateMany({
+      where: { editionFileId: source.id, state: "NEEDS_EXPORT" },
+      data: { state: "PREFLIGHT" },
+    });
+  }
+  await tx.editionFile.update({ where: { id: file.id }, data: { state: "CHECKING", validation: "QUARANTINED", issues: [], checkedAt: null } });
+}
+
 export function retryFile(session: SessionInfo, fileId: number, ctx: CommandContext) {
   return runCommand({ name: "editionFile.retry", actorId: session.actor.id, authorize: (tx) => authorizeFile(tx, session, fileId), input: { fileId }, ctx }, async (tx, { actor, file }) => {
     // An unfinished upload is completed, not retried.
     if (file.state === "UPLOADING") throw new ApiError("ILLEGAL_TRANSITION", undefined, undefined, { from: file.state });
-    assertTransition(FILE_TRANSITIONS, file.state, "CHECKING");
-    if (file.exportForId) {
-      const source = await tx.editionFile.findUnique({ where: { id: file.exportForId } });
-      const competing = await tx.editionFile.findFirst({
-        where: { exportForId: file.exportForId, id: { not: fileId }, state: { in: ["UPLOADING", "CHECKING", "READY", "INTERRUPTED"] } },
-      });
-      if (source?.state !== "NEEDS_EXPORT" || competing) {
-        throw new ApiError("BLOCKED", "Another export is in use", "इस Quark फ़ाइल की दूसरी PDF चल रही है।");
-      }
-      await tx.importRun.updateMany({
-        where: { editionFileId: source.id, state: "NEEDS_EXPORT" },
-        data: { state: "PREFLIGHT" },
-      });
-    }
-    await tx.editionFile.update({ where: { id: fileId }, data: { state: "CHECKING", validation: "QUARANTINED", issues: [], checkedAt: null } });
+    await reopenFile(tx, file);
     await enqueue(tx, {
       type: "edition.prepare",
       dedupeKey: prepareKey(fileId),

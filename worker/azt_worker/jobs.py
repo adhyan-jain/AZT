@@ -10,16 +10,18 @@ import threading
 import time
 from contextlib import contextmanager
 
-from . import imports, prepare
+from . import imports, maintenance, prepare
 from .config import Settings
 from .db import close, connect, one, transaction
 from .errors import JobPaused, WorkerError
+from .extract import Config
 from .storage import Storage
 
 HANDLERS = {
     "edition.prepare": prepare.handle,
     "import.page": imports.import_page,
     "import.assemble": imports.assemble,
+    "operations.cache.prune": maintenance.prune,
 }
 HEARTBEAT_SECONDS = 30.0
 POLL_SECONDS = 2.0
@@ -92,6 +94,8 @@ class Context:
 
     def __init__(self, settings, con, job: dict, worker: str, lost: threading.Event, tmp: str):
         self.settings, self.con, self.job, self.worker, self.tmp = settings, con, job, worker, tmp
+        config = one(con, 'SELECT "ocrWorkers" FROM "OperationsSettings" WHERE id = 1')
+        self.extraction = Config(ocr_workers=config["ocrWorkers"]) if config else Config()
         self.storage = Storage(settings)
         self._lost = lost
 
@@ -154,6 +158,7 @@ def _keep_alive(settings, job_id, worker, done: threading.Event, lost: threading
             if not heartbeat(con, job_id, worker) and not done.is_set():
                 lost.set()
                 break
+            maintenance.heartbeat(con, settings.cache_dir)
         except Exception as e:  # try again at the next beat; write() is the real check
             log.warning("heartbeat failed: %s", describe(e))
             close(con)
@@ -207,9 +212,13 @@ def work(settings: Settings, stopping) -> None:
         while not stopping() and time.monotonic() < end:
             time.sleep(0.1)
 
+    status_at = float("-inf")
     while not stopping():
         try:
             con = con or connect(settings)
+            if time.monotonic() - status_at >= 60:
+                maintenance.heartbeat(con, settings.cache_dir, scan=True)
+                status_at = time.monotonic()
             reap(con)
             job = claim(con, list(HANDLERS), worker)
             if job is None:

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useState, type ComponentProps } from "react";
 import { ArrowDown, ArrowUp, Captions, FileText, Film, Image as ImageIcon } from "lucide-react";
 import Link from "next/link";
 import { EmptyState, ErrorState, LoadingState } from "@/components/admin/page-parts";
@@ -60,8 +60,8 @@ export function ListTabs({ label, param, current, options }: { label: string; pa
 }
 
 /** A search box that can sit inside another form. */
-export function SearchBox({ label, onSearch }: { label: string; onSearch: (q: string) => void }) {
-  const [q, setQ] = useState("");
+export function SearchBox({ label, initial = "", onSearch }: { label: string; initial?: string; onSearch: (q: string) => void }) {
+  const [q, setQ] = useState(initial);
   return <div className="flex items-end gap-2" onChange={(e) => e.stopPropagation()}>
     <div className="min-w-0 flex-1"><Line label={label} type="search" value={q} onChange={(e) => setQ(e.target.value)}
       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onSearch(q.trim()); } }} /></div>
@@ -144,5 +144,6 @@ export function useDesk<T>(path: string, envelope = false) {
     });
     return () => request.abort();
   }, [path, retry, envelope]);
-  return { ...(state.path === path ? state : {}), reload: () => setRetry((n) => n + 1) };
+  const reload = useCallback(() => setRetry((n) => n + 1), []);
+  return { ...(state.path === path ? state : {}), reload };
 }

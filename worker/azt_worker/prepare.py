@@ -156,7 +156,7 @@ def _prepare(ctx, file_id: int) -> None:
                 failed.append(issue("TEXT_NOT_READ", "warning", n))
             continue
         try:
-            result = extract_page(path, n, cache_dir=ctx.settings.cache_dir, source_sha256=sha)
+            result = extract_page(path, n, config=ctx.extraction, cache_dir=ctx.settings.cache_dir, source_sha256=sha)
             text, quality = page_text(result)
             if not infos[n].print_label:
                 infos[n].print_label = _print_label(result)

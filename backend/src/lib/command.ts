@@ -5,6 +5,7 @@ import prisma from "@/utils/prisma";
 import { ApiError } from "@/lib/errors";
 import { sha256 } from "@/lib/crypto";
 import { clock } from "@/lib/clock";
+import { notifyAudit } from "@/modules/notifications/commands";
 
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -30,8 +31,8 @@ export interface AuditEntry {
   diff?: Prisma.InputJsonValue;
 }
 
-export function writeAudit(db: Tx, actorId: number | null, correlationId: string, entry: AuditEntry) {
-  return db.auditEvent.create({
+export async function writeAudit(db: Tx, actorId: number | null, correlationId: string, entry: AuditEntry) {
+  const event = await db.auditEvent.create({
     data: {
       ...entry,
       resourceId: entry.resourceId === undefined ? undefined : String(entry.resourceId),
@@ -41,11 +42,14 @@ export function writeAudit(db: Tx, actorId: number | null, correlationId: string
       occurredAt: clock.now(),
     },
   });
+  await notifyAudit(db, event);
+  return event;
 }
 
 /**
  * One write: idempotency check, the work, its audit row and outbox row, all in
  * one transaction. `authorize` runs before work or returning a stored response.
+ * Only anonymous counters and heartbeats, which nobody reviews, return `audit: null`.
  */
 export async function runCommand<T, A = undefined>(
   command: {
@@ -54,7 +58,7 @@ export async function runCommand<T, A = undefined>(
     timeout?: number;
     authorize?: (tx: Tx, replay?: { response: unknown }) => Promise<A>;
   },
-  work: (tx: Tx, authorized: A) => Promise<{ result: T; audit: AuditEntry; auditActorId?: number | null }>,
+  work: (tx: Tx, authorized: A) => Promise<{ result: T; audit: AuditEntry | null; auditActorId?: number | null }>,
 ): Promise<T> {
   const { name, actorId, input, ctx } = command;
   const id = ctx.idempotencyKey && actorId !== null
@@ -82,15 +86,17 @@ export async function runCommand<T, A = undefined>(
       return stored.response as T;
     }
     const { result, audit, auditActorId = actorId } = await work(tx, authorized);
-    await writeAudit(tx, auditActorId, ctx.correlationId, audit);
-    await tx.outboxEvent.create({
-      data: {
-        type: audit.action,
-        aggregateType: audit.resourceType,
-        aggregateId: String(audit.resourceId ?? ""),
-        payload: { actorId: auditActorId, correlationId: ctx.correlationId },
-      },
-    });
+    if (audit) {
+      await writeAudit(tx, auditActorId, ctx.correlationId, audit);
+      await tx.outboxEvent.create({
+        data: {
+          type: audit.action,
+          aggregateType: audit.resourceType,
+          aggregateId: String(audit.resourceId ?? ""),
+          payload: { actorId: auditActorId, correlationId: ctx.correlationId },
+        },
+      });
+    }
     if (id && !command.once) {
       await tx.idempotencyKey.update({
         where: { actorId_command_key: id },

@@ -4,7 +4,9 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Download, Maximize, Minus, Plus, 
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import AnalyticsView from "@/components/azt/analytics-view";
+import { track } from "@/lib/analytics";
 import { LoadingState } from "@/components/azt/messages";
 import { Button, buttonClass } from "@/components/ui/button";
 import { getPdfUrl } from "@/lib/api";
@@ -45,13 +47,24 @@ function Viewer({ edition, stories }: { edition: Edition; stories: PageStory[] }
   const Pages = edition.pdfUrl ? PDFViewer : ImagePages;
   const zoomIndex = ZOOMS.indexOf(zoom);
   const onPage = stories.filter((s) => s.pdfPageNumber === pageNumber);
+  const issueId = Number(edition.id);
+  const previousRead = useRef("");
+  const loaded = (page: number) => {
+    const key = `${issueId}/${page}`;
+    if (key === previousRead.current) return;
+    previousRead.current = key;
+    track({ metric: "page_read", issueId, page });
+  };
+  const download = () => track({ metric: "download", issueId });
   const share = () => {
+    track({ metric: "share_click", target: "issue", id: issueId, channel: "whatsapp" });
     const url = `${location.origin}${location.pathname}?page=${pageNumber}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(url)}`, "_blank", "noreferrer");
   };
 
   return (
     <main className="on-dark flex min-h-dvh flex-col bg-charcoal text-white lg:h-dvh lg:overflow-hidden">
+      <AnalyticsView issueId={issueId} />
       <div className="flex flex-wrap items-center gap-2 border-b border-white/20 px-2 py-2">
         <Link href="/archive" aria-label="पुराने समाचार पत्र पर लौटें" className={icon}>
           <ArrowLeft aria-hidden />
@@ -72,7 +85,7 @@ function Viewer({ edition, stories }: { edition: Edition; stories: PageStory[] }
         <button type="button" className={icon} onClick={share} aria-label="WhatsApp पर भेजें">
           <Share2 aria-hidden />
         </button>
-        <a href={fileUrl} target="_blank" rel="noreferrer" className={icon} aria-label="PDF डाउनलोड करें">
+        <a href={fileUrl} onClick={download} target="_blank" rel="noreferrer" className={icon} aria-label="PDF डाउनलोड करें">
           <Download aria-hidden />
         </a>
       </div>
@@ -89,7 +102,7 @@ function Viewer({ edition, stories }: { edition: Edition; stories: PageStory[] }
             >
               फिर कोशिश करें
             </Button>
-            <a href={fileUrl} target="_blank" rel="noreferrer" className={buttonClass("secondary")}>
+            <a href={fileUrl} onClick={download} target="_blank" rel="noreferrer" className={buttonClass("secondary")}>
               PDF डाउनलोड करें
             </a>
           </div>
@@ -108,6 +121,7 @@ function Viewer({ edition, stories }: { edition: Edition; stories: PageStory[] }
             setPageNumber((p) => Math.min(p, n));
           }}
           onLoadError={() => setError(true)}
+          onPageReady={loaded}
           aside={
             <section aria-label={`पृष्ठ ${pageNumber} की खबरें`} className="w-full bg-paper p-4 text-charcoal lg:w-72 lg:shrink-0 lg:overflow-y-auto">
               <h2 className="border-b-2 border-newspaper-red pb-1 font-heading text-headline-list">पृष्ठ {pageNumber} की खबरें</h2>

@@ -6,7 +6,7 @@ import PageThumbnails from "@/components/azt/page-thumbnails";
 import type PDFViewerInner from "./PDFViewerInner";
 
 /** Same layout as the PDF reader, drawn from the server's page previews. */
-export default function ImagePages({ slug, count = 0, pageNumber, zoom, aside, onSelectPage, onLoadSuccess, onLoadError }: ComponentProps<typeof PDFViewerInner>) {
+export default function ImagePages({ slug, count = 0, pageNumber, zoom, aside, onSelectPage, onLoadSuccess, onLoadError, onPageReady }: ComponentProps<typeof PDFViewerInner>) {
   const src = (page: number, size: "preview" | "thumb") => `/api/editions/${slug}/pages/${page}/${size}`;
 
   useEffect(() => {
@@ -35,6 +35,7 @@ export default function ImagePages({ slug, count = 0, pageNumber, zoom, aside, o
           key={pageNumber}
           src={src(pageNumber, "preview")}
           alt={`अख़बार का पृष्ठ ${pageNumber}`}
+          onLoad={() => onPageReady(pageNumber)}
           onError={onLoadError}
           className="m-auto h-fit"
           style={{ width: `calc(min(700px, 100vw - 24px) * ${zoom})`, maxWidth: "none" }}
