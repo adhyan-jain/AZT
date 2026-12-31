@@ -90,7 +90,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
       </a>
 
       <div className="hidden bg-charcoal md:block">
-      <nav aria-label="संपादन" className="on-dark sticky top-0 h-dvh overflow-y-auto text-white">
+      <nav aria-label="Editor Desk" className="on-dark sticky top-0 h-dvh overflow-y-auto text-white">
         <p className="sticky top-0 bg-charcoal px-5 py-3 font-heading text-headline-list">{site.name}</p>
         <Links path={path} />
       </nav>
