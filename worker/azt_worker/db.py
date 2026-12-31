@@ -1,13 +1,19 @@
 """Small helpers over pg8000's native (autocommit) connection."""
 
-from contextlib import contextmanager
+from __future__ import annotations
 
-from pg8000.native import Connection
+from contextlib import contextmanager
+from typing import TYPE_CHECKING
 
 from .config import Settings
 
+if TYPE_CHECKING:
+    from pg8000.native import Connection
+
 
 def connect(settings: Settings) -> Connection:
+    from pg8000.native import Connection
+
     con = Connection(
         settings.db_user, host=settings.db_host, port=settings.db_port,
         database=settings.db_name, password=settings.db_password, timeout=60,

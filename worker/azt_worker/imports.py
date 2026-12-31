@@ -4,21 +4,18 @@ import json
 import logging
 import os
 import re
-import shutil
+import tempfile
+import unicodedata
 
 from . import __version__
 from .db import one
-from .errors import WorkerError
-from .extract import extract_page
-from .geometry import page_geometry
+from .errors import JobPaused, WorkerError
 from .layout import DIGITS, analyse_page, banners, read_graphics
 from .messages import flag
-from .pdf import get_page, open_pdf, sha256_file
-from .render import render_region
 
 log = logging.getLogger("azt_worker")
 
-_LOCK_RUN = 'SELECT state, "editionFileId" FROM "ImportRun" WHERE id = :run FOR UPDATE'
+_LOCK_RUN = 'SELECT state, "editionFileId", "createdAt" FROM "ImportRun" WHERE id = :run FOR UPDATE'
 _OPEN = ("QUEUED", "RUNNING")
 _UNFINISHED = 'SELECT 1 FROM "ImportPage" WHERE "runId" = :run AND state IN (\'PENDING\', \'RUNNING\') LIMIT 1'
 
@@ -40,6 +37,8 @@ def _key(run_id: int, number: int) -> str:
 
 def _locked_run(con, run_id: int) -> dict | None:
     run = one(con, _LOCK_RUN, run=run_id)
+    if run and run["state"] == "PAUSED":
+        raise JobPaused
     return run if run and run["state"] in _OPEN else None
 
 
@@ -64,8 +63,13 @@ def import_page(ctx) -> None:
     if path is None:
         error = "CHECKSUM_MISMATCH"
     else:
+        revision = {"source_hash": sha, "engine": __version__, "run_created": run["createdAt"].isoformat()}
+        cached = ctx.storage.json_if_present(_key(run_id, number))
         try:
-            layout = read_layout(path, number, ctx.settings.cache_dir, sha)
+            if cached and all(cached.get(key) == value for key, value in revision.items()):
+                layout = cached
+            else:
+                layout = read_layout(path, number, ctx.settings.cache_dir, sha)
         except (OSError, MemoryError):
             raise
         except Exception as e:
@@ -75,7 +79,8 @@ def import_page(ctx) -> None:
             log.warning("job %s: page %d failed: %s %s", ctx.job["id"], number, error, type(e).__name__)
     if layout:
         ctx.check()
-        ctx.storage.put_json(_key(run_id, number), layout)
+        if layout is not cached:
+            ctx.storage.put_json(_key(run_id, number), layout | revision)
         items = layout["items"]
         _save_crops(ctx, path, run_id, number, _photos(layout))
         stats = json.dumps({
@@ -91,6 +96,10 @@ def import_page(ctx) -> None:
         con.run('UPDATE "ImportPage" SET state = :state, error = :error, stats = COALESCE(CAST(:stats AS jsonb), stats), '
                 '"updatedAt" = now() WHERE "runId" = :run AND "pageNumber" = :n',
                 state="FAILED" if error else "DONE", error=error, stats=stats, run=run_id, n=number)
+        if error == "CHECKSUM_MISMATCH":
+            con.run('UPDATE "ImportRun" SET state = \'BLOCKED\', "updatedAt" = now() WHERE id = :run', run=run_id)
+            ctx.complete(con)
+            return
         # The run lock is held, so exactly one of two last pages sees none left.
         if not con.run(_UNFINISHED, run=run_id):
             con.run(_ENQUEUE, run=run_id)
@@ -100,7 +109,7 @@ def import_page(ctx) -> None:
 def _photos(layout: dict) -> set[tuple]:
     """The areas staff may want as pictures. NOTHING_READ stands for the whole page, not for a photo."""
     return {tuple(b["bbox"]) for i in layout["items"]
-            if not i["excluded"] and not any(f["code"] == "NOTHING_READ" for f in i["flags"])
+            if not i["excluded"] and not any(f["code"] in ("NOTHING_READ", "UNREAD_AREA") for f in i["flags"])
             for b in i["blocks"] if b["role"] == "IMAGE"}
 
 
@@ -108,6 +117,10 @@ def _save_crops(ctx, path: str, run_id: int, number: int, boxes: set[tuple]) -> 
     """One JPEG for each box, under the key in docs/jobs.md. A photo that cannot be made is left out."""
     if not boxes:
         return
+    from .geometry import page_geometry
+    from .pdf import get_page, open_pdf
+    from .render import render_region
+
     out = os.path.join(ctx.tmp, "crop.jpg")
     doc = open_pdf(path)
     page = get_page(doc, number)
@@ -123,9 +136,13 @@ def _save_crops(ctx, path: str, run_id: int, number: int, boxes: set[tuple]) -> 
                 log.warning("job %s: page %d: a photo crop failed: %s", ctx.job["id"], number, type(e).__name__)
     finally:
         page.close()
+        doc.close()
 
 
 def read_layout(path: str, number: int, cache_dir: str | None, sha: str, repeated: set = frozenset()) -> dict:
+    from .extract import extract_page
+    from .pdf import get_page, open_pdf
+
     result = extract_page(path, number, cache_dir=cache_dir, source_sha256=sha)
     doc = open_pdf(path)
     page = get_page(doc, number)
@@ -133,35 +150,49 @@ def read_layout(path: str, number: int, cache_dir: str | None, sha: str, repeate
         graphics = read_graphics(page)
     finally:
         page.close()
+        doc.close()
     return analyse_page(result, graphics, repeated)
 
 
 def _source(ctx, file_id: int) -> tuple[str | None, str]:
     """The issue PDF, kept in the cache so that 32 page jobs download it once."""
-    row = one(ctx.con, 'SELECT "editionId", sha256, size FROM "EditionFile" WHERE id = :id', id=file_id)
+    from .pdf import sha256_file
+
+    row = one(ctx.con, '''SELECT "editionId", COALESCE("pdfSha256", sha256) AS sha256,
+                         COALESCE("pdfSize", size) AS size FROM "EditionFile" WHERE id = :id
+                         AND kind IN ('PDF', 'BUNDLE') AND state IN ('READY', 'REPLACED')
+                         AND (validation IS NULL OR validation = 'VALIDATED')''', id=file_id)
+    if not row:
+        return None, ""
     directory = os.path.join(ctx.settings.cache_dir, "sources") if ctx.settings.cache_dir else ctx.tmp
     os.makedirs(directory, exist_ok=True)
     path = os.path.join(directory, f"file-{file_id}-{(row['sha256'] or '')[:16]}.pdf")
     if row["sha256"] and os.path.exists(path) and os.path.getsize(path) == row["size"]:
         return path, row["sha256"]
-    part = os.path.join(ctx.tmp, "source.pdf")
-    ctx.storage.download(f"editions/{row['editionId']}/files/{file_id}/source.pdf", part)
-    sha = sha256_file(part)
-    if os.path.getsize(part) != row["size"] or (row["sha256"] and sha != row["sha256"]):
-        return None, sha
-    shutil.move(part, path)
-    return path, sha
+    with tempfile.NamedTemporaryFile(dir=directory, suffix=".part", delete=False) as handle:
+        part = handle.name
+    try:
+        ctx.storage.download(f"editions/{row['editionId']}/files/{file_id}/source.pdf", part)
+        sha = sha256_file(part)
+        if os.path.getsize(part) != row["size"] or (row["sha256"] and sha != row["sha256"]):
+            return None, sha
+        os.replace(part, path)
+        return path, sha
+    finally:
+        if os.path.exists(part):
+            os.unlink(part)
 
 
 # ------------------------------------------------------------------- the run
 
 def _words(title: str | None) -> set[str]:
-    return {w for w in re.split(r"\W+", title or "") if len(w) > 1}
+    clean = "".join(c if unicodedata.category(c)[0] in "LM" else " "
+                    for c in unicodedata.normalize("NFC", title or "").lower())
+    return {w for w in clean.split() if len(w) > 1}
 
 
-def join_pages(layouts: list[dict]) -> list[dict]:
-    """All items of a run in page order, with repeated furniture excluded and
-    continued stories joined. Printed page numbers are taken to be PDF pages."""
+def join_pages(layouts: list[dict], labels: dict[str, int] | None = None) -> list[dict]:
+    """Assemble in PDF order, using confirmed print labels for page references."""
     items = [item | {"page": layout["page"]} for layout in sorted(layouts, key=lambda l: l["page"])
              for item in layout["items"]]
 
@@ -181,24 +212,43 @@ def join_pages(layouts: list[dict]) -> list[dict]:
         item["flags"] = item["flags"] + [{"code": code, "page": item["page"]}]
 
     for first in live:
-        target = first.get("jump_to")
+        printed = first.get("jump_to")
+        target = labels.get(str(printed), printed) if labels else printed
         if not target or id(first) in joined or target == first["page"]:
             continue
-        there = [i for i in live if i["page"] == target and i is not first and id(i) not in joined]
-        marked = [i for i in there if i.get("jump_from") == first["page"]]
+        there = [i for i in live if i["page"] == target and i is not first and id(i) not in joined
+                 and i["kind"] in ("STORY", "UNCERTAIN")]
+        marked = [i for i in there if (labels or {}).get(str(i.get("jump_from")), i.get("jump_from")) == first["page"]]
         words = _words(first["title"])
-        pool = marked or [i for i in there if words and 2 * len(words & _words(i["title"])) >= len(words)]
+        byline = _words(first["byline"])
+        subject = words | _words(" ".join(b["text"][:350] for b in first["blocks"] if b["role"] == "BODY"))
+
+        def rank(other):
+            title = _words(other["title"])
+            context = _words(" ".join(b["text"][:350] for b in other["blocks"] if b["role"] == "BODY"))
+            return (bool(byline and byline == _words(other["byline"])), len(words & title), len(subject & context))
+
+        pool = marked or [i for i in there if (words and 2 * rank(i)[1] >= len(words))
+                          or (rank(i)[0] and rank(i)[2] >= 3)]
         if not pool:
             note(first, "CONTINUATION_UNMATCHED")
             continue
-        rest = max(pool, key=lambda i: len(words & _words(i["title"])))
+        rest = max(pool, key=rank)
         if len(marked) != 1 or (words and not words & _words(rest["title"])):
             note(first, "CONTINUATION_DOUBTFUL")
             first["confidence"] = min(first["confidence"], 0.5)
         if rest["kind"] != first["kind"]:
             first["kind"] = "UNCERTAIN"
+        if byline and rest["byline"] and byline != _words(rest["byline"]):
+            note(first, "CONTINUATION_BYLINE_DIFFERS")
+        for pattern, code in ((r"\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b", "CONTINUATION_DATE_DIFFERS"),
+                              (r"\d+", "CONTINUATION_NUMBER_DIFFERS")):
+            a, b = (set(re.findall(pattern, (i["title"] or "").translate(DIGITS))) for i in (first, rest))
+            if a and b and a != b:
+                note(first, code)
         first["blocks"] = first["blocks"] + [b | {"role": "BODY" if b["role"] == "HEADLINE" else b["role"]}
                                              for b in rest["blocks"]]
+        first["flags"] += rest["flags"]
         joined.add(id(rest))
     for item in live:
         if item.get("jump_from") and id(item) not in joined:
@@ -223,20 +273,29 @@ def _held(box, page) -> tuple:
 
 def assemble(ctx) -> None:
     run_id = ctx.job["payload"]["runId"]
+    manual = ctx.job["payload"].get("manual", False)
     run = one(ctx.con, 'SELECT state, "editionFileId" FROM "ImportRun" WHERE id = :run', run=run_id)
+    if run and run["state"] == "PAUSED":
+        raise JobPaused
     if not run or run["state"] not in _OPEN or ctx.con.run(_UNFINISHED, run=run_id):
         return
     done = ctx.con.run('SELECT "pageNumber" FROM "ImportPage" WHERE "runId" = :run AND state = \'DONE\' '
                        'ORDER BY "pageNumber"', run=run_id)
     layouts = [ctx.storage.get_json(_key(run_id, n)) for (n,) in done]
     # Only here are all pages known: with a banner, the pages are laid out again without it.
-    if repeated := banners(layouts):
+    if not manual and (repeated := banners(layouts)):
         path, sha = _source(ctx, run["editionFileId"])
         if path:
             for index, (n,) in enumerate(done):
                 before, layouts[index] = layouts[index], read_layout(path, n, ctx.settings.cache_dir, sha, repeated)
                 _save_crops(ctx, path, run_id, n, _photos(layouts[index]) - _photos(before))
-    items = join_pages(layouts)
+    labels = dict(ctx.con.run('''SELECT "printLabel", min("pageNumber") FROM "EditionPage"
+                                WHERE "fileId" = :id AND "printLabel" IS NOT NULL
+                                GROUP BY "printLabel" HAVING count(*) = 1''', id=run["editionFileId"]))
+    labels = {label.translate(DIGITS): n for label, n in labels.items()}
+    items = join_pages(layouts, labels)
+    _add_evidence(ctx, run["editionFileId"], items, labels)
+    _flag_possible_reprints(ctx, run["editionFileId"], items)
     ctx.check()
 
     with ctx.write() as con:
@@ -246,9 +305,51 @@ def assemble(ctx) -> None:
         failed = con.run('SELECT 1 FROM "ImportPage" WHERE "runId" = :run AND state = \'FAILED\' LIMIT 1', run=run_id)
         con.run('UPDATE "ImportRun" SET state = CAST(:state AS "ImportRunState"), "engineVersion" = :engine, '
                 '"updatedAt" = now() WHERE id = :run',
-                state="PARTIAL" if failed else "REVIEW_READY", engine=f"azt_worker/{__version__}", run=run_id)
+                state="PARTIAL" if failed and not manual else "REVIEW_READY", engine=f"azt_worker/{__version__}", run=run_id)
         ctx.complete(con)
     log.info("job %s: run %d has %d candidates", ctx.job["id"], run_id, len(items))
+
+
+def _add_evidence(ctx, file_id, items, labels):
+    rows = ctx.con.run('''SELECT source.id, source.evidence FROM "EditionFile" source
+                         JOIN "EditionFile" pdf ON pdf."editionId" = source."editionId"
+                         WHERE pdf.id = :id AND source.validation = 'VALIDATED'
+                         AND source.evidence IS NOT NULL AND (source.id = pdf.id OR source.kind = 'TEXT')
+                         ORDER BY source.id DESC LIMIT 10''', id=file_id)
+    for item in (i for i in items if i["kind"] == "STORY" and not i["excluded"]):
+        title = _words(item["title"])
+        if len(title) < 3:
+            continue
+        hints = []
+        for source_id, evidence in rows:
+            for row in evidence.get("manifest", []):
+                if title == _words(row["headline"]) and any(
+                    labels.get(label.translate(DIGITS), int(label) if label.isascii() and label.isdigit() else None)
+                    == item["page"] for label in row["pageLabels"]
+                ):
+                    hints.append({"sourceId": source_id, **row})
+            lines = evidence.get("text", "").splitlines()
+            if any(_words(line) == title for line in lines):
+                hints.append({"sourceId": source_id, "headline": item["title"]})
+        if hints:
+            item["blocks"][0]["provenance"]["supplementaryEvidence"] = hints[:10]
+
+
+def _flag_possible_reprints(ctx, file_id, items):
+    titled = [i for i in items if i["kind"] == "STORY" and len(_words(i["title"])) >= 4]
+    if not titled:
+        return
+    titles = list({i["title"] for i in titled})
+    matches = {title for (title,) in ctx.con.run('''
+        SELECT DISTINCT c.title FROM "Candidate" c JOIN "ImportRun" r ON r.id = c."runId"
+        JOIN "EditionFile" old ON old.id = r."editionFileId"
+        JOIN "EditionFile" current_file ON current_file.id = :id
+        WHERE old."editionId" <> current_file."editionId" AND c.title = ANY(:titles)
+          AND c.kind = 'STORY' AND c.state IN ('VERIFIED', 'LINKED', 'DRAFT_CREATED')
+    ''', id=file_id, titles=titles)}
+    for item in titled:
+        if item["title"] in matches:
+            item["flags"].append({"code": "POSSIBLE_REPRINT", "page": item["page"]})
 
 
 def _write_candidates(con, run_id: int, items: list[dict]) -> None:
@@ -273,13 +374,14 @@ def _write_candidates(con, run_id: int, items: list[dict]) -> None:
                     :confidence, CAST(:flags AS jsonb), :position, now()) RETURNING id""",
             run=run_id, state="EXCLUDED" if item["excluded"] else "NEEDS_REVIEW", kind=item["kind"],
             title=item["title"], byline=item["byline"], confidence=item["confidence"],
-            flags=json.dumps([flag(f["code"], f.get("page")) for f in flags], ensure_ascii=False), position=order)
+            flags=json.dumps([flag(f["code"], f.get("page")) | ({"bbox": f["bbox"]} if "bbox" in f else {})
+                              for f in flags], ensure_ascii=False), position=order)
         for position, b in enumerate(blocks, 1):
             con.run("""
                 INSERT INTO "CandidateBlock"
-                  ("candidateId", "pageNumber", bbox, role, text, source, confidence, "order")
+                  ("candidateId", "pageNumber", bbox, role, text, source, confidence, "order", provenance)
                 VALUES (:candidate, :page, CAST(:bbox AS jsonb), CAST(:role AS "BlockRole"), :text,
-                        CAST(:source AS "BlockSource"), :confidence, :position)""",
+                        CAST(:source AS "BlockSource"), :confidence, :position, CAST(:provenance AS jsonb))""",
                 candidate=candidate["id"], page=b["page"], bbox=json.dumps(b["bbox"]), role=b["role"],
                 text=b["text"].replace("\x00", ""), source=b["source"], confidence=b["confidence"],
-                position=position)
+                position=position, provenance=json.dumps(b.get("provenance"), ensure_ascii=False))

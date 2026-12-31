@@ -55,11 +55,11 @@ Delegated managers cannot modify ADMINs or their own grants. To delegate a prese
 ## States
 | Resource | States and edges |
 |---|---|
-| EditionFile | UPLOADING -> CHECKING -> READY or REJECTED; UPLOADING -> CANCELLED; REJECTED or CHECKING -> CHECKING (retry); READY -> REPLACED |
+| EditionFile | UPLOADING -> CHECKING -> READY, REJECTED, NEEDS_EXPORT or ARCHIVED; UPLOADING -> INTERRUPTED -> UPLOADING (resume); an open upload can be CANCELLED; REJECTED or CHECKING -> CHECKING (retry); READY -> REPLACED; NEEDS_EXPORT -> ARCHIVED when the PDF is accepted |
 | Edition publication | UNRELEASED -> LIVE -> WITHDRAWN -> LIVE (a checked release again) |
 | ArticleRevision | DRAFT -> IN_REVIEW -> CHANGES_REQUESTED -> DRAFT; IN_REVIEW -> APPROVED or REJECTED; APPROVED -> SCHEDULED -> APPROVED (cancel); APPROVED or SCHEDULED -> RELEASED; DRAFT, IN_REVIEW, CHANGES_REQUESTED, APPROVED, SCHEDULED or RELEASED -> SUPERSEDED |
 | Article publication | UNRELEASED -> LIVE -> WITHDRAWN -> LIVE |
-| ImportRun | QUEUED -> RUNNING -> REVIEW_READY -> COMPLETED; RUNNING -> PARTIAL -> RUNNING (retry failed pages) or REVIEW_READY; QUEUED, RUNNING or PARTIAL -> CANCELLED; RUNNING -> FAILED -> QUEUED |
+| ImportRun | NEEDS_EXPORT -> PREFLIGHT -> QUEUED on acceptance or NEEDS_EXPORT on rejection; QUEUED -> RUNNING -> REVIEW_READY -> COMPLETED; RUNNING -> PARTIAL -> RUNNING (retry failed pages) or REVIEW_READY (manual review); QUEUED or RUNNING -> PAUSED -> QUEUED; RUNNING -> BLOCKED -> QUEUED (manual assembly); RUNNING -> FAILED -> QUEUED; open runs can be cancelled where allowed |
 | Candidate | NEEDS_REVIEW -> VERIFIED -> DRAFT_CREATED or LINKED; NEEDS_REVIEW or VERIFIED -> EXCLUDED, SPLIT or MERGED; EXCLUDED or VERIFIED -> NEEDS_REVIEW (reopen, reason) |
 
 ## Files and pages
@@ -73,12 +73,12 @@ Private bucket keys: `editions/{editionId}/files/{fileId}/source.pdf`, `.../page
 | GET /admin/editions/:id/assignment-options | edition.assign | `{data:[{id,name}]}` for active staff with the production rights on this issue. |
 | POST /editions/:id/assignments | edition.assign | `{userId,dueAt?,note?,expectedVersion}` → `{data:{id,version}}`. |
 | DELETE /editions/:id/assignments/:assignmentId | edition.assign | `{expectedVersion}`; ends the assignment and returns the issue ID and version. |
-| POST /editions/:id/files | file.manage | `{name, size, sha256?}` -> `{fileId, partSize, uploadedParts}`; max 500 MB; PDF only; same sha256 on the same issue returns the existing file, except a CANCELLED or REPLACED one, or one older than the live file (send the bytes again to roll back) |
+| POST /editions/:id/files | file.manage | `{name, size, sha256?, exportForId?, intakeMetadata?}` -> `{fileId, partSize, uploadedParts, state}`; see print intake for formats and limits; the same checksum can resume an existing upload |
 | PUT /edition-files/:id/parts/:n | file.manage | raw body, `partSize` is 5 MiB, streamed to storage multipart; resending a part is safe |
 | GET /edition-files/:id | file.manage | state, uploadedParts (part numbers), progress (0-100: share of pages whose text is read or that failed; at most 99 until READY), issues (code, severity, message, messageHi, page) |
-| POST /edition-files/:id/complete | file.manage | checks size and `%PDF-` signature, moves to CHECKING, enqueues `edition.prepare` |
+| POST /edition-files/:id/complete | file.manage | checks size, checksum and type signature, moves to CHECKING and enqueues `edition.prepare` |
 | POST /edition-files/:id/cancel, /retry | file.manage | |
-| GET /edition-files/:id/pdf, /pages/:n/preview, /pages/:n/thumb | revision.view, or edition.manage / file.manage on your own issues | staff preview of any uploaded file, including a replacement for a LIVE issue; `private, no-store`; Range for the PDF |
+| GET /edition-files/:id/pdf, /pages/:n/preview, /pages/:n/thumb | scoped edition access | staff preview of a validated PDF, including a replacement for a LIVE issue; `private, no-store`; Range for the PDF |
 | POST /editions/:id/cover | file.manage | `{pageNumber, expectedVersion}`; defaults to page 1; the page must exist in the file awaiting approval (`fileId` above), and that file must be READY |
 | POST /editions/:id/approve | approval.grant | `{fileId, sha256, clearedWholeFile: true, expectedVersion}`; the approval binds to file hash, dates and cover; changing any of them voids it |
 | POST /editions/:id/release | publication.publish | needs a valid approval; sets LIVE and `releasedAt`. On a LIVE issue it releases a newly approved file or cover as a correction (also needs publication.correct) |
@@ -89,6 +89,18 @@ Private bucket keys: `editions/{editionId}/files/{fileId}/source.pdf`, `.../page
 An `edition.prepare` job that dies leaves its file REJECTED with issue `PREPARE_FAILED`. A legacy edition with no `pdfUrl` and no released file is hidden from readers.
 
 Edition reads and private file previews require scoped `revision.view`, `edition.manage`, `file.manage`, `extraction.run`, `proof.work`, `draft.prepare` or `edition.assign`. An assigned story review grant is for story revisions. Production assignments cover the issue and its files, import runs and candidates, subject to each operation's permission. A production operator can still work on a legacy issue they created until it has an explicit assignment history. Staff without access to an issue get 404.
+
+### Print intake
+
+- Create or edit an issue with optional `expectedPages` (1–200). Preflight rejects a different PDF page count. Missing and repeated print labels, and a possible month mismatch, are warnings.
+- The existing multipart routes accept PDF and ZIP up to 500 MiB, QXP/QXD up to 1.5 GiB, and UTF-8 TXT up to 5 MiB. The server checks the extension and the bytes. Optional `intakeMetadata` accepts `quarkVersion`, `operatingSystem` and `layout`.
+- An uploaded source stays `QUARANTINED` until validation finishes. File status returns `kind`, `validation`, `scanStatus` and `exportForId`. A client can call `POST /edition-files/:id/interrupt` with `file.manage` to retain uploaded parts. Sending the same file declaration and checksum resumes it.
+- A validated Quark source starts a `NEEDS_EXPORT` import. Create its PDF upload with `exportForId` set to the Quark file ID on the same issue. Completing the upload puts the waiting run into `PREFLIGHT`. A valid PDF continues automatically on that run ID and the Quark source becomes `ARCHIVED`. Rejected exports return the run to `NEEDS_EXPORT`. A validated standalone PDF or ZIP starts extraction automatically.
+- `PATCH /edition-files/:id/page-labels` requires `file.manage`. Send `{expectedVersion, pages: [{pageNumber, printLabel}]}`. Labels may be null. They must be unique within the file. Staff views return `printLabel` on pages and `importId` for the most recent run of each file. Extraction uses the saved map for continuation references.
+- Staff can inspect a validated PDF during preparation. Once built, its separate PDF derivative is served for clearance. Release binds the derivative hash along with the immutable source and approval fields. Existing published files retain their legacy serving behavior.
+- `POST /imports/:id/pause` and `/resume` require `extraction.run`. The worker retains completed pages. `POST /imports/:id/manual` with `{reason}` opens a partial run for review or queues assembly of available pages for a blocked run.
+- `POST /imports/:id/stories` requires `proof.work` and takes `{pageNumber, title, text}`. It creates a manual candidate on an existing page for review. `POST /candidates/:id/link` takes `{expectedVersion, articleId}` and requires `proof.work` on the issue, `revision.view` and `article.classify` on the story, plus `publication.correct` for a live story. Missing, hidden and binned stories return the same 404. This adds page citations without overwriting existing citations or copy.
+- Extracted blocks expose staff-only provenance with the source hash, original text, OCR version, normalized polygons and page transform. `UNREAD_AREA` includes a boxed warning even if the page has other finished items.
 
 `GET /editions/current` returns `{current, latest, isLate}` by issue dates in Asia/Kolkata. Legacy editions that already have `pdfUrl` are backfilled LIVE and keep using it.
 
@@ -184,7 +196,7 @@ Drafts       {runId, state, drafts: [{candidateId, articleId, slug, created, mis
 `bbox` is in fractions of the page, origin top left. `counts` leave out SPLIT and MERGED rows; `unresolved` is kind UNCERTAIN still NEEDS_REVIEW; `ads` is kind AD in any other state. A run's `candidates` include SPLIT and MERGED rows (history, hide them in the list); a page's do not. A candidate's `blocks` include those on other pages.
 
 ### Rules
-- Start: the file must be READY (409 BLOCKED); one QUEUED, RUNNING or PARTIAL run per file (409 CONFLICT, `details.runId`).
+- Start: the file must be READY (409 BLOCKED). An open run, including a paused or blocked one, prevents a second run on the same file (409 CONFLICT, `details.runId`).
 - `expectedVersion` is required on every candidate write; a mismatch is 409 CONFLICT with `details.currentVersion`. A move the state table does not allow is 409 ILLEGAL_TRANSITION. Nothing on a CANCELLED run can change (409 BLOCKED).
 - PATCH only while NEEDS_REVIEW: reopen a VERIFIED or EXCLUDED item first. Changed block text gets `source: MANUAL`. A blank `title` or `byline` clears it. Changing a block's text does not change `title`.
 - Exclude stores the reason as a flag `EXCLUDED_BY_STAFF`; reopen removes that flag.
@@ -192,9 +204,6 @@ Drafts       {runId, state, drafts: [{candidateId, articleId, slug, created, mis
 - Drafts: each id must be a VERIFIED STORY, or nothing is made: 409 BLOCKED with `details: [{candidateId, code: NOT_VERIFIED|NOT_A_STORY, message, messageHi}]`. An id already drafted returns its article with `created: false`. Makes a DRAFT article (body from BODY and CAPTION blocks, summary from DECK, headline and byline from the candidate, nothing else filled in) with page links and regions. Never submits or publishes. The run must be REVIEW_READY, PARTIAL or COMPLETED; it becomes COMPLETED when a REVIEW_READY run has nothing left to review and no verified story undrafted.
 - A new run keeps its own candidates. A verified candidate matches an earlier draft by issue, printed page and normalized headline and body fingerprint. It becomes LINKED and returns `created:false`. The article ID and slug are null unless the caller may open the draft.
 - Drafts take the story's `IMAGE` crops in block order. The first becomes `featuredImage` and its following printed caption becomes `imageCaption`. Other cropped pictures are added after the body with their following captions. Alt text is left empty, so `MISSING_ALT` blocks release until staff write it. `missingImages` counts pictures that could not be brought (0 when `created` is false).
-
-### Known gaps
-- Manual linking of a candidate to a different existing article has no route yet.
 
 ## Reader submissions
 

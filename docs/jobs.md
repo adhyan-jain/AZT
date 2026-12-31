@@ -96,17 +96,18 @@ WHERE id = %(id)s AND "leasedBy" = %(worker)s AND status = 'RUNNING';
 
 Bucket: `S3_BUCKET_NAME`. Keys:
 
-- source `editions/{editionId}/files/{fileId}/source.pdf`
+- private source `editions/{editionId}/files/{fileId}/source.{pdf,quark,zip,txt}`
+- public derivative `editions/{editionId}/files/{fileId}/public.pdf`, served after release
 - preview `editions/{editionId}/files/{fileId}/pages/{n}/preview.jpg`
 - thumbnail `editions/{editionId}/files/{fileId}/pages/{n}/thumb.jpg`
 
 `n` starts at 1.
 
 1. `SELECT "editionId", state, sha256, size FROM "EditionFile" WHERE id = %(fileId)s`. If there is no row or `state <> 'CHECKING'`, complete the job and do nothing else.
-2. Download the source and preflight it.
+2. Download to a private work directory, verify the size, signature and checksum and run the configured scan. Validate and unpack a bundle in quarantine. A validated Quark file starts a waiting import. A validated TXT file is archived as supporting evidence.
 3. Record the page count early, so staff see progress (lease check first):
    ```sql
-   UPDATE "EditionFile" SET "pageCount" = %(n)s, "updatedAt" = now()
+   UPDATE "EditionFile" SET "pageCount" = %(n)s, validation = 'VALIDATED', "updatedAt" = now()
    WHERE id = %(fileId)s AND state = 'CHECKING';
    ```
 4. For each page upload both JPEGs, then upsert (lease check first). A page that fails gets `state = 'FAILED'` and the others continue.
@@ -119,7 +120,7 @@ Bucket: `S3_BUCKET_NAME`. Keys:
      "textContent" = EXCLUDED."textContent", "textQuality" = EXCLUDED."textQuality",
      state = EXCLUDED.state, "updatedAt" = now();
    ```
-5. Last transaction: lease check, then this, then Complete.
+5. Generate the separate PDF derivative and record its checksum. The final transaction checks the lease and moves the file to ready, starts or continues its import, and completes the job.
    ```sql
    UPDATE "EditionFile" SET state = %(state)s, issues = %(issues)s::jsonb, "checkedAt" = now(), "updatedAt" = now()
    WHERE id = %(fileId)s AND state = 'CHECKING';
@@ -127,7 +128,7 @@ Bucket: `S3_BUCKET_NAME`. Keys:
 
 | column | values |
 |---|---|
-| `"EditionFile".state` | `READY` or `REJECTED` (the worker sets nothing else) |
+| `"EditionFile".state` | `READY`, `REJECTED`, `NEEDS_EXPORT` or `ARCHIVED` |
 | `"EditionFile".issues` | `[{"code": str, "severity": "error"\|"warning", "message": str, "messageHi": str, "page": int\|null}]`; replace, do not append |
 | `"EditionPage".state` | `READY` or `FAILED` (`PENDING` is the default) |
 | `"EditionPage"."textContent"` | plain text, **NFC normalised** (search matches it as stored) |
@@ -232,7 +233,8 @@ Suggested grants. Migrations do not create this role; local development uses the
 GRANT SELECT ON "Job", "Edition", "EditionFile", "EditionPage",
   "ImportRun", "ImportPage", "Candidate", "CandidateBlock" TO azt_worker;
 GRANT INSERT, UPDATE ON "Job" TO azt_worker;
-GRANT UPDATE (state, issues, "pageCount", "checkedAt", "updatedAt") ON "EditionFile" TO azt_worker;
+GRANT UPDATE (state, issues, validation, "scanStatus", evidence, "pdfSha256", "pdfSize",
+  "publicPdf", "publicPdfSha256", "pageCount", "checkedAt", "updatedAt") ON "EditionFile" TO azt_worker;
 GRANT INSERT, UPDATE ON "EditionPage", "ImportRun", "ImportPage", "Candidate", "CandidateBlock" TO azt_worker;
 GRANT DELETE ON "Candidate", "CandidateBlock" TO azt_worker;
 GRANT USAGE ON SEQUENCE "Job_id_seq", "EditionPage_id_seq", "ImportRun_id_seq", "ImportPage_id_seq",

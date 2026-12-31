@@ -113,18 +113,19 @@ export async function adminGetIssue(actor: UserActor, id: number) {
       // Polled while a file is checked, so textContent (large) stays in the database.
       pages: {
         orderBy: { pageNumber: "asc" },
-        select: { pageNumber: true, state: true, widthPt: true, heightPt: true, textQuality: true },
+        select: { pageNumber: true, state: true, widthPt: true, heightPt: true, textQuality: true, printLabel: true },
       },
+      importRuns: { select: { id: true }, orderBy: { id: "desc" }, take: 1 },
     },
   });
   const file = candidateFile(edition, files);
   return {
     ...adminSummary(actor, edition),
-    files: files.map(fileView),
+    files: files.map((f) => ({ ...fileView(f), importId: f.importRuns[0]?.id ?? null })),
     // `pages` and `blockers` describe `fileId`; readers still get `liveFileId`.
     fileId: file?.id ?? null,
     liveFileId: edition.publication === "LIVE" ? edition.liveFileId : null,
-    pages: (file?.pages ?? []).map(({ pageNumber, state, widthPt, heightPt }) => ({ pageNumber, state, widthPt, heightPt })),
+    pages: (file?.pages ?? []).map(({ pageNumber, state, widthPt, heightPt, printLabel }) => ({ pageNumber, state, widthPt, heightPt, printLabel })),
     blockers: approvalBlockers(edition, file),
     approval: edition.approvedFileId
       ? {

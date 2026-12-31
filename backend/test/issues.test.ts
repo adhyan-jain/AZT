@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { CopyObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runDueJobs } from "@/jobs/runner";
 import { clock } from "@/lib/clock";
@@ -70,7 +70,15 @@ async function prepare(fileId: number, pages = 2) {
     }
     await prisma.editionPage.create({ data: { fileId, pageNumber: n, state: "READY" } });
   }
-  await prisma.editionFile.update({ where: { id: fileId }, data: { state: "READY", pageCount: pages } });
+  await s3Client.send(new CopyObjectCommand({
+    Bucket: s3Bucket,
+    CopySource: `${s3Bucket}/${keys.source(file.editionId, fileId)}`,
+    Key: keys.publicPdf(file.editionId, fileId),
+  }));
+  await prisma.editionFile.update({ where: { id: fileId },
+    data: { state: "READY", pageCount: pages, validation: "VALIDATED", scanStatus: "NOT_SCANNED",
+      publicPdf: true, publicPdfSha256: file.sha256 },
+  });
 }
 
 async function readyFile(who: Staff, editionId: number, bytes = pdfBytes()) {
@@ -234,6 +242,19 @@ describe("upload", () => {
 });
 
 describe("approval, release and withdrawal", () => {
+  it("replays approval once and checks the exact derivative before release", async () => {
+    const boss = await admin();
+    const issue = await newIssue(boss);
+    const { fileId, bytes } = await readyFile(boss, issue.id);
+    const input = { fileId, sha256: sha(bytes), clearedWholeFile: true, expectedVersion: await version(issue.id) };
+    const send = () => app().post(`/api/editions/${issue.id}/approve`).set(boss.bearer)
+      .set("Idempotency-Key", "repeat-clearance").send(input);
+    expect((await send()).status).toBe(200);
+    expect((await send()).status).toBe(200);
+    expect(await prisma.auditEvent.count({ where: { action: "edition.approve", resourceId: String(issue.id) } })).toBe(1);
+    await prisma.editionFile.update({ where: { id: fileId }, data: { publicPdfSha256: "1".repeat(64) } });
+    expect((await post(boss, `/api/editions/${issue.id}/release`)).body.error.code).toBe("BLOCKED");
+  });
   it("walks the states and refuses every illegal edge", async () => {
     const boss = await admin();
     const issue = await newIssue(boss);

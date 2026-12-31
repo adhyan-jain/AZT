@@ -36,6 +36,8 @@ class Char:
     u1: float  # u0 plus the advance width (ink boxes overlap in italic type)
     v: float  # baseline position across the baseline
     em: float  # font size along the baseline; below `size` for condensed type
+    tag_order: int | None = None
+    font_object: int | None = None
 
 
 @dataclass
@@ -122,6 +124,8 @@ def _chars(page, textpage, geo: Geometry) -> tuple[list[Char], list[dict]]:
     rect = raw.FS_RECTF()
     matrix = raw.FS_MATRIX()
     width = ctypes.c_float()
+    tagged = _structure_order(page.raw)
+    object_tags = {}
 
     for i in range(textpage.count_chars()):
         if raw.FPDFText_IsGenerated(tp, i):
@@ -154,7 +158,8 @@ def _chars(page, textpage, geo: Geometry) -> tuple[list[Char], list[dict]]:
         angle = (angle + 180) % 360 - 180
         cos, sin = math.cos(math.radians(angle)), math.sin(math.radians(angle))
         start = ox * cos - oy * sin
-        known = raw.FPDFFont_GetGlyphWidth(raw.FPDFTextObj_GetFont(obj), code, raw.FPDFText_GetFontSize(tp, i), width)
+        font = raw.FPDFTextObj_GetFont(obj)
+        known = raw.FPDFFont_GetGlyphWidth(font, code, raw.FPDFText_GetFontSize(tp, i), width)
         if known and width.value > 0:
             advance = width.value * math.hypot(matrix.a, matrix.b)
         else:
@@ -164,11 +169,15 @@ def _chars(page, textpage, geo: Geometry) -> tuple[list[Char], list[dict]]:
             ahead, behind = max(along) - start, start - min(along)
             advance = ahead if ahead > behind else 0.0
         # PDFium reports a hyphen that ends a line as U+0002.
+        if tagged and address not in object_tags:
+            object_tags[address] = _object_order(obj, tagged)
         char = Char(
             "-" if code == 2 else chr(code), clean_font(name.value.decode("utf-8", "replace")), size,
             "#%02x%02x%02x" % tuple(c.value for c in rgba[:3]), angle, bbox,
             start, start + advance, ox * sin + oy * cos,
             raw.FPDFText_GetFontSize(tp, i) * math.hypot(matrix.a, matrix.b),
+            object_tags.get(address),
+            ctypes.addressof(font.contents) if font else None,
         )
         found.append((order.get(address, (1 << 30,))[0], i, char))
 
@@ -200,6 +209,44 @@ def _chars(page, textpage, geo: Geometry) -> tuple[list[Char], list[dict]]:
     if outside:
         warnings.append({"code": "TEXT_OUTSIDE_TRIM", "chars": outside})
     return chars, warnings
+
+
+def _structure_order(page):
+    tree = raw.FPDF_StructTree_GetForPage(page)
+    if not tree:
+        return {}
+    order = {}
+
+    def add(mcid):
+        if mcid >= 0 and mcid not in order:
+            order[mcid] = len(order)
+
+    def visit(element, depth):
+        if not element or depth > 32:
+            return
+        add(raw.FPDF_StructElement_GetMarkedContentID(element))
+        for i in range(raw.FPDF_StructElement_CountChildren(element)):
+            child = raw.FPDF_StructElement_GetChildAtIndex(element, i)
+            if child:
+                visit(child, depth + 1)
+            elif hasattr(raw, "FPDF_StructElement_GetChildMarkedContentID"):
+                add(raw.FPDF_StructElement_GetChildMarkedContentID(element, i))
+
+    try:
+        for i in range(raw.FPDF_StructTree_CountChildren(tree)):
+            visit(raw.FPDF_StructTree_GetChildAtIndex(tree, i), 0)
+    finally:
+        raw.FPDF_StructTree_Close(tree)
+    return order
+
+
+def _object_order(obj, tags):
+    marked = ctypes.c_int()
+    for i in range(raw.FPDFPageObj_CountMarks(obj)):
+        mark = raw.FPDFPageObj_GetMark(obj, i)
+        if raw.FPDFPageObjMark_GetParamIntValue(mark, b"MCID", marked) and marked.value in tags:
+            return tags[marked.value]
+    return None
 
 
 def _bounds(obj) -> tuple | None:

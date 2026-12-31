@@ -109,9 +109,14 @@ for (const kind of ["preview", "thumb"] as const) {
 // Authentication runs first, so only signed-in staff can make the server buffer a part.
 editionFilesRouter.put(
   "/:id/parts/:n",
+  limitRequests("edition-upload-parts", 450),
   express.raw({ type: () => true, limit: PART_BYTES }),
   command((req) => files.putPart(req.auth!, id(req), idParam.parse(req.params.n), req.body, commandContext(req))),
 );
 editionFilesRouter.post("/:id/complete", command((req) => files.completeFile(req.auth!, id(req), commandContext(req))));
 editionFilesRouter.post("/:id/cancel", command((req) => files.cancelFile(req.auth!, id(req), commandContext(req))));
+editionFilesRouter.post("/:id/interrupt", limitRequests("edition-upload-interrupt", 30),
+  command((req) => files.interruptFile(req.auth!, id(req), commandContext(req))));
 editionFilesRouter.post("/:id/retry", command((req) => files.retryFile(req.auth!, id(req), commandContext(req))));
+editionFilesRouter.patch("/:id/page-labels", limitRequests("edition-page-labels", 30),
+  command((req) => files.setPageLabels(req.auth!, id(req), req.body, commandContext(req))));

@@ -1,18 +1,17 @@
 import type { Candidate, CandidateBlock, CandidateState, Prisma } from "@/generated/prisma/client";
-import { authorizeStaff } from "@/lib/authorise";
 import { clock } from "@/lib/clock";
 import { CommandContext, runCommand, Tx, writeAudit } from "@/lib/command";
 import { ApiError } from "@/lib/errors";
 import { CANDIDATE_TRANSITIONS, RUN_TRANSITIONS } from "@/lib/machines/import";
 import { assertTransition } from "@/lib/machines/transition";
 import { enqueue } from "@/jobs/queue";
-import { assertVersion, issueAssignments, lockIssue, needIssue } from "@/modules/issues/model";
+import { assertVersion, authorizeIssue, fileNotFound, issueAssignments, needIssue } from "@/modules/issues/model";
 import { sha256 } from "@/lib/crypto";
 import type { SessionInfo } from "@/modules/auth/session";
 import { imageUrl } from "@/modules/media/store";
-import { newArticle } from "@/modules/stories/commands";
+import { need as needStory, newArticle } from "@/modules/stories/commands";
 import { storyAccessWhere } from "@/modules/stories/access";
-import { contentOf, storyNotFound } from "@/modules/stories/model";
+import { contentOf, lockArticle, storyNotFound, storyViewDecision } from "@/modules/stories/model";
 import type { Permission, UserActor } from "@/policy";
 import {
   ACTIVE_RUN,
@@ -41,28 +40,27 @@ const candidateAudit = audit.bind(null, "Candidate");
 
 type Run = Awaited<ReturnType<typeof lockRun>>;
 
-function need(actor: UserActor, run: Run, permission: Permission) {
-  needIssue(actor, run.editionFile.edition, permission);
+function need(actor: UserActor, run: Run, permission: Permission, notFound = runNotFound) {
+  needIssue(actor, run.editionFile.edition, permission, notFound);
 }
 
-async function authorizeFile(tx: Tx, session: SessionInfo, fileId: number, permission: Permission) {
-  const actor = await authorizeStaff(tx, session);
+async function authorizeFile(tx: Tx, session: SessionInfo, fileId: number, permission: Permission, notFound = fileNotFound) {
   const file = await tx.editionFile.findUnique({ where: { id: fileId }, select: { editionId: true } });
-  if (!file) throw new ApiError("NOT_FOUND", "File not found", "फ़ाइल नहीं मिली");
-  needIssue(actor, await lockIssue(tx, file.editionId), permission);
+  if (!file) throw notFound();
+  const { actor } = await authorizeIssue(tx, session, file.editionId, permission, notFound);
   return actor;
 }
 
-async function authorizeRun(tx: Tx, session: SessionInfo, id: number, permission: Permission) {
+async function authorizeRun(tx: Tx, session: SessionInfo, id: number, permission: Permission, notFound = runNotFound) {
   const run = await tx.importRun.findUnique({ where: { id }, select: { editionFileId: true } });
-  if (!run) throw runNotFound();
-  return authorizeFile(tx, session, run.editionFileId, permission);
+  if (!run) throw notFound();
+  return authorizeFile(tx, session, run.editionFileId, permission, notFound);
 }
 
 async function authorizeCandidate(tx: Tx, session: SessionInfo, id: number) {
   const candidate = await tx.candidate.findUnique({ where: { id }, select: { runId: true } });
   if (!candidate) throw candidateNotFound();
-  return authorizeRun(tx, session, candidate.runId, "proof.work");
+  return authorizeRun(tx, session, candidate.runId, "proof.work", candidateNotFound);
 }
 
 const blocked = (message: string, messageHi: string, details?: unknown) =>
@@ -88,12 +86,12 @@ async function assertCanRun(tx: Tx, file: Awaited<ReturnType<typeof lockFile>>) 
 }
 
 const alreadyRunning = (runId: number) =>
-  new ApiError("CONFLICT", "An extraction is already open for this file", "इस फ़ाइल का निष्कर्षण पहले से जारी है", { runId });
+  new ApiError("CONFLICT", "An extraction is already open for this file", "इस फ़ाइल के पेज पढ़ने का काम पहले से खुला है", { runId });
 
 export function createRun(session: SessionInfo, fileId: number, ctx: CommandContext) {
   return runCommand({ name: "import.run.create", actorId: session.actor.id, input: { fileId }, ctx, authorize: (tx) => authorizeFile(tx, session, fileId, "extraction.run") }, async (tx, actor) => {
     const file = await lockFile(tx, fileId);
-    needIssue(actor, file.edition, "extraction.run");
+    needIssue(actor, file.edition, "extraction.run", fileNotFound);
     const active = await assertCanRun(tx, file);
     if (active) throw alreadyRunning(active);
 
@@ -173,14 +171,77 @@ export function retryRun(session: SessionInfo, id: number, ctx: CommandContext) 
   });
 }
 
+export function setRunState(session: SessionInfo, id: number, action: "pause" | "resume" | "manual", body: unknown, ctx: CommandContext) {
+  const reason = action === "manual" ? schemas.manualInput.parse(body).reason : undefined;
+  return runCommand({
+    name: `import.run.${action}`, actorId: session.actor.id, input: { id, reason }, ctx,
+    authorize: (tx) => authorizeRun(tx, session, id, "extraction.run"),
+  }, async (tx, actor) => {
+    const run = await lockRun(tx, id);
+    need(actor, run, "extraction.run");
+    const state = { pause: "PAUSED", resume: "QUEUED", manual: "REVIEW_READY" } as const;
+    const allowed = action === "pause" ? ["QUEUED", "RUNNING"] : action === "resume" ? ["PAUSED"] : ["PARTIAL", "BLOCKED"];
+    if (!allowed.includes(run.state)) {
+      throw new ApiError("ILLEGAL_TRANSITION", "This action is unavailable in this state", "इस स्थिति में यह काम नहीं हो सकता।");
+    }
+    const reassemble = action === "manual" && run.state === "BLOCKED";
+    const to = reassemble ? "QUEUED" : state[action];
+    assertTransition(RUN_TRANSITIONS, run.state, to);
+    if (reassemble) {
+      await tx.importPage.updateMany({
+        where: { runId: id, state: { in: ["PENDING", "RUNNING"] } },
+        data: { state: "FAILED", error: "MANUAL_RECOVERY" },
+      });
+      const job = assembleJob(id);
+      await enqueue(tx, { ...job, payload: { ...job.payload, manual: true }, createdById: session.actor.id });
+    }
+    await tx.importRun.update({ where: { id }, data: { state: to } });
+    return { result: { id, state: to }, audit: runAudit(`import.run.${action}`, id, {
+      reason,
+      diff: { from: run.state, to },
+    }) };
+  });
+}
+
+export function manualStory(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
+  const input = schemas.manualStoryInput.parse(body);
+  return runCommand({
+    name: "import.manualStory", actorId: session.actor.id, input: { id, ...input }, ctx,
+    authorize: (tx) => authorizeRun(tx, session, id, "proof.work"),
+  }, async (tx, actor) => {
+    const run = await lockRun(tx, id);
+    need(actor, run, "proof.work");
+    if (!["PARTIAL", "BLOCKED", "REVIEW_READY"].includes(run.state)) {
+      throw blocked("The run is not open for manual recovery", "अभी हाथ से खबर नहीं जोड़ सकते।");
+    }
+    const page = await tx.editionPage.findUnique({
+      where: { fileId_pageNumber: { fileId: run.editionFileId, pageNumber: input.pageNumber } },
+      select: { id: true },
+    });
+    if (!page) throw new ApiError("NOT_FOUND", "Page not found", "पन्ना नहीं मिला");
+    const last = await tx.candidate.aggregate({ where: { runId: id }, _max: { order: true } });
+    const created = await tx.candidate.create({
+      data: {
+        runId: id, kind: "STORY", title: input.title.trim(), order: (last._max.order ?? 0) + 1, touchedAt: clock.now(),
+        blocks: { create: {
+          pageNumber: input.pageNumber, role: "BODY", source: "MANUAL", text: input.text.trim(), order: 1,
+          bbox: [0, 0, 1, 1], provenance: { editionPageId: page.id, sourceHash: run.editionFile.pdfSha256 ?? run.editionFile.sha256 },
+        } },
+      },
+      include: withBlocks,
+    });
+    return { result: presentCandidate(created), audit: candidateAudit("import.manualStory", created.id, { diff: { runId: id, pageNumber: input.pageNumber } }) };
+  });
+}
+
 // ---------------------------------------------------------------- candidates
 
 async function lockRunOfCandidate(tx: Tx, actor: UserActor, candidateId: number) {
   const found = await tx.candidate.findUnique({ where: { id: candidateId }, select: { runId: true } });
   if (!found) throw candidateNotFound();
   const run = await lockRun(tx, found.runId);
-  need(actor, run, "proof.work");
-  if (run.state === "CANCELLED") throw blocked("This extraction was cancelled", "यह निष्कर्षण रद्द किया गया था");
+  need(actor, run, "proof.work", candidateNotFound);
+  if (run.state === "CANCELLED") throw blocked("This extraction was cancelled", "पेज पढ़ने का काम रद्द हो गया");
   return run;
 }
 
@@ -273,13 +334,14 @@ export const excludeCandidate = (session: SessionInfo, id: number, body: unknown
 export const reopenCandidate = (session: SessionInfo, id: number, body: unknown, ctx: CommandContext) =>
   changeState("candidate.reopen", "NEEDS_REVIEW", session, id, schemas.reasonInput.parse(body), ctx);
 
-const copyOf = ({ pageNumber, bbox, role, text, source, confidence }: CandidateBlock, order: number) => ({
+const copyOf = ({ pageNumber, bbox, role, text, source, confidence, provenance }: CandidateBlock, order: number) => ({
   pageNumber,
   bbox: bbox as Prisma.InputJsonValue,
   role,
   text,
   source,
   confidence,
+  provenance: provenance == null ? undefined : provenance as Prisma.InputJsonValue,
   order,
 });
 
@@ -423,6 +485,39 @@ function pageLinks(blocks: CandidateBlock[]) {
   }));
 }
 
+export function linkStory(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
+  const input = schemas.attachStoryInput.parse(body);
+  return runCommand({
+    name: "candidate.linkStory", actorId: session.actor.id, input: { id, ...input }, ctx,
+    authorize: async (tx) => {
+      const actor = await authorizeCandidate(tx, session, id);
+      const run = await lockRunOfCandidate(tx, actor, id);
+      const article = await lockArticle(tx, input.articleId);
+      if (article.deletedAt || !storyViewDecision(actor, article).allowed) throw storyNotFound();
+      needStory(actor, article, "article.classify");
+      if (article.publication === "LIVE") needStory(actor, article, "publication.correct");
+      return { run, article };
+    },
+  }, async (tx, { run, article }) => {
+    const candidate = await load(tx, run.id, id, input.expectedVersion);
+    assertTransition(CANDIDATE_TRANSITIONS, candidate.state, "LINKED");
+    if (candidate.kind !== "STORY" || run.editionFile.state !== "READY") {
+      throw blocked("Link a verified story from a ready file", "तैयार फ़ाइल की सत्यापित ख़बर जोड़ें।");
+    }
+    const { count } = await tx.articlePageLink.createMany({
+      skipDuplicates: true,
+      data: pageLinks(candidate.blocks).map((link) => ({
+        ...link, articleId: article.id, editionFileId: run.editionFileId, verified: true,
+      })),
+    });
+    if (count) await tx.article.update({ where: { id: article.id }, data: { version: { increment: 1 } } });
+    await tx.candidate.update({ where: { id }, data: { state: "LINKED", articleId: article.id, ...touch() } });
+    return { result: await present(tx, id), audit: candidateAudit("candidate.linkStory", id, {
+      diff: { articleId: article.id, editionFileId: run.editionFileId },
+    }) };
+  });
+}
+
 /**
  * The first copied photo is the main picture; the rest follow the text, each
  * with the caption printed after it. No alt text: staff must write it.
@@ -557,7 +652,7 @@ function draftsCommand(
     const run = await lockRun(tx, runId);
     need(actor, run, "draft.prepare");
     if (!["REVIEW_READY", "PARTIAL", "COMPLETED"].includes(run.state)) {
-      throw blocked("This extraction is not ready for drafts", "इस निष्कर्षण से अभी ड्राफ़्ट नहीं बन सकते", {
+      throw blocked("This extraction is not ready for drafts", "अभी इन खबरों के ड्राफ़्ट नहीं बन सकते", {
         state: run.state,
       });
     }
@@ -568,7 +663,7 @@ function draftsCommand(
       orderBy: byOrder,
     });
     if (candidates.length !== ids.length) {
-      throw new ApiError("VALIDATION", "Some items are not part of this extraction", "कुछ हिस्से इस निष्कर्षण के नहीं हैं");
+      throw new ApiError("VALIDATION", "Some items are not part of this extraction", "कुछ हिस्से इस काम के नहीं हैं");
     }
     const made = await tx.article.findMany({
       where: { id: { in: candidates.flatMap((c) => (c.articleId ? [c.articleId] : [])) } },

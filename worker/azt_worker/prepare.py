@@ -8,15 +8,21 @@ until both are done; textQuality stays NULL until a page's text has been read.
 import json
 import logging
 import os
+import re
 import time
 import unicodedata
 from contextlib import contextmanager
+from datetime import timedelta, timezone
 
+import pypdfium2 as pdfium
+import pypdfium2.raw as raw
+
+from . import intake
 from .db import one
 from .errors import WorkerError
 from .extract import extract_page
 from .messages import issue
-from .pdf import sha256_file
+from .pdf import open_pdf, sha256_file
 from .preflight import preflight
 from .render import render_pages
 
@@ -24,11 +30,12 @@ log = logging.getLogger("azt_worker")
 
 _UPSERT = """
     INSERT INTO "EditionPage"
-      ("fileId", "pageNumber", "widthPt", "heightPt", rotation, "textContent", "textQuality", state)
-    VALUES (:file, :n, :width, :height, :rotation, :text, :quality, :state)
+      ("fileId", "pageNumber", "widthPt", "heightPt", rotation, "textContent", "textQuality", state, "printLabel")
+    VALUES (:file, :n, :width, :height, :rotation, :text, :quality, :state, :label)
     ON CONFLICT ("fileId", "pageNumber") DO UPDATE SET
       "widthPt" = EXCLUDED."widthPt", "heightPt" = EXCLUDED."heightPt", rotation = EXCLUDED.rotation,
       "textContent" = EXCLUDED."textContent", "textQuality" = EXCLUDED."textQuality",
+      "printLabel" = COALESCE("EditionPage"."printLabel", EXCLUDED."printLabel"),
       state = EXCLUDED.state, "updatedAt" = now()"""
 
 
@@ -49,16 +56,50 @@ def handle(ctx) -> None:
 
 
 def _prepare(ctx, file_id: int) -> None:
-    row = one(ctx.con, 'SELECT "editionId", state, sha256, size FROM "EditionFile" WHERE id = :id', id=file_id)
+    row = one(ctx.con, '''
+        SELECT f."editionId", f.state, f.sha256, f.size, f.kind, f."scanStatus",
+               f."createdById", f."exportForId", e."expectedPages", e."startDate", e."endDate"
+        FROM "EditionFile" f JOIN "Edition" e ON e.id = f."editionId" WHERE f.id = :id
+    ''', id=file_id)
     if not row or row["state"] != "CHECKING":
         return
     prefix = f"editions/{row['editionId']}/files/{file_id}"
     started = time.monotonic()
+    suffix = {"PDF": "pdf", "QUARK": "quark", "BUNDLE": "zip", "TEXT": "txt"}[row["kind"]]
+    source = os.path.join(ctx.tmp, f"source.{suffix}")
     path = os.path.join(ctx.tmp, "source.pdf")
-    ctx.storage.download(f"{prefix}/source.pdf", path)
-    sha = sha256_file(path)
-    if os.path.getsize(path) != row["size"] or (row["sha256"] and sha != row["sha256"]):
+    ctx.storage.download(f"{prefix}/source.{suffix}", source)
+    source_hash = sha256_file(source)
+    if os.path.getsize(source) != row["size"] or (row["sha256"] and source_hash != row["sha256"]):
         return _finish(ctx, file_id, "REJECTED", [issue("CHECKSUM_MISMATCH", "error")])
+    evidence = None
+    try:
+        checked_before = row["scanStatus"] == "CLEAN" or (row["scanStatus"] == "NOT_SCANNED"
+                         and not ctx.settings.clamd_socket and not ctx.settings.scan_required)
+        scan_status = row["scanStatus"] if checked_before else intake.scan(
+            source, ctx.settings.clamd_socket, ctx.settings.scan_required)
+        with _writing(ctx, file_id) as con:
+            con.run('UPDATE "EditionFile" SET "scanStatus" = :status WHERE id = :id', id=file_id, status=scan_status)
+        for status, code in (("UNAVAILABLE", "SCAN_UNAVAILABLE"), ("INFECTED", "MALWARE_FOUND")):
+            if scan_status == status:
+                return _finish(ctx, file_id, "REJECTED", [issue(code, "error")])
+        if not intake.source_signature(source, row["kind"]):
+            return _finish(ctx, file_id, "REJECTED", [issue("NOT_A_PDF" if row["kind"] == "PDF" else "BAD_SOURCE_SIGNATURE", "error")])
+        if row["kind"] == "QUARK":
+            return _finish(ctx, file_id, "NEEDS_EXPORT", [], creator=row["createdById"])
+        if row["kind"] == "TEXT":
+            with open(source, "rb") as text:
+                evidence = {"text": intake.read_text(text)}
+            return _finish(ctx, file_id, "ARCHIVED", [], evidence=evidence)
+        if row["kind"] == "BUNDLE":
+            rows, errors = intake.bundle(source, path)
+            if errors:
+                return _finish(ctx, file_id, "REJECTED", [
+                    issue("MANIFEST_ROW", "error", line=line) | {"line": line, "messageHi": f"पंक्ति {line}। {message}"}
+                    for line, message in errors])
+            evidence = {"manifest": rows}
+    except WorkerError as e:
+        return _finish(ctx, file_id, "REJECTED", [issue(e.code, "error")])
 
     # Duplicate detection renders every page, so it waits until the previews are up.
     checked = preflight(path, check_duplicates=False)
@@ -67,16 +108,29 @@ def _prepare(ctx, file_id: int) -> None:
     if fatal or not checked.pages:
         found = [_as_issue(i, "error") for i in checked.issues if i.severity == "error"]
         return _finish(ctx, file_id, "REJECTED", found or [issue("NO_USABLE_PAGE", "error")])
+    if row["expectedPages"] and checked.page_count != row["expectedPages"]:
+        return _finish(ctx, file_id, "REJECTED", [issue("PAGE_COUNT_DIFFERS", "error",
+                       expected=row["expectedPages"], actual=checked.page_count)])
 
+    sha = checked.sha256
+    if row["kind"] == "BUNDLE":
+        ctx.storage.upload_pdf(f"{prefix}/source.pdf", path)
     with _writing(ctx, file_id) as con:
-        con.run('UPDATE "EditionFile" SET "pageCount" = :n, "updatedAt" = now() '
-                "WHERE id = :id AND state = 'CHECKING'", n=checked.page_count, id=file_id)
+        con.run('''UPDATE "EditionFile" SET "pageCount" = :n, validation = 'VALIDATED',
+                   "pdfSha256" = :hash, "pdfSize" = :size, evidence = CAST(:evidence AS jsonb),
+                   "updatedAt" = now() WHERE id = :id''', n=checked.page_count, id=file_id,
+                hash=sha, size=checked.size_bytes, evidence=json.dumps(evidence, ensure_ascii=False) if evidence else None)
 
+    checkpoints = {n: (state, quality, text) for n, state, quality, text in ctx.con.run(
+        'SELECT "pageNumber", state, "textQuality", "textContent" FROM "EditionPage" WHERE "fileId" = :id', id=file_id)}
     infos = {p.page: p for p in checked.pages}
     failed: list[dict] = []
     ready = []
     for n in range(1, checked.page_count + 1):
         ctx.check()
+        if checkpoints.get(n, (None,))[0] == "READY":
+            ready.append(n)
+            continue
         info = infos.get(n)
         if info:
             try:
@@ -97,9 +151,15 @@ def _prepare(ctx, file_id: int) -> None:
 
     for n in ready:
         ctx.check()
+        if n in checkpoints and checkpoints[n][1]:
+            if checkpoints[n][1] == "NONE":
+                failed.append(issue("TEXT_NOT_READ", "warning", n))
+            continue
         try:
             result = extract_page(path, n, cache_dir=ctx.settings.cache_dir, source_sha256=sha)
             text, quality = page_text(result)
+            if not infos[n].print_label:
+                infos[n].print_label = _print_label(result)
         except Exception as e:
             if _is_ours(e):
                 raise
@@ -113,10 +173,73 @@ def _prepare(ctx, file_id: int) -> None:
     full = preflight(path)
     _raise_internal(full)
     # A page that preflight could not read is a warning once other pages work.
-    found = [_as_issue(i, "warning", full.duplicate_groups) for i in full.issues] + failed
+    found = [_as_issue(i, "warning", full.duplicate_groups) for i in full.issues
+             if i.code not in ("MISSING_PAGE_LABEL", "REPEATED_PAGE_LABEL")] + failed
     if not ready:
         found = [{**i, "severity": "error"} for i in found] or [issue("NO_USABLE_PAGE", "error")]
-    _finish(ctx, file_id, "READY" if ready else "REJECTED", found)
+        return _finish(ctx, file_id, "REJECTED", found)
+    found += _month_warnings(ctx, file_id, row["startDate"], row["endDate"])
+    found += _label_warnings(ctx, file_id)
+    public_path = os.path.join(ctx.tmp, "public.pdf")
+    _public_pdf(path, public_path)
+    ctx.check()
+    ctx.storage.upload_pdf(f"{prefix}/public.pdf", public_path)
+    _finish(ctx, file_id, "READY", found, creator=row["createdById"],
+            pages=checked.page_count, public_hash=sha256_file(public_path))
+
+
+def _print_label(result):
+    for region in result["regions"]:
+        for line in region["lines"]:
+            if line["bbox"][1] <= .10 or line["bbox"][3] >= .90:
+                match = re.fullmatch(r"(?:पृष्ठ|पेज|page)\s*[-:]?\s*(\d{1,3})", line["text"].strip(), re.I)
+                if match:
+                    return match[1]
+    return None
+
+
+def _label_warnings(ctx, file_id):
+    rows = ctx.con.run('SELECT "pageNumber", "printLabel" FROM "EditionPage" WHERE "fileId" = :id ORDER BY "pageNumber"', id=file_id)
+    labels = [label for _, label in rows if label]
+    return [issue("MISSING_PAGE_LABEL" if not label else "REPEATED_PAGE_LABEL", "warning", page)
+            for page, label in rows if not label or labels.count(label) > 1]
+
+
+def _public_pdf(path, output):
+    with open_pdf(path) as source, pdfium.PdfDocument.new() as copy:
+        copy.import_pages(source)
+        for page in copy:
+            for i in reversed(range(raw.FPDFPage_GetAnnotCount(page.raw))):
+                if not raw.FPDFPage_RemoveAnnot(page.raw, i):
+                    raise WorkerError("PUBLIC_PDF_FAILED", "could not remove PDF annotation")
+            page.close()
+        copy.save(output)
+
+
+_MONTHS = (
+    "जनवरी|january", "फरवरी|फ़रवरी|february", "मार्च|march", "अप्रैल|april", "मई|may",
+    "जून|june", "जुलाई|july", "अगस्त|august", "सितंबर|सितम्बर|september",
+    "अक्टूबर|अक्तूबर|october", "नवंबर|नवम्बर|november", "दिसंबर|दिसम्बर|december",
+)
+
+
+def _month_warnings(ctx, file_id, start, end):
+    if not start or not end:
+        return []
+    editorial = timezone(timedelta(hours=5, minutes=30))
+    start, end = [(date if date.tzinfo else date.replace(tzinfo=timezone.utc)).astimezone(editorial) for date in (start, end)]
+    last = end - timedelta(milliseconds=1)
+    first_month = 12 * start.year + start.month - 1
+    last_month = 12 * last.year + last.month - 1
+    dates = {month % 12 + 1 for month in range(first_month, min(last_month + 1, first_month + 12))}
+    for (text,) in ctx.con.run('SELECT "textContent" FROM "EditionPage" WHERE "fileId" = :id '
+                               'AND "textContent" IS NOT NULL ORDER BY "pageNumber" LIMIT 1', id=file_id):
+        masthead = text.splitlines()[:4]
+        for line in masthead:
+            for number, names in enumerate(_MONTHS, 1):
+                if number not in dates and re.search(rf"(?<!\d)\d{{1,2}}\s+(?:{names})\s+\d{{4}}(?!\d)", line, re.I):
+                    return [issue("MONTH_DIFFERS", "warning")]
+    return []
 
 
 def page_text(result: dict) -> tuple[str | None, str]:
@@ -155,13 +278,50 @@ def _save_page(ctx, file_id, n, info, text=None, quality=None) -> None:
         con.run(
             _UPSERT, file=file_id, n=n, width=info and info.width_pt, height=info and info.height_pt,
             rotation=info.rotation if info else 0, text=text, quality=quality,
-            state="READY" if info else "FAILED",
+            state="READY" if info else "FAILED", label=info.print_label if info else None,
         )
 
 
-def _finish(ctx, file_id: int, state: str, issues: list[dict]) -> None:
+def _finish(ctx, file_id: int, state: str, issues: list[dict], *,
+            evidence=None, creator=None, pages=0, public_hash=None) -> None:
     with _writing(ctx, file_id) as con:
-        con.run('UPDATE "EditionFile" SET state = :state, issues = CAST(:issues AS jsonb), '
-                '"checkedAt" = now(), "updatedAt" = now() WHERE id = :id AND state = \'CHECKING\'',
-                state=state, issues=json.dumps(issues, ensure_ascii=False), id=file_id)
+        con.run('''UPDATE "EditionFile" SET state = :state, issues = CAST(:issues AS jsonb),
+                   validation = :validation, evidence = COALESCE(CAST(:evidence AS jsonb), evidence),
+                   "publicPdf" = :public_pdf, "publicPdfSha256" = :public_hash, "checkedAt" = now(), "updatedAt" = now()
+                   WHERE id = :id AND state = 'CHECKING' ''',
+                state=state, validation="REJECTED" if state == "REJECTED" else "VALIDATED",
+                issues=json.dumps(issues, ensure_ascii=False), id=file_id, public_pdf=bool(public_hash), public_hash=public_hash,
+                evidence=json.dumps(evidence, ensure_ascii=False) if evidence else None)
+        if state == "NEEDS_EXPORT":
+            con.run('''INSERT INTO "ImportRun" ("editionFileId", "createdById", state, "updatedAt")
+                       VALUES (:id, :creator, 'NEEDS_EXPORT', now())''', id=file_id, creator=creator)
+        elif state == "READY" and creator is not None:
+            _queue_import(con, file_id, creator, pages)
+        elif state == "REJECTED":
+            con.run('''UPDATE "ImportRun" SET state = 'NEEDS_EXPORT', "updatedAt" = now()
+                       WHERE state = 'PREFLIGHT' AND "editionFileId" =
+                        (SELECT "exportForId" FROM "EditionFile" WHERE id = :id)''', id=file_id)
+        ctx.complete(con)
     log.info("file %s: %s with %d issue(s)", file_id, state, len(issues))
+
+
+def _queue_import(con, file_id, creator, pages):
+    archive = one(con, 'SELECT "exportForId" FROM "EditionFile" WHERE id = :id', id=file_id)["exportForId"]
+    if archive:
+        run = one(con, '''UPDATE "ImportRun" SET "editionFileId" = :id, state = 'QUEUED', "updatedAt" = now()
+                         WHERE "editionFileId" = :archive AND state = 'PREFLIGHT' RETURNING id''',
+                  id=file_id, archive=archive)
+        if not run:
+            return
+        con.run('''UPDATE "EditionFile" SET state = 'ARCHIVED', "updatedAt" = now()
+                   WHERE id = :archive AND state = 'NEEDS_EXPORT' ''', archive=archive)
+    else:
+        run = one(con, '''INSERT INTO "ImportRun" ("editionFileId", "createdById", state, "updatedAt")
+                          VALUES (:id, :creator, 'QUEUED', now()) RETURNING id''', id=file_id, creator=creator)
+    con.run('''INSERT INTO "ImportPage" ("runId", "pageNumber", "updatedAt")
+               SELECT :run, n, now() FROM generate_series(1, CAST(:pages AS int)) AS n''',
+            run=run["id"], pages=pages)
+    con.run('''INSERT INTO "Job" (type, "dedupeKey", payload, "createdById")
+               SELECT 'import.page', 'import.page:' || CAST(:run AS text) || ':' || n,
+                      jsonb_build_object('runId', CAST(:run AS int), 'pageNumber', n), :creator
+               FROM generate_series(1, CAST(:pages AS int)) AS n''', run=run["id"], pages=pages, creator=creator)

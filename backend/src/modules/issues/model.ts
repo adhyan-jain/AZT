@@ -8,6 +8,7 @@ import { editionViewPermissions } from "@/modules/stories/access";
 import type { SessionInfo } from "@/modules/auth/session";
 
 export const issueNotFound = () => new ApiError("NOT_FOUND", "Issue not found", "अंक नहीं मिला");
+export const fileNotFound = () => new ApiError("NOT_FOUND", "File not found", "फ़ाइल नहीं मिली");
 
 export const issueAssignments = {
   include: { user: { select: { id: true, name: true, status: true } } },
@@ -35,14 +36,17 @@ export function canViewIssue(actor: UserActor, edition: IssueScope) {
   return editionViewPermissions.some((p) => issueDecision(actor, p, resource).allowed);
 }
 
-export function needIssue(actor: UserActor, edition: IssueScope, permission: Permission) {
-  if (!canViewIssue(actor, edition)) throw issueNotFound();
+export function needIssue(actor: UserActor, edition: IssueScope, permission: Permission, notFound = issueNotFound) {
+  if (!canViewIssue(actor, edition)) throw notFound();
   assertCan(actor, permission, issueResource(edition));
 }
 
 const prefix = (editionId: number, fileId: number) => `editions/${editionId}/files/${fileId}`;
 export const keys = {
   source: (editionId: number, fileId: number) => `${prefix(editionId, fileId)}/source.pdf`,
+  intake: (editionId: number, fileId: number, kind: EditionFile["kind"]) =>
+    `${prefix(editionId, fileId)}/source.${{ PDF: "pdf", QUARK: "quark", BUNDLE: "zip", TEXT: "txt" }[kind]}`,
+  publicPdf: (editionId: number, fileId: number) => `${prefix(editionId, fileId)}/public.pdf`,
   page: (editionId: number, fileId: number, n: number, kind: "preview" | "thumb") =>
     `${prefix(editionId, fileId)}/pages/${n}/${kind}.jpg`,
 };
@@ -55,10 +59,10 @@ export async function lockIssue(tx: Tx, id: number) {
   return edition;
 }
 
-export async function authorizeIssue(tx: Tx, session: SessionInfo, id: number, permission: Permission) {
+export async function authorizeIssue(tx: Tx, session: SessionInfo, id: number, permission: Permission, notFound = issueNotFound) {
   const actor = await authorizeStaff(tx, session);
   const edition = await lockIssue(tx, id);
-  needIssue(actor, edition, permission);
+  needIssue(actor, edition, permission, notFound);
   return { actor, edition };
 }
 
@@ -72,16 +76,20 @@ export function assertVersion(current: number, expected: number | undefined) {
 
 export const NO_APPROVAL = { approvedFileId: null, approvalHash: null, approvedById: null, approvedAt: null };
 
-export type ApprovalSubject = { fileId: number; sha256: string; startDate: Date; endDate: Date; coverPage: number };
+export type ApprovalSubject = { fileId: number; sha256: string; publicPdfSha256?: string | null; startDate: Date; endDate: Date; coverPage: number };
 
 export const approvalHash = (s: ApprovalSubject) =>
-  sha256(JSON.stringify([s.fileId, s.sha256, s.startDate.toISOString(), s.endDate.toISOString(), s.coverPage]));
+  sha256(JSON.stringify([s.fileId, s.sha256, s.startDate.toISOString(), s.endDate.toISOString(), s.coverPage,
+    ...(s.publicPdfSha256 ? [s.publicPdfSha256] : [])]));
+
+const hasClearancePdf = (file: EditionFile) =>
+  file.validation === null || (file.validation === "VALIDATED" && file.publicPdf && !!file.publicPdfSha256);
 
 export function approvalIsValid(edition: Edition, files: EditionFile[]) {
   const file = files.find((f) => f.id === edition.approvedFileId);
-  if (!file?.sha256 || file.state !== "READY" || !edition.startDate || !edition.endDate) return false;
+  if (!file?.sha256 || file.state !== "READY" || !hasClearancePdf(file) || !edition.startDate || !edition.endDate) return false;
   const { startDate, endDate, coverPage } = edition;
-  return edition.approvalHash === approvalHash({ fileId: file.id, sha256: file.sha256, startDate, endDate, coverPage });
+  return edition.approvalHash === approvalHash({ fileId: file.id, sha256: file.sha256, publicPdfSha256: file.publicPdfSha256, startDate, endDate, coverPage });
 }
 
 /**
@@ -91,7 +99,7 @@ export function approvalIsValid(edition: Edition, files: EditionFile[]) {
 export function candidateFile<F extends EditionFile>(edition: Edition, files: F[]): F | undefined {
   const live = edition.publication === "LIVE" ? edition.liveFileId : null;
   const newest = files
-    .filter((f) => f.state !== "CANCELLED" && f.state !== "REPLACED" && (!live || f.id > live))
+    .filter((f) => (f.kind === "PDF" || f.kind === "BUNDLE") && f.state !== "CANCELLED" && f.state !== "REPLACED" && (!live || f.id > live))
     // A rejected upload is shown only when there is nothing better.
     .sort((a, b) => Number(a.state === "REJECTED") - Number(b.state === "REJECTED") || b.id - a.id)[0];
   return newest ?? files.find((f) => f.id === live);
@@ -112,11 +120,11 @@ export function approvalBlockers(edition: Edition, file: (EditionFile & { pages:
     found.push(blocker("NO_DATES", "Set the issue dates", "अंक की तारीखें भरें"));
   }
   if (!file) found.push(blocker("NO_FILE", "Upload the PDF", "PDF अपलोड करें"));
-  else if (file.state === "UPLOADING") {
+  else if (file.state === "UPLOADING" || file.state === "INTERRUPTED") {
     found.push(blocker("FILE_UPLOADING", "The upload is not finished", "अपलोड पूरा नहीं हुआ है"));
   } else if (file.state === "CHECKING") {
     found.push(blocker("FILE_CHECKING", "The file is still being checked", "फ़ाइल की जाँच जारी है"));
-  } else if (file.state !== "READY") {
+  } else if (file.state !== "READY" || !hasClearancePdf(file)) {
     found.push(blocker("FILE_REJECTED", "The file did not pass the checks", "फ़ाइल जाँच में पास नहीं हुई"));
   } else if (!file.pages.some((p) => p.pageNumber === edition.coverPage && p.state === "READY")) {
     found.push(blocker("COVER_NOT_READY", "The cover page has no image", "मुखपृष्ठ की तस्वीर नहीं बनी है"));

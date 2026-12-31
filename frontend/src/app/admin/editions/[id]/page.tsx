@@ -10,7 +10,7 @@ import FileUpload from "@/components/admin/file-upload";
 import { ErrorState, LoadingState, NoAccess, Notice, PageHeader } from "@/components/admin/page-parts";
 import { Button, buttonClass } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/chip";
-import { Checkbox } from "@/components/ui/fields";
+import { Checkbox, Field, Input } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/toast";
 import { api, errorMessage, errorStatus } from "@/lib/api";
 import { issueRange } from "@/lib/issues";
@@ -57,9 +57,12 @@ export default function AdminEditionPage() {
   const { fileId, liveFileId } = edition;
   const isNew = liveFileId != null && fileId !== liveFileId;
   // The newest upload that still counts; on a live issue, only ones made after the public file.
-  const upload = [...(edition.files ?? [])]
+  const recent = [...(edition.files ?? [])]
     .reverse()
-    .find((f) => f.state !== "CANCELLED" && f.state !== "REPLACED" && (liveFileId == null || Number(f.id) > Number(liveFileId)));
+    .filter((f) => f.state !== "CANCELLED" && f.state !== "REPLACED" && (liveFileId == null || Number(f.id) > Number(liveFileId)));
+  const waiting = recent.find((f) => f.kind === "QUARK" && f.state === "NEEDS_EXPORT");
+  const upload = waiting ? recent.find((f) => f.exportForId === waiting.id) ?? waiting :
+    recent.find((f) => f.state !== "ARCHIVED");
   const target = edition.files?.find((f) => f.id === fileId);
   const ready = target?.state === "READY" ? target : undefined;
   const assets = `/api/edition-files/${fileId}`;
@@ -98,7 +101,7 @@ export default function AdminEditionPage() {
         {can("file.manage") && (
           <>
             {live && <h2 className="font-heading text-section">नई PDF से बदलें</h2>}
-            <FileUpload key={upload?.id ?? "new"} editionId={edition.id} current={upload} onDone={load} />
+            <FileUpload key={upload?.id ?? "new"} editionId={edition.id} current={upload} exportForId={waiting?.id} onDone={load} />
           </>
         )}
         {isNew && (
@@ -108,11 +111,35 @@ export default function AdminEditionPage() {
           </Notice>
         )}
 
+        {ready && <ExtractionRuns key={ready.id} fileId={ready.id} actions={edition.allowedActions} reasons={edition.deniedActions} />}
+
         {!!edition.pages?.length && (
           <section aria-labelledby="pages">
             <h2 id="pages" className="mb-2 font-heading text-section">
               पन्ने और मुखपृष्ठ
             </h2>
+            {ready && can("file.manage") && (
+              <details className="mb-3 border border-border p-3">
+                <summary className="min-h-11 cursor-pointer focus-visible:outline">छपे पृष्ठ क्रमांक बदलें</summary>
+                <form key={`${ready.id}:${edition.version}`} className="flex flex-col gap-3" onSubmit={(event) => {
+                  event.preventDefault();
+                  const values = new FormData(event.currentTarget);
+                  const pages = edition.pages!.map((p) => ({
+                    pageNumber: p.pageNumber, printLabel: String(values.get(`page-${p.pageNumber}`) ?? "").trim() || null,
+                  }));
+                  void run(() => api.patch(`/api/edition-files/${ready.id}/page-labels`, { expectedVersion: edition.version, pages }), "पृष्ठ क्रमांक सहेजे गए।");
+                }}>
+                  <div className="grid gap-2 sm:grid-cols-4">
+                    {edition.pages.map((p) => (
+                      <Field key={p.pageNumber} label={`PDF पृष्ठ ${p.pageNumber}`}>
+                        {(props) => <Input {...props} name={`page-${p.pageNumber}`} defaultValue={p.printLabel ?? ""} maxLength={32} />}
+                      </Field>
+                    ))}
+                  </div>
+                  <Button type="submit" busy={busy} className="self-start">क्रमांक सहेजें</Button>
+                </form>
+              </details>
+            )}
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
               {edition.pages.map((p) => {
                 const isCover = p.pageNumber === (edition.coverPage ?? 1);
@@ -168,8 +195,6 @@ export default function AdminEditionPage() {
             toast({ message: "सौंपा हुआ काम बदल गया।" });
             await load();
           }} />
-        {ready && <ExtractionRuns key={ready.id} fileId={ready.id} actions={edition.allowedActions} reasons={edition.deniedActions} />}
-
         {blockers.length > 0 && (
           <Notice tone="warning">
             <p className="font-bold">प्रकाशन से पहले ठीक करें:</p>

@@ -5,17 +5,21 @@ import type { Request, Response } from "express";
 import prisma from "@/utils/prisma";
 import { ApiError } from "@/lib/errors";
 import { s3Bucket as Bucket, s3Client } from "@/lib/s3";
+import type { EditionFile } from "@/generated/prisma/client";
 import { UserActor } from "@/policy";
 
-import { canViewIssue, currentFile, issueAssignments, issueNotFound, keys } from "./model";
+import { canViewIssue, currentFile, fileNotFound, issueAssignments, issueNotFound, keys } from "./model";
 
 export type Asset = { kind: "pdf" } | { kind: "cover" } | { kind: "preview" | "thumb"; page: number };
 
 type FileAsset = { kind: "pdf" } | { kind: "preview" | "thumb"; page: number };
 type Stored = { key: string; type: string; cache: string; downloadName: string };
 
-async function stored(file: { id: number; editionId: number }, asset: FileAsset) {
-  if (asset.kind === "pdf") return { key: keys.source(file.editionId, file.id), type: "application/pdf" };
+async function stored(file: EditionFile, asset: FileAsset) {
+  if (asset.kind === "pdf") {
+    const key = file.publicPdf ? keys.publicPdf : keys.source;
+    return { key: key(file.editionId, file.id), type: "application/pdf" };
+  }
   const page = await prisma.editionPage.findFirst({ where: { fileId: file.id, pageNumber: asset.page, state: "READY" } });
   if (!page) throw issueNotFound();
   return { key: keys.page(file.editionId, file.id, asset.page, asset.kind), type: "image/jpeg" };
@@ -31,7 +35,7 @@ async function locate(req: Request, slug: string, asset: Asset): Promise<Stored>
   const staff = !!req.auth && !req.auth.actor.mfaPending && canViewIssue(req.auth.actor, edition);
   const live = edition.publication === "LIVE";
   const file = currentFile(edition, edition.files);
-  if (!(live || staff) || !file || file.state === "UPLOADING" || file.state === "CANCELLED") throw issueNotFound();
+  if (!(live || staff) || !file || !readable(file) || (live && file.validation !== null && !file.publicPdf)) throw issueNotFound();
 
   const cover = (live ? edition.liveCoverPage : edition.coverPage) ?? 1;
   return {
@@ -44,10 +48,14 @@ async function locate(req: Request, slug: string, asset: Asset): Promise<Stored>
 /** Any uploaded file of an issue, for the staff who decide whether to release it. */
 async function locateFile(actor: UserActor, fileId: number, asset: FileAsset): Promise<Stored> {
   const file = await prisma.editionFile.findUnique({ where: { id: fileId }, include: { edition: { include: { assignments: issueAssignments } } } });
-  if (!file) throw new ApiError("NOT_FOUND", "File not found", "फ़ाइल नहीं मिली");
-  if (!canViewIssue(actor, file.edition)) throw issueNotFound();
-  if (file.state === "UPLOADING" || file.state === "CANCELLED") throw issueNotFound();
+  if (!file || !canViewIssue(actor, file.edition) || !readable(file)) throw fileNotFound();
   return { ...(await stored(file, asset)), cache: "private, no-store", downloadName: `${file.edition.slug}-${file.id}.pdf` };
+}
+
+function readable(file: EditionFile) {
+  return (file.kind === "PDF" || file.kind === "BUNDLE") &&
+    (file.validation === "VALIDATED" || (file.validation === null && file.state !== "CHECKING")) &&
+    (file.state === "CHECKING" || file.state === "READY" || file.state === "REPLACED");
 }
 
 // One range only; anything fancier is answered with the whole file.

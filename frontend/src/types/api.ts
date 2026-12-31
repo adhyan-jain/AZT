@@ -8,13 +8,17 @@ export type Blocker = { code: string; message: string; messageHi: string };
 export type Publication = "UNRELEASED" | "LIVE" | "WITHDRAWN";
 
 export type FileIssue = { code: string; severity: string; message: string; messageHi?: string; page?: number };
-export type FileState = "UPLOADING" | "CHECKING" | "READY" | "REJECTED" | "CANCELLED" | "REPLACED";
+export type FileState = "UPLOADING" | "CHECKING" | "READY" | "REJECTED" | "CANCELLED" | "REPLACED" | "NEEDS_EXPORT" | "ARCHIVED" | "INTERRUPTED";
 export type EditionFile = {
   id: Id;
   name: string;
   size: number;
   sha256?: string;
   state: FileState;
+  kind?: "PDF" | "QUARK" | "BUNDLE" | "TEXT";
+  exportForId?: Id | null;
+  importId?: Id | null;
+  scanStatus?: "CLEAN" | "NOT_SCANNED" | "INFECTED" | "UNAVAILABLE" | null;
   progress?: number;
   uploadedParts?: (number | { partNumber: number })[];
   issues?: FileIssue[];
@@ -42,7 +46,7 @@ export type AdminEdition = {
   publication: Publication;
   coverPage?: number;
   files?: EditionFile[];
-  pages?: { pageNumber: number; state?: string }[];
+  pages?: { pageNumber: number; state?: string; printLabel?: string | null }[];
   /** The file `pages` and `blockers` describe: the one awaiting approval. */
   fileId?: Id | null;
   /** What readers get now; null unless the issue is live. */
@@ -129,14 +133,14 @@ export type SearchResult = {
 
 // --- Extraction and proof desk ---
 
-export type RunState = "QUEUED" | "RUNNING" | "REVIEW_READY" | "PARTIAL" | "COMPLETED" | "FAILED" | "CANCELLED";
+export type RunState = "QUEUED" | "RUNNING" | "REVIEW_READY" | "PARTIAL" | "COMPLETED" | "FAILED" | "CANCELLED" | "NEEDS_EXPORT" | "PREFLIGHT" | "PAUSED" | "BLOCKED";
 export type PageState = "PENDING" | "RUNNING" | "DONE" | "FAILED";
 export type CandidateState = "NEEDS_REVIEW" | "VERIFIED" | "EXCLUDED" | "DRAFT_CREATED" | "LINKED" | "SPLIT" | "MERGED";
 export type CandidateKind = "STORY" | "AD" | "NOTICE" | "UNCERTAIN";
 export type BlockRole = "HEADLINE" | "DECK" | "BYLINE" | "BODY" | "CAPTION" | "IMAGE";
 
 export type Counts = { total: number; needsReview: number; unresolved: number; ads: number; verified: number; excluded: number; drafted: number };
-export type Flag = { code: string; message?: string; messageHi?: string; page?: number };
+export type Flag = { code: string; message?: string; messageHi?: string; page?: number; bbox?: number[] };
 
 export type Block = {
   id: number;

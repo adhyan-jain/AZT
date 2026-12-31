@@ -16,12 +16,13 @@ import { CommandContext, runCommand, Tx } from "@/lib/command";
 import { ApiError } from "@/lib/errors";
 import { s3Bucket as Bucket, s3Client } from "@/lib/s3";
 import { FILE_TRANSITIONS } from "@/lib/machines/issue";
+import { RUN_TRANSITIONS } from "@/lib/machines/import";
 import { assertTransition } from "@/lib/machines/transition";
 import { enqueue } from "@/jobs/queue";
 import type { SessionInfo } from "@/modules/auth/session";
 import type { UserActor } from "@/policy";
-import { authorizeIssue, issueAssignments, keys, needIssue, NO_APPROVAL } from "./model";
-import { createFileInput } from "./schemas";
+import { assertVersion, authorizeIssue, fileNotFound, issueAssignments, keys, needIssue, NO_APPROVAL } from "./model";
+import { createFileInput, intakeKind, pageLabelsInput } from "./schemas";
 
 /**
  * Files that make an upload a duplicate. Replaced files, and any older than the
@@ -48,57 +49,108 @@ const audit = (action: string, fileId: number, diff?: Prisma.InputJsonValue) => 
 /** Loads a file and checks that the actor manages files on its issue. */
 async function authorise(db: Tx | typeof prisma, actor: UserActor, fileId: number) {
   const file = await db.editionFile.findUnique({ where: { id: fileId }, include: { edition: { include: { assignments: issueAssignments } } } });
-  if (!file) throw new ApiError("NOT_FOUND", "File not found", "फ़ाइल नहीं मिली");
-  needIssue(actor, file.edition, "file.manage");
+  if (!file) throw fileNotFound();
+  needIssue(actor, file.edition, "file.manage", fileNotFound);
   return file;
 }
 
 const target = (file: EditionFile) => ({
   Bucket,
-  Key: keys.source(file.editionId, file.id),
+  Key: keys.intake(file.editionId, file.id, file.kind),
   UploadId: file.uploadId!,
 });
 
 /** Parts already stored, so an interrupted upload can continue. */
 async function storedParts(file: EditionFile) {
   if (!file.uploadId) return [];
-  // At most 100 parts (500 MB), well within one page of 1000.
+  // The largest Quark project is 308 parts, within one page of 1000.
   const listed = await s3Client.send(new ListPartsCommand(target(file)));
   return (listed.Parts ?? []).filter((p) => p.Size === partBytes(file, p.PartNumber!));
 }
 
 async function authorizeFile(tx: Tx, session: SessionInfo, fileId: number) {
   const before = await tx.editionFile.findUnique({ where: { id: fileId }, select: { editionId: true } });
-  if (!before) throw new ApiError("NOT_FOUND", "File not found", "फ़ाइल नहीं मिली");
-  const { actor } = await authorizeIssue(tx, session, before.editionId, "file.manage");
-  return { actor, file: await authorise(tx, actor, fileId) };
+  if (!before) throw fileNotFound();
+  const { actor, edition } = await authorizeIssue(tx, session, before.editionId, "file.manage", fileNotFound);
+  const file = await tx.editionFile.findUnique({ where: { id: fileId } });
+  if (!file) throw fileNotFound();
+  return { actor, file, edition };
 }
 
-const uploadedParts = async (file: EditionFile) =>
-  file.state === "UPLOADING"
-    ? (await storedParts(file)).map((p) => p.PartNumber!)
-    : Array.from({ length: partCount(file) }, (_, i) => i + 1);
+const allParts = (file: EditionFile) => Array.from({ length: partCount(file) }, (_, i) => i + 1);
+
+async function uploadedParts(file: EditionFile) {
+  if (file.state !== "UPLOADING" && file.state !== "INTERRUPTED") return allParts(file);
+  try {
+    return (await storedParts(file)).map((p) => p.PartNumber!);
+  } catch (error) {
+    if (!(error instanceof Error) || error.name !== "NoSuchUpload") throw error;
+    const Key = keys.intake(file.editionId, file.id, file.kind);
+    const object = await s3Client.send(new HeadObjectCommand({ Bucket, Key }));
+    if (object.ContentLength !== file.size) throw error;
+    return allParts(file);
+  }
+}
+
+function signature(kind: EditionFile["kind"], head: Buffer) {
+  switch (kind) {
+    case "QUARK": return ["IIXPR3", "MMXPR3"].includes(head.subarray(2, 8).toString("latin1"));
+    case "BUNDLE": return head.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 3, 4]));
+    case "TEXT": return true;
+    case "PDF": return head.subarray(0, 5).toString("latin1") === "%PDF-";
+  }
+}
+
+const typeError = (kind: EditionFile["kind"]) => ({
+  code: kind === "PDF" ? "NOT_A_PDF" : "BAD_SOURCE_SIGNATURE",
+  message: "The file signature does not match its type",
+  messageHi: kind === "PDF" ? "यह PDF फ़ाइल नहीं है" : "फ़ाइल के अंदर का प्रकार उसके नाम से मेल नहीं खाता।",
+});
 
 export function createFile(session: SessionInfo, editionId: number, body: unknown, ctx: CommandContext) {
   const input = createFileInput.parse(body);
+  const kind = intakeKind(input.name);
   return runCommand({ name: "editionFile.create", actorId: session.actor.id, input: { editionId, ...input }, ctx,
-    authorize: (tx) => authorizeIssue(tx, session, editionId, "file.manage"),
-  }, async (tx, { actor, edition }) => {
+    authorize: async (tx) => {
+      const access = await authorizeIssue(tx, session, editionId, "file.manage");
+      const source = input.exportForId
+        ? await tx.editionFile.findFirst({ where: { id: input.exportForId, editionId, kind: "QUARK" } })
+        : null;
+      if (input.exportForId && !source) throw fileNotFound();
+      return { ...access, source };
+    },
+  }, async (tx, { actor, edition, source }) => {
+    if (source) {
+      const busy = await tx.editionFile.findFirst({
+        where: { exportForId: source.id, state: { in: ["UPLOADING", "CHECKING", "INTERRUPTED"] },
+          ...(input.sha256 ? { sha256: { not: input.sha256 } } : {}) },
+      });
+      const existingExport = input.sha256 && await tx.editionFile.findFirst({
+        where: { exportForId: source.id, sha256: input.sha256, state: { in: ["UPLOADING", "CHECKING", "READY", "INTERRUPTED"] } },
+      });
+      if (!existingExport && (source.state !== "NEEDS_EXPORT" || busy)) {
+        throw new ApiError("BLOCKED", "This source cannot accept another PDF yet", "इस Quark फ़ाइल की PDF अभी नहीं बदली जा सकती।");
+      }
+    }
 
     const existing = input.sha256
       ? await tx.editionFile.findFirst({
-          where: { editionId, sha256: input.sha256, size: input.size, ...duplicateScope(edition.liveFileId) },
+          where: { editionId, kind, exportForId: input.exportForId ?? null, sha256: input.sha256, size: input.size, ...duplicateScope(kind === "PDF" || kind === "BUNDLE" ? edition.liveFileId : null) },
           orderBy: { id: "desc" },
         })
       : null;
     let file = existing;
+    if (file?.state === "INTERRUPTED") {
+      assertTransition(FILE_TRANSITIONS, file.state, "UPLOADING");
+      file = await tx.editionFile.update({ where: { id: file.id }, data: { state: "UPLOADING" } });
+    }
     if (!file) {
-      const row = await tx.editionFile.create({ data: { ...input, editionId, createdById: actor.id } });
+      const row = await tx.editionFile.create({ data: { ...input, kind, validation: "QUARANTINED", editionId, createdById: actor.id } });
       const { UploadId } = await s3Client.send(
         new CreateMultipartUploadCommand({
           Bucket,
-          Key: keys.source(editionId, row.id),
-          ContentType: "application/pdf",
+          Key: keys.intake(editionId, row.id, kind),
+          ContentType: kind === "PDF" ? "application/pdf" : "application/octet-stream",
         }),
       );
       file = await tx.editionFile.update({ where: { id: row.id }, data: { uploadId: UploadId } });
@@ -124,8 +176,9 @@ export function putPart(session: SessionInfo, fileId: number, n: number, body: u
         expectedSize: n <= partCount(file) ? partBytes(file, n) : undefined,
       });
     }
-    if (n === 1 && !buffer.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
-      throw new ApiError("VALIDATION", "This is not a PDF file", "यह PDF फ़ाइल नहीं है");
+    if (n === 1 && !signature(file.kind, buffer)) {
+      const problem = typeError(file.kind);
+      throw new ApiError("VALIDATION", problem.message, problem.messageHi);
     }
     await s3Client.send(new UploadPartCommand({ ...target(file), PartNumber: n, Body: buffer }));
     return { result: { partNumber: n, size: buffer.length }, audit: audit("editionFile.part", file.id, { partNumber: n }) };
@@ -134,7 +187,7 @@ export function putPart(session: SessionInfo, fileId: number, n: number, body: u
 
 /** Joins the parts (once) and returns the hash and signature of the stored bytes. */
 async function assemble(file: EditionFile) {
-  const object = { Bucket, Key: keys.source(file.editionId, file.id) };
+  const object = { Bucket, Key: keys.intake(file.editionId, file.id, file.kind) };
   try {
     const parts = await storedParts(file);
     if (parts.length !== partCount(file)) {
@@ -158,11 +211,11 @@ async function assemble(file: EditionFile) {
   let size = 0;
   let head = Buffer.alloc(0);
   for await (const chunk of Body as Readable) {
-    if (head.length < 5) head = Buffer.concat([head, chunk]).subarray(0, 5);
+    if (head.length < 8) head = Buffer.concat([head, chunk.subarray(0, 8 - head.length)]);
     hash.update(chunk);
     size += chunk.length;
   }
-  return { sha256: hash.digest("hex"), isPdf: head.toString("latin1") === "%PDF-", size };
+  return { sha256: hash.digest("hex"), validSignature: signature(file.kind, head), size };
 }
 
 export async function completeFile(session: SessionInfo, fileId: number, ctx: CommandContext) {
@@ -172,8 +225,8 @@ export async function completeFile(session: SessionInfo, fileId: number, ctx: Co
 
   const result = await runCommand<{ fileId: number; state: EditionFile["state"]; sha256?: string; duplicateOf?: number }, Awaited<ReturnType<typeof authorizeFile>>>(
     { name: "editionFile.complete", actorId: session.actor.id, authorize: (tx) => authorizeFile(tx, session, fileId), input: { fileId }, ctx },
-    async (tx, { actor, file }) => {
-      const { liveFileId } = file.edition;
+    async (tx, { actor, file, edition }) => {
+      const { liveFileId } = edition;
       if (file.state !== "UPLOADING" || !stored) {
         throw new ApiError("ILLEGAL_TRANSITION", "This upload is already closed", "यह अपलोड पहले ही बंद हो चुका है");
       }
@@ -181,7 +234,9 @@ export async function completeFile(session: SessionInfo, fileId: number, ctx: Co
         where: {
           editionId: file.editionId,
           sha256: stored.sha256,
-          ...duplicateScope(liveFileId),
+          kind: file.kind,
+          exportForId: file.exportForId,
+          ...duplicateScope(file.kind === "PDF" || file.kind === "BUNDLE" ? liveFileId : null),
           NOT: { id: fileId },
         },
       });
@@ -194,9 +249,8 @@ export async function completeFile(session: SessionInfo, fileId: number, ctx: Co
         };
       }
 
-      assertTransition(FILE_TRANSITIONS, file.state, "CHECKING");
-      const problem = !stored.isPdf
-        ? { code: "NOT_A_PDF", message: "This is not a PDF file", messageHi: "यह PDF फ़ाइल नहीं है" }
+      const problem = !stored.validSignature
+        ? typeError(file.kind)
         : stored.size !== file.size || (file.sha256 && file.sha256 !== stored.sha256)
           ? {
               code: "CHECKSUM_MISMATCH",
@@ -205,16 +259,26 @@ export async function completeFile(session: SessionInfo, fileId: number, ctx: Co
             }
           : null;
       const state = problem ? ("REJECTED" as const) : ("CHECKING" as const);
+      assertTransition(FILE_TRANSITIONS, file.state, state);
       await tx.editionFile.update({
         where: { id: fileId },
         data: {
           state,
           uploadId: null,
+          validation: problem ? "REJECTED" : "QUARANTINED",
           sha256: stored.sha256,
           issues: problem ? [{ ...problem, severity: "error", page: null }] : [],
         },
       });
       if (!problem) {
+        if (file.exportForId) {
+          const run = await tx.importRun.findFirst({
+            where: { editionFileId: file.exportForId, state: "NEEDS_EXPORT" },
+          });
+          if (!run) throw new ApiError("BLOCKED", "Quark source is not waiting for a PDF", "Quark फ़ाइल अभी PDF की प्रतीक्षा में नहीं है।");
+          assertTransition(RUN_TRANSITIONS, run.state, "PREFLIGHT");
+          await tx.importRun.update({ where: { id: run.id }, data: { state: "PREFLIGHT" } });
+        }
         await enqueue(tx, {
           type: "edition.prepare",
           dedupeKey: prepareKey(fileId),
@@ -222,10 +286,12 @@ export async function completeFile(session: SessionInfo, fileId: number, ctx: Co
           createdById: actor.id,
         });
         // A different file is a different issue to approve.
-        await tx.edition.update({
-          where: { id: file.editionId },
-          data: { ...NO_APPROVAL, version: { increment: 1 } },
-        });
+        if (file.kind === "PDF" || file.kind === "BUNDLE") {
+          await tx.edition.update({
+            where: { id: file.editionId },
+            data: { ...NO_APPROVAL, version: { increment: 1 } },
+          });
+        }
       }
       return { result: { fileId, state, sha256: stored.sha256 }, audit: audit("editionFile.complete", fileId, { state }) };
     },
@@ -240,7 +306,10 @@ export async function completeFile(session: SessionInfo, fileId: number, ctx: Co
 }
 
 export function cancelFile(session: SessionInfo, fileId: number, ctx: CommandContext) {
-  return runCommand({ name: "editionFile.cancel", actorId: session.actor.id, authorize: (tx) => authorizeFile(tx, session, fileId), input: { fileId }, ctx }, async (tx, { file }) => {
+  return runCommand({
+    name: "editionFile.cancel", actorId: session.actor.id, input: { fileId }, ctx,
+    authorize: (tx) => authorizeFile(tx, session, fileId),
+  }, async (tx, { file }) => {
     assertTransition(FILE_TRANSITIONS, file.state, "CANCELLED");
     if (file.uploadId) {
       await s3Client.send(new AbortMultipartUploadCommand(target(file))).catch((error: Error) => {
@@ -252,12 +321,36 @@ export function cancelFile(session: SessionInfo, fileId: number, ctx: CommandCon
   });
 }
 
+export function interruptFile(session: SessionInfo, fileId: number, ctx: CommandContext) {
+  return runCommand({
+    name: "editionFile.interrupt", actorId: session.actor.id, input: { fileId }, ctx,
+    authorize: (tx) => authorizeFile(tx, session, fileId),
+  }, async (tx, { file }) => {
+    assertTransition(FILE_TRANSITIONS, file.state, "INTERRUPTED");
+    await tx.editionFile.update({ where: { id: fileId }, data: { state: "INTERRUPTED" } });
+    return { result: { fileId, state: "INTERRUPTED" }, audit: audit("editionFile.interrupt", fileId) };
+  });
+}
+
 export function retryFile(session: SessionInfo, fileId: number, ctx: CommandContext) {
   return runCommand({ name: "editionFile.retry", actorId: session.actor.id, authorize: (tx) => authorizeFile(tx, session, fileId), input: { fileId }, ctx }, async (tx, { actor, file }) => {
     // An unfinished upload is completed, not retried.
     if (file.state === "UPLOADING") throw new ApiError("ILLEGAL_TRANSITION", undefined, undefined, { from: file.state });
     assertTransition(FILE_TRANSITIONS, file.state, "CHECKING");
-    await tx.editionFile.update({ where: { id: fileId }, data: { state: "CHECKING", issues: [], checkedAt: null } });
+    if (file.exportForId) {
+      const source = await tx.editionFile.findUnique({ where: { id: file.exportForId } });
+      const competing = await tx.editionFile.findFirst({
+        where: { exportForId: file.exportForId, id: { not: fileId }, state: { in: ["UPLOADING", "CHECKING", "READY", "INTERRUPTED"] } },
+      });
+      if (source?.state !== "NEEDS_EXPORT" || competing) {
+        throw new ApiError("BLOCKED", "Another export is in use", "इस Quark फ़ाइल की दूसरी PDF चल रही है।");
+      }
+      await tx.importRun.updateMany({
+        where: { editionFileId: source.id, state: "NEEDS_EXPORT" },
+        data: { state: "PREFLIGHT" },
+      });
+    }
+    await tx.editionFile.update({ where: { id: fileId }, data: { state: "CHECKING", validation: "QUARANTINED", issues: [], checkedAt: null } });
     await enqueue(tx, {
       type: "edition.prepare",
       dedupeKey: prepareKey(fileId),
@@ -275,11 +368,11 @@ export const fileIssues = (file: EditionFile) =>
 
 /** What staff see about a file. Never the storage key or upload id. */
 export function fileView(file: EditionFile & { pages: Pick<EditionPage, "state" | "textQuality">[] }) {
-  const { id, editionId, name, size, sha256, state, partSize, pageCount, createdAt } = file;
+  const { id, editionId, name, size, sha256, state, kind, validation, scanStatus, exportForId, partSize, pageCount, createdAt } = file;
   // Previews come first and are quick; a page is done once its text has been read (or it failed).
   const done = file.pages.filter((p) => p.state === "FAILED" || p.textQuality !== null).length;
   const progress = state === "READY" ? 100 : pageCount ? Math.min(99, Math.round((done / pageCount) * 100)) : 0;
-  return { id, editionId, name, size, sha256, state, partSize, pageCount, createdAt, progress, issues: fileIssues(file) };
+  return { id, editionId, name, size, sha256, state, kind, validation, scanStatus, exportForId, partSize, pageCount, createdAt, progress, issues: fileIssues(file) };
 }
 
 export async function fileStatus(actor: UserActor, fileId: number) {
@@ -289,4 +382,30 @@ export async function fileStatus(actor: UserActor, fileId: number) {
     include: { pages: { select: { state: true, textQuality: true } } },
   });
   return { ...fileView(file), uploadedParts: await uploadedParts(file) };
+}
+
+export function setPageLabels(session: SessionInfo, fileId: number, body: unknown, ctx: CommandContext) {
+  const input = pageLabelsInput.parse(body);
+  return runCommand({
+    name: "editionFile.pageLabels", actorId: session.actor.id, input: { fileId, ...input }, ctx,
+    authorize: (tx) => authorizeFile(tx, session, fileId),
+  }, async (tx, { file, edition }) => {
+    assertVersion(edition.version, input.expectedVersion);
+    if (file.state !== "READY") throw new ApiError("BLOCKED", "The file is not ready", "फ़ाइल अभी तैयार नहीं है।");
+    const pages = await tx.editionPage.findMany({ where: { fileId }, select: { id: true, pageNumber: true, printLabel: true } });
+    const labels = new Map(input.pages.map((p) => [p.pageNumber, p.printLabel || null]));
+    if (labels.size !== input.pages.length || [...labels.keys()].some((n) => !pages.some((p) => p.pageNumber === n))) {
+      throw new ApiError("VALIDATION", "Choose each existing page once", "हर मौजूदा पन्ना एक बार चुनें।");
+    }
+    const final = pages.map((p) => labels.has(p.pageNumber) ? labels.get(p.pageNumber) : p.printLabel);
+    const printed = final.filter(Boolean).map((label) => label!.replace(/[०-९]/g, (n) => String(n.charCodeAt(0) - 2406)));
+    if (new Set(printed).size !== printed.length) {
+      throw new ApiError("VALIDATION", "Page labels must be unique", "छपे पृष्ठ क्रमांक अलग-अलग रखें।");
+    }
+    for (const page of pages) {
+      if (labels.has(page.pageNumber)) await tx.editionPage.update({ where: { id: page.id }, data: { printLabel: labels.get(page.pageNumber) } });
+    }
+    const { version } = await tx.edition.update({ where: { id: edition.id }, data: { version: { increment: 1 } } });
+    return { result: { version }, audit: audit("editionFile.pageLabels", fileId, { pages: input.pages }) };
+  });
 }

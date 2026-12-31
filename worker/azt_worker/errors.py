@@ -11,3 +11,7 @@ class WorkerError(Exception):
         if self.page is not None:
             d["page"] = self.page
         return d
+
+
+class JobPaused(Exception):
+    """Return a claimed job to the queue without consuming an attempt."""

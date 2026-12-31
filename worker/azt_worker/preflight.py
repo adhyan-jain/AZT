@@ -34,6 +34,7 @@ class PageInfo:
     trim_box: list[float]
     trim_source: str
     double_spread: bool = False
+    print_label: str | None = None
 
 
 @dataclass
@@ -100,10 +101,11 @@ def _inspect(path, result, check_duplicates, max_pages):
             page = get_page(doc, n)
             geo = page_geometry(page)
             w, h = geo.size
+            label = (doc.get_page_label(n - 1) or "").strip()
             result.pages.append(
                 PageInfo(n, round(w, 3), round(h, 3), geo.rotation, *[
                     [round(v, 3) for v in box] for box in (geo.media_box, geo.crop_box, geo.trim_box)
-                ], geo.trim_source)
+                ], geo.trim_source, print_label=label[:32] or None)
             )
             if geo.rotation:
                 warn("ROTATED", f"page is rotated {geo.rotation} degrees", n)
@@ -130,6 +132,12 @@ def _inspect(path, result, check_duplicates, max_pages):
 
     if not result.pages:
         return
+    labels = [p.print_label for p in result.pages]
+    for p in result.pages:
+        if not p.print_label:
+            warn("MISSING_PAGE_LABEL", "no explicit PDF page label", p.page)
+        elif labels.count(p.print_label) > 1:
+            warn("REPEATED_PAGE_LABEL", "explicit PDF page label is repeated", p.page)
     mw = median(p.width_pt for p in result.pages)
     mh = median(p.height_pt for p in result.pages)
     for p in result.pages:

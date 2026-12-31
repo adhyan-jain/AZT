@@ -38,6 +38,27 @@ def only(items, **want):
     return found[0]
 
 
+def test_inset_photo_beside_headline_and_above_body():
+    items = analyse(
+        region(34, 105, ["नया बाजार आज खुला"], size=25, width=200),
+        region(34, 213, [SENTENCE] * 6, size=10, width=228),
+        pictures=[(225, 105, 295, 189)],
+    )
+    [story] = items
+    assert story["kind"] == "STORY"
+    assert [b["role"] for b in story["blocks"]].count("IMAGE") == 1
+
+
+def test_large_heading_joins_a_grid_when_only_the_heading_has_long_text():
+    heading = "नगर की ओर से हार्दिक शुभकामना"
+    pictures = [(x, y, x + 70, y + 84) for y in range(140, 800, 112) for x in range(40, 500, 105)]
+    labels = [region(x + 4, y + 91, ["अमर कुमार"], width=50) for x, y, *_ in pictures]
+    [cards] = analyse(region(45, 84, [heading], size=27, width=330), *labels, pictures=pictures)
+    assert cards["kind"] == "UNCERTAIN" and cards["title"] == heading
+    assert "CARD_GRID" in {f["code"] for f in cards["flags"]}
+    assert [b["role"] for b in cards["blocks"]].count("IMAGE") == 30
+
+
 def test_two_columns_and_a_story_below_a_rule():
     items = analyse(region(30, 15, ["दैनिक समाचार"], width=100), *story(30, 60, "पानी की नई लाइन"),
                     *story(310, 60, "बाग में आम के पेड"), *story(30, 420, "नगर में नया बाजार", width=550),
@@ -181,3 +202,35 @@ def test_a_headline_does_not_reach_past_another_storys_box():
     assert [i["title"] for i in items if i["kind"] == "STORY"] == ["पानी की नई लाइन", "बाग में आम के पेड"]
     assert only(items, title="नगर की बड़ी सभा")["blocks"][0]["text"] == "नगर की बड़ी सभा"
     assert [b["role"] for b in only(items, title="बाग में आम के पेड")["blocks"]] == ["HEADLINE", "BODY"]
+
+
+def test_wide_headline_collects_a_photo_wall_and_two_columns():
+    photos = [(30 + i * 109, 140 + row * 100, 126 + i * 109, 228 + row * 100)
+              for row in range(3) for i in range(5)]
+    items = analyse(region(65, 95, ["नगर में नया बाजार और पानी की नई लाइन"], size=29, width=385),
+                    region(30, 460, [SENTENCE] * 5, width=245),
+                    region(303, 460, [SENTENCE] * 5, width=245), pictures=photos)
+    [lead] = items
+    assert lead["kind"] == "STORY"
+    assert sum(b["role"] == "IMAGE" for b in lead["blocks"]) == 15
+    assert sum(b["role"] == "BODY" for b in lead["blocks"]) == 2
+
+
+def test_grouped_cards_keep_their_own_text_without_becoming_stories():
+    photos = [(30 + i * 125, 140 + row * 139, 108 + i * 125, 215 + row * 139)
+              for row in range(2) for i in range(4)]
+    names = [region(x + 5, bottom + 4, ["अमर कुमार"], width=60) for x, _, _, bottom in photos]
+    sayings = [region(x + 5, bottom + 19, ["सदा याद"], width=54) for x, _, _, bottom in photos]
+    frames = [(x - 4, y - 4, right + 4, bottom + 37) for x, y, right, bottom in photos]
+    items = analyse(region(40, 89, ["जन्मदिन की हार्दिक बधाई"], size=27, width=360),
+                    *names, *sayings, pictures=photos, boxes=frames)
+    [cards] = items
+    assert cards["kind"] == "UNCERTAIN"
+    assert [f["code"] for f in cards["flags"]] == ["CARD_GRID"]
+    assert texts(items).count("सदा याद") == len(photos)
+
+
+def test_paid_content_with_a_full_body_is_still_an_ad():
+    items = analyse(*story(31, 62, "सशुल्क सामग्री", width=260), *story(309, 62, "पानी की नई लाइन", width=259))
+    assert only(items, kind="STORY")["title"] == "पानी की नई लाइन"
+    assert {f["code"] for f in only(items, kind="AD")["flags"]} == {"PAID_CONTENT"}

@@ -25,6 +25,8 @@ class Settings:
     secret_key: str
     region: str
     cache_dir: str | None
+    clamd_socket: str | None = None
+    scan_required: bool = False
 
 
 def _local_url(env, name: str, schemes: set[str]):
@@ -48,6 +50,9 @@ def load(env=os.environ) -> Settings:
     missing = [n for n in ("S3_BUCKET_NAME", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY") if not env.get(n)]
     if missing:
         raise ConfigError(f"{missing[0]} is not set")
+    require_scan = env.get("WORKER_REQUIRE_SCAN", "false").lower()
+    if require_scan not in ("true", "false"):
+        raise ConfigError("WORKER_REQUIRE_SCAN needs true or false")
     return Settings(
         db_host=db.hostname, db_port=db.port or 5432,
         db_user=unquote(db.username or ""), db_password=unquote(db.password or ""),
@@ -56,4 +61,6 @@ def load(env=os.environ) -> Settings:
         access_key=env["AWS_ACCESS_KEY_ID"], secret_key=env["AWS_SECRET_ACCESS_KEY"],
         region=env.get("AWS_REGION") or "us-east-1",
         cache_dir=env.get("WORKER_CACHE_DIR") or None,
+        clamd_socket=env.get("WORKER_CLAMD_SOCKET") or None,
+        scan_required=require_scan == "true",
     )

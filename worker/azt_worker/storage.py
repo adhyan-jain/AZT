@@ -4,6 +4,7 @@ import json
 
 import boto3
 from botocore.config import Config
+from botocore.exceptions import ClientError
 
 from .config import Settings
 
@@ -27,9 +28,20 @@ class Storage:
     def upload_jpeg(self, key: str, path: str) -> None:
         self.client.upload_file(path, self.bucket, key, ExtraArgs={"ContentType": "image/jpeg"})
 
+    def upload_pdf(self, key: str, path: str) -> None:
+        self.client.upload_file(path, self.bucket, key, ExtraArgs={"ContentType": "application/pdf"})
+
     def put_json(self, key: str, value) -> None:
         self.client.put_object(Bucket=self.bucket, Key=key, ContentType="application/json",
                                Body=json.dumps(value, ensure_ascii=False).encode())
 
     def get_json(self, key: str):
         return json.loads(self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read())
+
+    def json_if_present(self, key: str):
+        try:
+            return self.get_json(key)
+        except ClientError as error:
+            if error.response["Error"]["Code"] not in ("NoSuchKey", "404"):
+                raise
+            return None

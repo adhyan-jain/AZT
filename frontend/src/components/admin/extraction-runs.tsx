@@ -34,7 +34,7 @@ export default function ExtractionRuns({ fileId, actions, reasons }: {
           setRuns(res.data);
           setError("");
         },
-        (err) => setError(errorMessage(err, "निष्कर्षण की सूची लोड नहीं हुई।")),
+        (err) => setError(errorMessage(err, "पेज पढ़ने की स्थिति नहीं मिली।")),
       ),
     [fileId],
   );
@@ -44,15 +44,15 @@ export default function ExtractionRuns({ fileId, actions, reasons }: {
   }, [visible, load]);
 
   useEffect(() => {
-    if (!runs?.some((r) => isActive(r.state))) return;
+    if (!runs?.some((r) => isActive(r.state) || r.state === "PREFLIGHT")) return;
     const t = setTimeout(load, 4000);
     return () => clearTimeout(t);
   }, [runs, load]);
 
-  async function act(path: string, done: string) {
+  async function act(path: string, done: string, body?: object) {
     setBusy(true);
     try {
-      await api.post(path);
+      await api.post(path, body);
       toast({ message: done });
     } catch (err) {
       toast({ message: errorMessage(err, "यह काम नहीं हो सका।") });
@@ -61,25 +61,27 @@ export default function ExtractionRuns({ fileId, actions, reasons }: {
     setBusy(false);
   }
 
-  const open = runs?.some((r) => isActive(r.state) || r.state === "PARTIAL");
+  const open = runs?.some((r) => isActive(r.state) || ["PARTIAL", "PAUSED", "BLOCKED", "PREFLIGHT", "NEEDS_EXPORT"].includes(r.state));
 
   return (
     <section aria-labelledby="extraction" className="flex flex-col gap-3 border-t-2 border-charcoal pt-3">
       <h2 id="extraction" className="font-heading text-section">
-        पन्नों से खबरें निकालें
+        खबरें अलग करना
       </h2>
-      {!runner && <p className="text-muted">निष्कर्षण शुरू करने की अनुमति नहीं है। {reasons?.["extraction.run"]}</p>}
+      {!runner && <p className="text-muted">आपको पेज पढ़ने का काम शुरू करने की अनुमति नहीं है। {reasons?.["extraction.run"]}</p>}
       {runner && !prover && <p className="text-muted">प्रूफ़ डेस्क की अनुमति नहीं है। {reasons?.["proof.work"]}</p>}
       {error && <Notice tone="error">{error}</Notice>}
       {visible && !runs && !error && <LoadingState rows={2} />}
-      {runs?.length === 0 && <p className="text-muted">इस फ़ाइल पर अभी निष्कर्षण नहीं चला है।</p>}
+      {runs?.length === 0 && <p className="text-muted">इस फ़ाइल के पेज अभी नहीं पढ़े गए हैं।</p>}
       <ul className="flex flex-col gap-3">
         {runs?.map((r) => {
           const [chip, label] = runStates[r.state];
+          const canPause = isActive(r.state);
+          const canFinish = r.state === "PARTIAL" || r.state === "BLOCKED";
+          const canCancel = canPause || canFinish || r.state === "PAUSED";
           return (
             <li key={r.id} className="flex flex-col gap-2 border border-border-dark bg-paper p-3">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-bold">निष्कर्षण {r.id}</h3>
                 <StatusChip status={chip}>{label}</StatusChip>
                 <span className="text-meta text-muted">{formatDateTime(r.createdAt)}</span>
               </div>
@@ -92,9 +94,9 @@ export default function ExtractionRuns({ fileId, actions, reasons }: {
                 {r.counts.drafted} · विज्ञापन {r.counts.ads} · तय नहीं {r.counts.unresolved}
               </p>
               <div className="flex flex-wrap gap-2">
-                {prover && (
+                {prover && r.pageCount > 0 && (
                   <Link href={`/admin/imports/${r.id}`} className={buttonClass()}>
-                    प्रूफ़ डेस्क खोलें<span className="sr-only"> (निष्कर्षण {r.id})</span>
+                    प्रूफ़ डेस्क खोलें<span className="sr-only"> (काम {r.id})</span>
                   </Link>
                 )}
                 {runner && (r.state === "PARTIAL" || r.state === "FAILED") && (
@@ -102,30 +104,46 @@ export default function ExtractionRuns({ fileId, actions, reasons }: {
                     विफल पन्ने दोबारा पढ़ें
                   </Button>
                 )}
-                {runner && (isActive(r.state) || r.state === "PARTIAL") && (
-                  <Button
-                    variant="danger"
-                    disabled={busy}
-                    onClick={() =>
-                      setAsk({
-                        title: "निष्कर्षण रद्द करें?",
-                        text: "रद्द करने के बाद इसके हिस्से बदले नहीं जा सकेंगे।",
-                        confirm: "रद्द करें",
-                        run: () => void act(`/api/imports/${r.id}/cancel`, "निष्कर्षण रद्द हुआ"),
-                      })
-                    }
-                  >
-                    रद्द करें
+                {runner && r.state === "PAUSED" && (
+                  <Button variant="secondary" disabled={busy} onClick={() => act(`/api/imports/${r.id}/resume`, "पेज पढ़ने का काम फिर कतार में है।")}>
+                    आगे बढ़ाएँ
                   </Button>
                 )}
               </div>
+              {runner && canCancel && (
+                <details>
+                  <summary className="min-h-11 cursor-pointer focus-visible:outline">और विकल्प</summary>
+                  <div className="flex flex-wrap gap-2">
+                    {canPause && (
+                      <Button variant="secondary" disabled={busy} onClick={() => act(`/api/imports/${r.id}/pause`, "पेज पढ़ने का काम रोक दिया।")}>
+                        रोकें
+                      </Button>
+                    )}
+                    {canFinish && (
+                      <Button variant="secondary" disabled={busy} onClick={() => setAsk({
+                        title: "मिले हुए हिस्सों की जाँच करें",
+                        text: "बचे पेज से खबरें हाथ से जोड़ सकते हैं।",
+                        confirm: "जाँच के लिए भेजें",
+                        field: { label: "कारण", type: "text" },
+                        run: (reason) => act(`/api/imports/${r.id}/manual`, "काम जाँच के लिए भेज दिया।", { reason }),
+                      })}>हाथ से पूरा करें</Button>
+                    )}
+                    <Button variant="danger" disabled={busy} onClick={() => setAsk({
+                      title: "पेज पढ़ने का काम रद्द करें?",
+                      text: "रद्द करने के बाद इसके हिस्से बदले नहीं जा सकेंगे।",
+                      confirm: "रद्द करें",
+                      run: () => act(`/api/imports/${r.id}/cancel`, "काम रद्द हो गया।"),
+                    })}>रद्द करें</Button>
+                  </div>
+                </details>
+              )}
             </li>
           );
         })}
       </ul>
       {runner && runs && !open && (
-        <Button className="self-start" variant="secondary" busy={busy} onClick={() => act(`/api/edition-files/${fileId}/imports`, "निष्कर्षण कतार में है")}>
-          निष्कर्षण शुरू करें
+        <Button className="self-start" variant="secondary" busy={busy} onClick={() => act(`/api/edition-files/${fileId}/imports`, "पेज पढ़ने का काम कतार में है।")}>
+          पेज पढ़ना शुरू करें
         </Button>
       )}
       <ActionDialog ask={ask} onClose={() => setAsk(null)} />

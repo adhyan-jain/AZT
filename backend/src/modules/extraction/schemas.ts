@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+export const manualInput = z.strictObject({
+  reason: z.string().trim().min(1, "कारण लिखें।").max(500),
+});
+
 const id = z.number().int().positive();
 const expectedVersion = z.number().int().positive();
 const reason = z.string().trim().min(1).max(1000);
@@ -11,6 +15,13 @@ const optionalLine = (max: number) =>
     .transform((s) => s.trim() || null)
     .nullable()
     .optional();
+
+export const attachStoryInput = z.strictObject({ expectedVersion, articleId: id });
+export const manualStoryInput = z.strictObject({
+  pageNumber: id,
+  title: nfc(300).refine((s) => !!s.trim(), "शीर्षक लिखें।"),
+  text: nfc(20_000).refine((s) => !!s.trim(), "ख़बर का पाठ लिखें।"),
+});
 
 export const patchInput = z.strictObject({
   expectedVersion,

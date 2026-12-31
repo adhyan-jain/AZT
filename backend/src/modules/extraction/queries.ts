@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/errors";
-import { issueAssignments, issueResource, needIssue } from "@/modules/issues/model";
+import { fileNotFound, issueAssignments, issueResource, needIssue } from "@/modules/issues/model";
 import { storyAccessWhere } from "@/modules/stories/access";
 import { can, UserActor } from "@/policy";
 import prisma from "@/utils/prisma";
@@ -14,7 +14,7 @@ const runInclude = {
 async function findRun(actor: UserActor, id: number) {
   const run = await prisma.importRun.findUnique({ where: { id }, include: runInclude });
   if (!run) throw runNotFound();
-  needIssue(actor, run.editionFile.edition, "proof.work");
+  needIssue(actor, run.editionFile.edition, "proof.work", runNotFound);
   return run;
 }
 
@@ -104,9 +104,9 @@ export async function getRunPage(actor: UserActor, id: number, pageNumber: numbe
 
 export async function listRuns(actor: UserActor, fileId: number) {
   const file = await prisma.editionFile.findUnique({ where: { id: fileId }, include: { edition: { include: { assignments: issueAssignments } } } });
-  if (!file) throw new ApiError("NOT_FOUND", "File not found", "फ़ाइल नहीं मिली");
+  if (!file) throw fileNotFound();
   const resource = issueResource(file.edition);
-  if (!can(actor, "extraction.run", resource).allowed) needIssue(actor, file.edition, "proof.work");
+  if (!can(actor, "extraction.run", resource).allowed) needIssue(actor, file.edition, "proof.work", fileNotFound);
   const runs = await prisma.importRun.findMany({
     where: { editionFileId: fileId },
     include: {

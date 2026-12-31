@@ -14,6 +14,7 @@ const fields = {
   price: z.number().nonnegative().max(100_000).nullish(),
   description: z.string().max(5000).nullish(),
   special: z.boolean().optional(),
+  expectedPages: z.number().int().min(1).max(200).nullish(),
 };
 
 const expectedVersion = z.number().int().positive();
@@ -34,14 +35,37 @@ export const withdrawInput = z.strictObject({
 });
 
 export const MAX_PDF_BYTES = 500 * 1024 * 1024;
+export const MAX_QUARK_BYTES = 1536 * 1024 * 1024;
 export const PART_BYTES = 5 * 1024 * 1024;
 
+export function intakeKind(name: string) {
+  if (/\.qx[pd]$/i.test(name)) return "QUARK";
+  if (/\.zip$/i.test(name)) return "BUNDLE";
+  if (/\.txt$/i.test(name)) return "TEXT";
+  return "PDF";
+}
+
 export const createFileInput = z.strictObject({
-  name: z.string().trim().max(200).regex(/\.pdf$/i, "Only PDF files are accepted"),
-  size: z.number().int().positive().max(MAX_PDF_BYTES),
-  sha256: z
-    .string()
-    .regex(/^[0-9a-fA-F]{64}$/)
-    .transform((s) => s.toLowerCase())
-    .optional(),
+  name: z.string().trim().max(200).regex(/\.(pdf|qxp|qxd|zip|txt)$/i, "PDF, Quark, ZIP या TXT फ़ाइल चुनें"),
+  size: z.number().int().positive(),
+  exportForId: z.number().int().positive().optional(),
+  intakeMetadata: z.strictObject({
+    quarkVersion: z.string().trim().max(80).optional(),
+    operatingSystem: z.string().trim().max(80).optional(),
+    layout: z.string().trim().max(120).optional(),
+  }).optional(),
+  sha256: z.string().regex(/^[0-9a-fA-F]{64}$/).transform((s) => s.toLowerCase()).optional(),
+}).superRefine(({ name, size, exportForId }, ctx) => {
+  const kind = intakeKind(name);
+  const max = kind === "QUARK" ? MAX_QUARK_BYTES : kind === "TEXT" ? 5 * 1024 * 1024 : MAX_PDF_BYTES;
+  if (size > max) ctx.addIssue({ code: "custom", path: ["size"], message: "फ़ाइल का आकार सीमा से बड़ा है" });
+  if (exportForId && kind !== "PDF") ctx.addIssue({ code: "custom", path: ["name"], message: "Quark के साथ PDF जोड़ें" });
+});
+
+export const pageLabelsInput = z.strictObject({
+  expectedVersion,
+  pages: z.array(z.strictObject({
+    pageNumber: z.number().int().positive(),
+    printLabel: z.string().trim().max(32).nullable(),
+  })).min(1).max(200),
 });

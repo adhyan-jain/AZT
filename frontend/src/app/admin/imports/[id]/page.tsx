@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import ActionDialog, { type Ask } from "@/components/admin/action-dialog";
 import DeskItem from "@/components/admin/desk-item";
 import { EmptyState, ErrorState, LoadingState, Notice, PageHeader } from "@/components/admin/page-parts";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -10,6 +11,7 @@ import { FilterChip, StatusChip } from "@/components/ui/chip";
 import { Checkbox } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/toast";
 import { api, ApiError, errorMessage, getImageUrl } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { isActive, itemName, itemStates, kinds, missingPhotos, pageStates, runStates, unsure } from "@/lib/desk";
 import { allows } from "@/lib/workflow";
 import { useUnsaved } from "@/lib/use-unsaved";
@@ -23,6 +25,7 @@ type Problem = { candidateId: number; message: string; messageHi?: string };
 export default function ProofDeskPage() {
   const { id } = useParams<{ id: string }>();
   const toast = useToast();
+  const { user, access } = useAuth();
   const [run, setRun] = useState<Run | null>(null);
   const [page, setPage] = useState<RunPage | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
@@ -33,6 +36,7 @@ export default function ProofDeskPage() {
   const [skipped, setSkipped] = useState<number[]>([]);
   const [problems, setProblems] = useState<Problem[]>([]);
   const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
   const [missing, setMissing] = useState<Drafted[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
   const request = useRef(0);
@@ -74,6 +78,7 @@ export default function ProofDeskPage() {
   const items = shown?.candidates ?? [];
   const latest = picked ? items.find((c) => c.id === picked.id) : undefined;
   const canWork = can("proof.work") && run.state !== "CANCELLED";
+  const canLink = user?.role === "ADMIN" || access.permissions.includes("article.classify");
   const failed = run.pages.filter((p) => p.state === "FAILED").map((p) => p.pageNumber);
   const [chip, stateText] = runStates[run.state];
   const stories = run.candidates.filter((c) => c.kind === "STORY" && c.state === "VERIFIED");
@@ -166,7 +171,7 @@ export default function ProofDeskPage() {
 
   return (
     <>
-      <PageHeader title="प्रूफ़ डेस्क" text={`निष्कर्षण ${run.id} · जाँच बाकी ${run.counts.needsReview} · सत्यापित ${run.counts.verified} · कुल ${run.counts.total}`}>
+      <PageHeader title="प्रूफ़ डेस्क" text={`जाँच बाकी ${run.counts.needsReview} · सत्यापित ${run.counts.verified} · कुल ${run.counts.total}`}>
         <StatusChip status={chip}>{stateText}</StatusChip>
         <Link href={`/admin/editions/${run.editionId}`} className={buttonClass("secondary")}>
           अंक पर लौटें
@@ -176,10 +181,10 @@ export default function ProofDeskPage() {
       <div className="flex flex-col gap-4">
         {error && <Notice tone="error">{error}</Notice>}
         {isActive(run.state) && <Notice tone="info">पन्ने पढ़े जा रहे हैं। यह पेज अपने आप ताज़ा होता रहेगा।</Notice>}
-        {run.state === "CANCELLED" && <Notice tone="warning">यह निष्कर्षण रद्द किया गया था। इसमें कुछ बदला नहीं जा सकता।</Notice>}
+        {run.state === "CANCELLED" && <Notice tone="warning">पेज पढ़ने का काम रद्द हो गया।</Notice>}
         {(failed.length > 0 || run.state === "PARTIAL" || run.state === "FAILED") && (
           <Notice tone="error">
-            <p className="font-bold">निष्कर्षण अधूरा है{failed.length > 0 && `: पृष्ठ ${failed.join(", ")} पढ़े नहीं जा सके`}।</p>
+            <p className="font-bold">{failed.length ? `पेज ${failed.join(", ")} पढ़े नहीं जा सके।` : "सभी पेज पढ़े नहीं जा सके।"}</p>
             {can("extraction.run") && (run.state === "PARTIAL" || run.state === "FAILED") && (
               <Button variant="secondary" disabled={busy} onClick={retry}>
                 विफल पन्ने दोबारा पढ़ें
@@ -338,11 +343,30 @@ export default function ProofDeskPage() {
                     show(part.pages.includes(pageNumber) ? part : rest);
                   }}
                 />
+                {canWork && canLink && picked.kind === "STORY" && picked.state === "VERIFIED" && (
+                  <details>
+                    <summary className="min-h-11 cursor-pointer focus-visible:outline">और विकल्प</summary>
+                    <Button variant="secondary" disabled={busy || dirty} onClick={() => setAsk({
+                      title: "मौजूदा खबर से जोड़ें",
+                      text: "इस अंक के पेज उस खबर से जुड़ेंगे।",
+                      confirm: "पेज जोड़ें",
+                      field: { label: "खबर की आईडी", type: "number" },
+                      run: (value) => post(async () => {
+                        const { data } = await api.post<{ data: Candidate }>(`/api/candidates/${picked.id}/link`, {
+                          articleId: Number(value), expectedVersion: picked.version,
+                        });
+                        show(data);
+                        toast({ message: "पेज खबर से जुड़ गए।" });
+                      }),
+                    })}>मौजूदा खबर से जोड़ें</Button>
+                  </details>
+                )}
               </section>
             )}
           </div>
         </div>
 
+        <ActionDialog ask={ask} onClose={() => setAsk(null)} />
         <section aria-labelledby="drafts" className="flex flex-col gap-3 border-t-2 border-charcoal pt-3">
           <h2 id="drafts" className="font-heading text-section">
             खबरों के ड्राफ़्ट
@@ -350,7 +374,7 @@ export default function ProofDeskPage() {
           <p>ड्राफ़्ट प्रकाशित नहीं होते। हर खबर को संपादक में पूरा करके मंज़ूरी के लिए भेजना होगा।</p>
           {!stories.length && <p className="text-muted">अभी कोई सत्यापित खबर ड्राफ़्ट बनने के लिए बाकी नहीं है।</p>}
           {stories.length > 0 && !can("draft.prepare") && <p>{run.deniedActions?.["draft.prepare"]}</p>}
-          {can("draft.prepare") && !["QUEUED", "RUNNING", "FAILED", "CANCELLED"].includes(run.state) && stories.length > 0 && (
+          {can("draft.prepare") && ["REVIEW_READY", "PARTIAL", "COMPLETED"].includes(run.state) && stories.length > 0 && (
             <>
               <ul>
                 {stories.map((c) => (
@@ -406,6 +430,23 @@ export default function ProofDeskPage() {
                 </li>
               ))}
             </ul>
+          )}
+          {shown && canWork && ["PARTIAL", "BLOCKED", "REVIEW_READY"].includes(run.state) && (
+            <details>
+              <summary className="min-h-11 cursor-pointer focus-visible:outline">और विकल्प</summary>
+              <Button variant="secondary" disabled={busy || dirty} onClick={() => setAsk({
+                title: `PDF पेज ${pageNumber} से खबर जोड़ें`,
+                text: "छपा शीर्षक और पाठ भरें।",
+                confirm: "खबर जोड़ें",
+                field: { label: "छपा शीर्षक", type: "text" },
+                note: { label: "छपा पाठ" },
+                run: (title, text) => post(async () => {
+                  const { data } = await api.post<{ data: Candidate }>(`/api/imports/${run.id}/stories`, { pageNumber, title, text });
+                  show(data);
+                  toast({ message: "खबर जाँच के लिए जोड़ी गई।" });
+                }),
+              })}>इस पेज से खबर जोड़ें</Button>
+            </details>
           )}
         </section>
       </div>

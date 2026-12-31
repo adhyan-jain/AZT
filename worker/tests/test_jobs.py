@@ -201,8 +201,11 @@ def test_one_bad_page_leaves_the_rest_ready(database, db, issue_pdf, monkeypatch
     run_next(database, db)
     result = file_row(db, file_id)
     assert result["state"] == "READY"
-    assert [(i["code"], i["page"]) for i in result["issues"] if i["code"] != "NO_TRIM_BOX"] == [
-        ("PAGE_NOT_RENDERED", 2), ("TEXT_NOT_READ", 3)]
+    assert [(i["code"], i["page"]) for i in result["issues"]] == [
+        ("NO_TRIM_BOX", 1), ("NO_TRIM_BOX", 2), ("NO_TRIM_BOX", 3),
+        ("PAGE_NOT_RENDERED", 2), ("TEXT_NOT_READ", 3),
+        ("MISSING_PAGE_LABEL", 1), ("MISSING_PAGE_LABEL", 2), ("MISSING_PAGE_LABEL", 3),
+    ]
     assert [(p[1], p[3]) for p in pages(db, file_id)] == [("READY", "TEXT"), ("FAILED", None), ("READY", "NONE")]
 
 
@@ -398,6 +401,8 @@ IMPORT_TYPES = ["import.page", "import.assemble"]
 def new_import(database, db, path, pages=3):
     """What the API does: an uploaded file, a run, its pages and one job each."""
     edition, file_id = upload(database, db, path)
+    db.run('''UPDATE "EditionFile" SET state = 'READY', validation = 'VALIDATED', "pageCount" = :pages
+              WHERE id = :id''', id=file_id, pages=pages)
     db.run('TRUNCATE "Job"')
     run_id = one(db, 'INSERT INTO "ImportRun" ("editionFileId", "updatedAt") VALUES (:f, now()) RETURNING id',
                  f=file_id)["id"]
@@ -412,6 +417,93 @@ def new_import(database, db, path, pages=3):
 def drain(settings, db, types=IMPORT_TYPES):
     while job := jobs.claim(db, types, "py-test"):
         assert jobs.run_job(settings, job, "py-test", every=0.2)
+
+
+def test_quark_waits_and_uses_the_same_import_after_export(database, db, issue_pdf):
+    edition, archive = upload(database, db, issue_pdf)
+    source = b"\0\0IIXPR3" + b"synthetic archive"
+    db.run('''UPDATE "EditionFile" SET kind = 'QUARK', name = 'paper.qxp', validation = 'QUARANTINED',
+               size = :size, sha256 = :sha, "createdById" = 1 WHERE id = :id''',
+           id=archive, size=len(source), sha=hashlib.sha256(source).hexdigest())
+    storage = Storage(database)
+    storage.client.put_object(Bucket=BUCKET, Key=f"editions/{edition}/files/{archive}/source.quark", Body=source)
+    run_next(database, db)
+    waiting = one(db, 'SELECT id, state FROM "ImportRun" WHERE "editionFileId" = :id', id=archive)
+    assert waiting["state"] == file_row(db, archive)["state"] == "NEEDS_EXPORT"
+    assert pages(db, archive) == []
+
+    content = issue_pdf.read_bytes()
+    exported = one(db, '''INSERT INTO "EditionFile" ("editionId", name, size, sha256, state,
+                       validation, "exportForId", "createdById") VALUES
+                       (:edition, 'export.pdf', :size, :sha, 'CHECKING', 'QUARANTINED', :archive, 1) RETURNING id''',
+                   edition=edition, size=len(content), sha=hashlib.sha256(content).hexdigest(), archive=archive)["id"]
+    storage.client.put_object(Bucket=BUCKET, Key=f"editions/{edition}/files/{exported}/source.pdf", Body=content)
+    db.run('''UPDATE "ImportRun" SET state = 'PREFLIGHT' WHERE id = :id''', id=waiting["id"])
+    db.run('''INSERT INTO "Job" (type, "dedupeKey", payload)
+              VALUES ('edition.prepare', :key, jsonb_build_object('fileId', CAST(:id AS int)))''',
+           key=f"edition.prepare:{exported}", id=exported)
+    run_next(database, db)
+    assert file_row(db, archive)["state"] == "ARCHIVED"
+    assert file_row(db, exported)["state"] == "READY"
+    assert one(db, 'SELECT id, state FROM "ImportRun" WHERE "editionFileId" = :id', id=exported) == {
+        "id": waiting["id"], "state": "QUEUED",
+    }
+    assert len(page_states(db, waiting["id"])) == 3
+    assert stored(database, f"editions/{edition}/files/{exported}/public.pdf")
+
+
+def test_pdf_with_the_wrong_page_count_stays_unavailable(database, db, issue_pdf):
+    edition, file_id = upload(database, db, issue_pdf)
+    db.run('UPDATE "Edition" SET "expectedPages" = 4 WHERE id = :id', id=edition)
+    run_next(database, db)
+    result = file_row(db, file_id)
+    assert result["state"] == "REJECTED"
+    assert [problem["code"] for problem in result["issues"]] == ["PAGE_COUNT_DIFFERS"]
+    assert "4" in result["issues"][0]["messageHi"] and "3" in result["issues"][0]["messageHi"]
+    assert pages(db, file_id) == []
+
+
+def test_crashed_import_resumes_without_reprocessing_completed_pages(database, db, issue_pdf, monkeypatch, tmp_path):
+    run_id = new_import(database, db, issue_pdf)
+    first = jobs.claim(db, ["import.page"], "py-first")
+    assert first["payload"]["pageNumber"] == 1
+    assert jobs.run_job(database, first, "py-first")
+    env = {
+        **os.environ, "TMPDIR": str(tmp_path),
+        "DATABASE_URL": f"postgresql://{database.db_user}:{database.db_password}"
+                        f"@{database.db_host}:{database.db_port}/{database.db_name}",
+        "S3_ENDPOINT": database.s3_endpoint, "S3_BUCKET_NAME": BUCKET,
+        "AWS_ACCESS_KEY_ID": database.access_key, "AWS_SECRET_ACCESS_KEY": database.secret_key,
+    }
+    child = subprocess.run([sys.executable, "-c", """
+import os
+import signal
+from azt_worker import config, imports, jobs
+
+def crash(path, number, *args):
+    assert number == 2
+    os.kill(os.getpid(), signal.SIGKILL)
+
+imports.read_layout = crash
+jobs.work(config.load(), lambda: False)
+"""], env=env, timeout=30, capture_output=True)
+    assert child.returncode == -signal.SIGKILL
+    second = one(db, 'SELECT id, status FROM "Job" WHERE "dedupeKey" = :key', key=f"import.page:{run_id}:2")
+    assert second["status"] == "RUNNING"
+    db.run('''UPDATE "Job" SET "leaseUntil" = now() - interval '1 second' WHERE id = :id''', id=second["id"])
+    seen = []
+    read_layout = imports.read_layout
+
+    def read(path, n, *args, **kwargs):
+        seen.append(n)
+        return read_layout(path, n, *args, **kwargs)
+
+    monkeypatch.setattr(imports, "read_layout", read)
+    drain(database, db, ["import.page"])
+    assert seen == [2, 3]
+    assert page_states(db, run_id) == [("DONE", None)] * 3
+    drain(database, db, ["import.assemble"])
+    assert run_row(db, run_id)["state"] == "REVIEW_READY"
 
 
 def run_row(db, run_id):
@@ -627,7 +719,9 @@ def test_a_failed_crop_does_not_fail_the_page(database, db, no_crops, tmp_path, 
 def test_the_whole_page_stand_in_is_not_cropped(database, db, no_crops, tmp_path):
     run_id = new_import(database, db, pdf(tmp_path / "drawn.pdf", lambda c: c.rect(50, 200, 300, 200, fill=1)), pages=1)
     drain(database, db)
-    assert [f["code"] for c in candidates(db, run_id) for f in c["flags"]] == ["NOTHING_READ"]
+    flags = [f for c in candidates(db, run_id) for f in c["flags"]]
+    assert [f["code"] for f in flags] == ["NOTHING_READ", "UNREAD_AREA"]
+    assert len(flags[1]["bbox"]) == 4
     assert image_blocks(db, run_id) and crop_keys(database) == []
 
 

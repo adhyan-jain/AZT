@@ -1,13 +1,17 @@
 import type { CandidateState, ImportRunState } from "@/generated/prisma/client";
 
 export const RUN_TRANSITIONS: Record<ImportRunState, readonly ImportRunState[]> = {
-  QUEUED: ["RUNNING", "CANCELLED"],
-  RUNNING: ["REVIEW_READY", "PARTIAL", "CANCELLED", "FAILED"],
+  QUEUED: ["RUNNING", "CANCELLED", "PAUSED"],
+  RUNNING: ["REVIEW_READY", "PARTIAL", "CANCELLED", "FAILED", "PAUSED", "BLOCKED"],
   REVIEW_READY: ["COMPLETED"],
-  PARTIAL: ["RUNNING", "REVIEW_READY", "CANCELLED"],
+  PARTIAL: ["RUNNING", "REVIEW_READY", "CANCELLED", "PAUSED"],
   FAILED: ["QUEUED"],
   COMPLETED: [],
   CANCELLED: [],
+  NEEDS_EXPORT: ["PREFLIGHT", "CANCELLED"],
+  PREFLIGHT: ["QUEUED", "NEEDS_EXPORT", "BLOCKED", "CANCELLED"],
+  PAUSED: ["QUEUED", "CANCELLED"],
+  BLOCKED: ["QUEUED", "NEEDS_EXPORT", "REVIEW_READY", "CANCELLED"],
 };
 
 export const CANDIDATE_TRANSITIONS: Record<CandidateState, readonly CandidateState[]> = {

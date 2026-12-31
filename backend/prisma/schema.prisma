@@ -69,6 +69,7 @@ model Edition {
 
   year           Int?
   issueNo        Int?
+  expectedPages  Int?
   price          Float?
   special        Boolean            @default(false)
   publication    EditionPublication @default(UNRELEASED)
@@ -455,6 +456,22 @@ enum EditionFileState {
   REJECTED
   REPLACED
   CANCELLED
+  NEEDS_EXPORT
+  ARCHIVED
+  INTERRUPTED
+}
+
+enum IntakeKind {
+  PDF
+  QUARK
+  BUNDLE
+  TEXT
+}
+
+enum IntakeValidation {
+  QUARANTINED
+  VALIDATED
+  REJECTED
 }
 
 enum PageState {
@@ -474,6 +491,18 @@ model EditionFile {
   sha256      String?
   state       EditionFileState @default(UPLOADING)
   partSize    Int              @default(5242880)
+  kind        IntakeKind       @default(PDF)
+  validation  IntakeValidation?
+  scanStatus  String?
+  evidence    Json?
+  intakeMetadata Json?
+  pdfSha256   String?
+  pdfSize     Int?
+  publicPdf   Boolean          @default(false)
+  publicPdfSha256 String?
+  exportForId Int?
+  exportFor   EditionFile?     @relation("QuarkExports", fields: [exportForId], references: [id], onDelete: SetNull)
+  exports     EditionFile[]    @relation("QuarkExports")
   uploadId    String?
   pageCount   Int?
   // [{code, severity: "error"|"warning", message, messageHi, page}]
@@ -497,6 +526,7 @@ model EditionPage {
   widthPt     Float?
   heightPt    Float?
   rotation    Int         @default(0)
+  printLabel  String?
   textContent String?
   textQuality String?
   state       PageState   @default(PENDING)
@@ -514,6 +544,10 @@ enum ImportRunState {
   PARTIAL
   CANCELLED
   FAILED
+  NEEDS_EXPORT
+  PREFLIGHT
+  PAUSED
+  BLOCKED
 }
 
 enum ImportPageState {
@@ -622,6 +656,7 @@ model CandidateBlock {
   text        String      @default("")
   source      BlockSource @default(TEXT)
   confidence  Float?
+  provenance  Json?
   order       Int         @default(0)
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @default(now()) @updatedAt

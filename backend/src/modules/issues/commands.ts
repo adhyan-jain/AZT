@@ -174,6 +174,7 @@ export function approveIssue(session: SessionInfo, id: number, body: unknown, ct
         approvalHash: approvalHash({
           fileId: file.id,
           sha256: file.sha256,
+          publicPdfSha256: file.publicPdfSha256,
           startDate: startDate!,
           endDate: endDate!,
           coverPage,

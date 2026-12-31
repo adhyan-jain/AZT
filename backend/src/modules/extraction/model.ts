@@ -4,7 +4,7 @@ import { issueAssignments } from "@/modules/issues/model";
 import { ApiError } from "@/lib/errors";
 
 /** A file has at most one run in these states. */
-export const ACTIVE_RUN: ImportRunState[] = ["QUEUED", "RUNNING", "PARTIAL"];
+export const ACTIVE_RUN: ImportRunState[] = ["QUEUED", "RUNNING", "PARTIAL", "PAUSED", "BLOCKED", "PREFLIGHT", "NEEDS_EXPORT"];
 
 export const pageJob = (runId: number, pageNumber: number) => ({
   type: "import.page",
@@ -21,7 +21,7 @@ export const runJobs = (runId: number) => [
   { dedupeKey: assembleJob(runId).dedupeKey },
 ];
 
-export const runNotFound = () => new ApiError("NOT_FOUND", "Import run not found", "निष्कर्षण नहीं मिला");
+export const runNotFound = () => new ApiError("NOT_FOUND", "Import run not found", "पेज पढ़ने का काम नहीं मिला");
 export const candidateNotFound = () => new ApiError("NOT_FOUND", "Item not found", "यह हिस्सा नहीं मिला");
 
 /**
@@ -48,7 +48,7 @@ export function presentCandidate({ createdAt, updatedAt, blocks, sourceIds, ...c
     ...candidate,
     sourceIds: sourceIds ?? [],
     pages: [...new Set(blocks.map((b) => b.pageNumber))].sort((a, b) => a - b),
-    blocks: blocks.map(({ id, pageNumber, bbox, role, text, source, confidence, order }) => ({
+    blocks: blocks.map(({ id, pageNumber, bbox, role, text, source, confidence, order, provenance }) => ({
       id,
       pageNumber,
       bbox,
@@ -57,6 +57,7 @@ export function presentCandidate({ createdAt, updatedAt, blocks, sourceIds, ...c
       source,
       confidence,
       order,
+      provenance,
     })),
   };
 }

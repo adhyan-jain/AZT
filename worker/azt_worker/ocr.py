@@ -118,17 +118,19 @@ def skew_angle(img: Image.Image, limit: float = 5.0, step: float = 0.25) -> floa
     return float(best) if sharpness(best) > 1.02 * sharpness(0.0) else 0.0
 
 
-def unrotate_box(box, angle: float, original: tuple[int, int], rotated: tuple[int, int]):
-    """Map a box in `original.rotate(angle, expand=True)` back to `original`."""
+def unrotate_polygon(box, angle: float, original: tuple[int, int], rotated: tuple[int, int]):
+    """Map the four corners from the OCR image back to the original image."""
     t = np.radians(angle)
     cos, sin = np.cos(t), np.sin(t)
-    xs, ys = [], []
-    for x in (box[0], box[2]):
-        for y in (box[1], box[3]):
-            dx, dy = x - rotated[0] / 2, y - rotated[1] / 2
-            xs.append(original[0] / 2 + dx * cos - dy * sin)
-            ys.append(original[1] / 2 + dx * sin + dy * cos)
-    return (
-        float(max(min(xs), 0)), float(max(min(ys), 0)),
-        float(min(max(xs), original[0])), float(min(max(ys), original[1])),
-    )
+    x0, y0, x1, y1 = box
+    corners = []
+    for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+        dx, dy = x - rotated[0] / 2, y - rotated[1] / 2
+        corners.append((float(np.clip(original[0] / 2 + dx * cos - dy * sin, 0, original[0])),
+                        float(np.clip(original[1] / 2 + dx * sin + dy * cos, 0, original[1]))))
+    return corners
+
+
+def unrotate_box(box, angle: float, original: tuple[int, int], rotated: tuple[int, int]):
+    xs, ys = zip(*unrotate_polygon(box, angle, original, rotated))
+    return min(xs), min(ys), max(xs), max(ys)

@@ -3,6 +3,7 @@ import { commandContext } from "@/lib/command";
 import { asyncHandler } from "@/lib/http";
 import { authenticate, requireStaff } from "@/middleware/auth";
 import { idParam } from "@/modules/auth/schemas";
+import { limitRequests } from "@/lib/rateLimit";
 import * as commands from "./commands";
 import * as queries from "./queries";
 
@@ -25,11 +26,19 @@ importsRouter.get("/:id/pages/:n", send((req) => queries.getRunPage(actor(req), 
 importsRouter.post("/:id/cancel", send((req) => commands.cancelRun(req.auth!, id(req), commandContext(req))));
 importsRouter.post("/:id/retry", send((req) => commands.retryRun(req.auth!, id(req), commandContext(req))));
 importsRouter.post("/:id/drafts", send((req) => commands.createDrafts(req.auth!, id(req), req.body, commandContext(req))));
+for (const action of ["pause", "resume", "manual"] as const) {
+  importsRouter.post(`/:id/${action}`, limitRequests(`import-${action}`, 30),
+    send((req) => commands.setRunState(req.auth!, id(req), action, req.body, commandContext(req))));
+}
+importsRouter.post("/:id/stories", limitRequests("import-manual-story", 30),
+  send((req) => commands.manualStory(req.auth!, id(req), req.body, commandContext(req)), 201));
 
 export const candidatesRouter = Router();
 candidatesRouter.use(authenticate, requireStaff, noStore);
 candidatesRouter.post("/merge", send((req) => commands.mergeCandidates(req.auth!, req.body, commandContext(req))));
 candidatesRouter.patch("/:id", send((req) => commands.patchCandidate(req.auth!, id(req), req.body, commandContext(req))));
+candidatesRouter.post("/:id/link", limitRequests("candidate-link-story", 30),
+  send((req) => commands.linkStory(req.auth!, id(req), req.body, commandContext(req))));
 const actions = {
   split: commands.splitCandidate,
   exclude: commands.excludeCandidate,

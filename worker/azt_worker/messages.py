@@ -1,6 +1,19 @@
 """What staff read about a file, in plain English and Hindi."""
 
 ISSUES = {
+    "BAD_SOURCE_SIGNATURE": ("File type does not match its name", "फ़ाइल का प्रकार उसके नाम से मेल नहीं खाता।"),
+    "SCAN_UNAVAILABLE": ("The malware check could not run", "फ़ाइल की सुरक्षा जाँच नहीं हो सकी। फिर कोशिश करें।"),
+    "MALWARE_FOUND": ("Malware was detected", "फ़ाइल सुरक्षा जाँच में असफल रही। नई फ़ाइल दें।"),
+    "BUNDLE_LIMIT": ("ZIP exceeds its limits", "ZIP में बहुत ज़्यादा फ़ाइलें हैं या खोलने पर उसका आकार बहुत बड़ा है।"),
+    "BUNDLE_ENTRY": ("ZIP contains an invalid entry", "ZIP में गलत नाम, लिंक या असमर्थित फ़ाइल है।"),
+    "BUNDLE_CONTENTS": ("ZIP needs one PDF and one manifest", "ZIP में एक PDF और एक JSON या CSV सूची रखें।"),
+    "BUNDLE_INVALID": ("The ZIP or its manifest cannot be read", "ZIP या उसमें दी गई सूची पढ़ी नहीं जा सकी।"),
+    "MANIFEST_ROW": ("Invalid manifest row {line}", "सूची की पंक्ति {line} में गलती है।"),
+    "TEXT_EXPORT_INVALID": ("Use nonempty UTF-8 text", "पाठ वाली UTF-8 TXT फ़ाइल दें।"),
+    "PAGE_COUNT_DIFFERS": ("Expected {expected} pages, found {actual}", "अंक में {expected} पन्ने चाहिए। PDF में {actual} मिले। सभी पन्ने एक्सपोर्ट करें।"),
+    "MISSING_PAGE_LABEL": ("A printed page label is missing", "छपा पृष्ठ क्रमांक नहीं मिला। उसे जाँचकर भरें।"),
+    "REPEATED_PAGE_LABEL": ("A printed page label repeats", "यह छपा पृष्ठ क्रमांक दोहराया गया है।"),
+    "MONTH_DIFFERS": ("The printed month may differ from the issue date", "छपा महीना अंक की तारीख से अलग लगता है। तारीख जाँचें।"),
     "NOT_A_PDF": ("This is not a PDF file", "यह PDF फ़ाइल नहीं है"),
     "ENCRYPTED": ("The PDF is locked with a password. Export it without one and upload again.",
                   "PDF पर पासवर्ड लगा है। बिना पासवर्ड के एक्सपोर्ट करके दोबारा अपलोड करें।"),
@@ -32,6 +45,14 @@ ISSUES = {
 
 # Flags on review candidates.
 FLAGS = {
+    "UNREAD_AREA": ("A marked area contains unread ink", "निशान वाले हिस्से का पाठ नहीं पढ़ा गया। पन्ने पर देखें।"),
+    "CARD_GRID": ("Repeated cards grouped together", "एक जैसे छोटे हिस्से साथ रखे गए हैं।"),
+    "PAID_CONTENT": ("Marked as paid content on the page", "पन्ने पर इसे प्रायोजित सामग्री बताया गया है।"),
+    "PHOTO_PAIRING_UNCERTAIN": ("Check which story the photo belongs to", "जाँचें कि तस्वीर किस ख़बर की है।"),
+    "CONTINUATION_BYLINE_DIFFERS": ("Bylines differ across the join", "दोनों हिस्सों में लेखक का नाम अलग है।"),
+    "CONTINUATION_DATE_DIFFERS": ("Dates differ across the join", "दोनों हिस्सों में छपी तारीख अलग है।"),
+    "CONTINUATION_NUMBER_DIFFERS": ("Numbers differ across the join", "दोनों हिस्सों के शीर्षक में संख्या अलग है।"),
+    "POSSIBLE_REPRINT": ("A similar item appears in another issue", "मिलती-जुलती ख़बर दूसरे अंक में भी है। जाँचें।"),
     "AD_PAGE": ("The page is headed as advertising", "पन्ने के ऊपर विज्ञापन लिखा है"),
     "MASTHEAD": ("Masthead of the paper", "अख़बार का शीर्ष भाग"),
     "FOLIO": ("Running head or foot of the page", "पन्ने का ऊपरी या निचला पट्टा"),
@@ -49,7 +70,7 @@ FLAGS = {
     "CONTINUATION_UNMATCHED": ("The rest of this story was not found", "इस ख़बर का बाकी हिस्सा नहीं मिला"),
     "CONTINUATION_DOUBTFUL": ("Joined with a part on another page. Check the join.",
                               "दूसरे पन्ने के हिस्से से जोड़ा गया है। जोड़ जाँच लें।"),
-    "PARTLY_REVIEWED": ("Some parts are already in an item you reviewed", "कुछ हिस्से पहले जाँची गई प्रविष्टि में हैं"),
+    "PARTLY_REVIEWED": ("Some parts are already in an item you reviewed", "इनमें से कुछ हिस्सों की जाँच हो चुकी है"),
 }
 
 

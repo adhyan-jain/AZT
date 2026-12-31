@@ -33,7 +33,7 @@ Spec: `docs/brief.md`. Requirement status: `docs/ledger.md`. This file wins wher
 Backend: vitest + supertest on real local Postgres. Worker: pytest. Frontend: tsc, eslint, next build, Playwright + axe later. One root command, `./check.sh`, runs all of them.
 
 ## Layout stage: PDF first, no fixed template
-- The finished PDF is the only input available now and must be enough alone. Quark data is an optional later hint that feeds the same candidate format; nothing may wait on it.
+- A finished PDF is sufficient for extraction. A Quark-only intake archives the project while staff export its PDF. The PDF attaches to that same import. A validated manifest or text export can corroborate extracted material.
 - The paper's page division changes between editions. Never hard-code column counts, page numbers, section positions, coordinates or font sizes. Infer them per page from rules, boxes, whitespace, relative type size, colour and bylines.
 - Tune on one real issue and measure on the other, untouched one. Report both; a drop between them means overfitting.
 - When a boundary is uncertain, flag it for the proof desk. Fixing a split, join or box there must be quick, because some pages will always need it.

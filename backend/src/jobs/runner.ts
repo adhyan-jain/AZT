@@ -14,20 +14,27 @@ async function rejectFailedPreparations() {
     select: { dedupeKey: true },
   });
   if (!dead.length) return;
-  await prisma.editionFile.updateMany({
-    where: { state: "CHECKING", id: { in: dead.map((j) => Number(j.dedupeKey.split(":")[1])) } },
-    data: {
-      state: "REJECTED",
-      issues: [
-        {
+  await prisma.$transaction(async (tx) => {
+    const files = await tx.editionFile.updateManyAndReturn({
+      where: { state: "CHECKING", id: { in: dead.map((j) => Number(j.dedupeKey.split(":")[1])) } },
+      data: {
+        state: "REJECTED",
+        validation: "REJECTED",
+        issues: [{
           code: "PREPARE_FAILED",
           severity: "error",
           message: "The file could not be processed. Try again.",
           messageHi: "फ़ाइल संसाधित नहीं हो सकी। दोबारा कोशिश करें।",
           page: null,
-        },
-      ],
-    },
+        }],
+      },
+      select: { exportForId: true },
+    });
+    const sources = files.flatMap((file) => file.exportForId ?? []);
+    if (sources.length) await tx.importRun.updateMany({
+      where: { editionFileId: { in: sources }, state: "PREFLIGHT" },
+      data: { state: "NEEDS_EXPORT" },
+    });
   });
 }
 

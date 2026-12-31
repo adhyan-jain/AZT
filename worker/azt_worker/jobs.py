@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from . import imports, prepare
 from .config import Settings
 from .db import close, connect, one, transaction
-from .errors import WorkerError
+from .errors import JobPaused, WorkerError
 from .storage import Storage
 
 HANDLERS = {
@@ -45,6 +45,8 @@ def claim(con, types: list[str], worker: str) -> dict | None:
         WITH next AS (
           SELECT id FROM "Job"
           WHERE type = ANY(:kinds) AND attempts < "maxAttempts"
+            AND NOT EXISTS (SELECT 1 FROM "ImportRun" r WHERE r.state = 'PAUSED'
+              AND r.id::text = "Job".payload->>'runId' AND "Job".type IN ('import.page', 'import.assemble'))
             AND ((status = 'QUEUED' AND "runAfter" <= now())
               OR (status = 'RUNNING' AND "leaseUntil" < now()))
           ORDER BY "runAfter", id
@@ -128,6 +130,8 @@ def _execute(settings: Settings, job: dict, worker: str, lost: threading.Event, 
             HANDLERS[job["type"]](Context(settings, con, job, worker, lost, tmp))
         except LeaseLost:
             log.warning("%s: lease lost, stopping", tag)
+        except JobPaused:
+            release(con, job["id"], worker)
         except Exception as e:
             log.error("%s: attempt %s failed: %s", tag, job["attempts"], describe(e))
             close(con)
@@ -168,8 +172,12 @@ def run_job(settings: Settings, job: dict, worker: str, stopping=lambda: False,
     # even while PDFium or Tesseract is busy.
     work_thread = threading.Thread(target=_execute, args=(settings, job, worker, lost, tmp), daemon=True)
     work_thread.start()
+    deadline = time.monotonic() + (3600 if job["type"] == "edition.prepare" else 900)
     try:
         while work_thread.is_alive():
+            if time.monotonic() >= deadline:
+                log.error("job %s reached its time limit", job["id"])
+                os._exit(1)  # the lease subsequently expires, retaining the attempt and checkpoints
             if stopping():
                 done.set()
                 con = connect(settings)

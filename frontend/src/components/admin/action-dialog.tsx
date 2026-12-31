@@ -10,7 +10,7 @@ export type Ask = {
   text: string;
   confirm: string;
   /** Extra value the action needs. */
-  field?: { label: string; type: "text" | "datetime-local"; value?: string };
+  field?: { label: string; type: "text" | "number" | "datetime-local"; value?: string };
   /** A second, required, free-text value. */
   note?: { label: string };
   run: (value: string, note: string) => void;
@@ -32,7 +32,10 @@ export default function ActionDialog({ ask, onClose }: { ask: Ask | null; onClos
 function Body({ ask, onClose }: { ask: Ask; onClose: () => void }) {
   const [value, setValue] = useState(ask.field?.value ?? "");
   const [note, setNote] = useState("");
-  const [missing, setMissing] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const fieldError = !value.trim() ? "यह भरना ज़रूरी है।" :
+    ask.field?.type === "number" && (!Number.isSafeInteger(Number(value)) || Number(value) < 1)
+      ? "सही नंबर भरें।" : undefined;
   return (
     <form
       noValidate
@@ -41,24 +44,24 @@ function Body({ ask, onClose }: { ask: Ask; onClose: () => void }) {
         e.preventDefault();
         // React bubbles a portal's submit to the form that opened the dialog.
         e.stopPropagation();
-        if ((ask.field && !value.trim()) || (ask.note && !note.trim())) return setMissing(true);
+        if ((ask.field && fieldError) || (ask.note && !note.trim())) return setSubmitted(true);
         onClose();
         ask.run(value.trim(), note.trim());
       }}
     >
       {ask.field && (
-        <Field label={ask.field.label} error={missing && !value.trim() ? "यह भरना ज़रूरी है।" : undefined}>
+        <Field label={ask.field.label} error={submitted ? fieldError : undefined}>
           {(p) =>
             ask.field!.type === "text" ? (
               <Textarea {...p} rows={3} value={value} onChange={(e) => setValue(e.target.value)} />
             ) : (
-              <Input {...p} type="datetime-local" value={value} onChange={(e) => setValue(e.target.value)} />
+              <Input {...p} type={ask.field!.type} value={value} onChange={(e) => setValue(e.target.value)} />
             )
           }
         </Field>
       )}
       {ask.note && (
-        <Field label={ask.note.label} error={missing && !note.trim() ? "यह भरना ज़रूरी है।" : undefined}>
+        <Field label={ask.note.label} error={submitted && !note.trim() ? "यह भरना ज़रूरी है।" : undefined}>
           {(p) => <Textarea {...p} rows={3} value={note} onChange={(e) => setNote(e.target.value)} />}
         </Field>
       )}

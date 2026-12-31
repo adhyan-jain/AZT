@@ -80,6 +80,21 @@ def test_mixed_hindi_english(tmp_path):
     assert "Weekly market opens today" in all_text(result) and fixtures.UNICODE_LINES[0] in all_text(result)
 
 
+def test_only_suspect_regions_need_ocr_after_calibration(tmp_path):
+    wrong = fixtures.legacy_font("MysterySans", str(tmp_path))
+
+    def page(c):
+        fixtures.draw_lines(c, fixtures.UNICODE_LINES, fixtures.unicode_font(), y=520)
+        fixtures.draw_lines(c, fixtures.UNICODE_LINES, fixtures.unicode_font(), y=345)
+        fixtures.draw_lines(c, fixtures.LEGACY_LINES, wrong, y=165)
+
+    result = extract_page(fixtures.pdf(tmp_path / "calibration.pdf", page), 1)
+    assert [r["method"] for r in result["regions"]] == ["native", "native", "ocr"]
+    assert "TEXT_LAYER_SAMPLED" in result["regions"][1]["warnings"]
+    assert result["regions"][1]["ocr_confidence"] is None
+    assert "NATIVE_TEXT_MISMATCH" in result["regions"][2]["warnings"]
+
+
 def test_rotated_page(tmp_path):
     def page(c):
         c.setPageSize((400, 600))

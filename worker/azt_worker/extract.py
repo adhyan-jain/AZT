@@ -3,12 +3,14 @@
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
+from math import cos, radians, sin
+import unicodedata
 
 import pypdfium2.raw as raw
 from PIL import Image, ImageDraw
 from pypdfium2 import version as pdfium_version
 
-from . import __version__, legacy, ocr, quality
+from . import __version__, ink, legacy, ocr, quality
 from .cache import cache_key, cached
 from .geometry import TILE_SHARE, join_tiles, page_geometry
 from .pdf import get_page, open_pdf, sha256_file
@@ -50,15 +52,20 @@ def _extract(path: str, sha: str, number: int, config: Config) -> dict:
     page = get_page(doc, number)
     geo = page_geometry(page)
     text = read_page(page, geo)
+    placed = ink.placed_images(page, geo, config.min_image_area)
+    rows = ink.outline_rows(page, geo, text.blocks, placed)
     images = _image_boxes(page, geo, config.min_image_area)
     canvas = render_trimmed(page, geo, RENDER_SCALE, grayscale=True)
     scale = canvas.width / geo.size[0]
     page.close()
+    doc.close()
 
-    with ThreadPoolExecutor(max_workers=config.ocr_workers) as pool:
-        regions = list(pool.map(lambda b: _text_region(b, canvas, scale, config), text.blocks))
+    with ThreadPoolExecutor(max_workers=max(1, min(config.ocr_workers, 2))) as pool:
+        regions = _text_regions(text.blocks, canvas, scale, config, pool)
         warnings = list(text.warnings)
-        regions += _image_regions(images, text.blocks, canvas, scale, config, pool, warnings)
+        outlined = ink.read_outlines(rows, canvas, scale, config.lang, pool)
+        regions += outlined
+        regions += _image_regions(images, text.blocks, canvas, scale, config, pool, warnings, bool(outlined))
 
     width, height = geo.size
     # Top to bottom, left to right as a reader holds the page, also for a sideways scan.
@@ -71,9 +78,19 @@ def _extract(path: str, sha: str, number: int, config: Config) -> dict:
     regions.sort(key=reading_key)
     for i, region in enumerate(regions, 1):
         region["id"] = f"p{number}-r{i:03d}"
+        scripts = {script for char in region["text"] if char.isalpha()
+                   for script in ("DEVANAGARI", "LATIN") if script in unicodedata.name(char, "")}
+        if len(scripts) > 1:
+            region["warnings"].append("MIXED_SCRIPT")
         for item in (region, *region["lines"]):
             x0, y0, x1, y1 = item["bbox"]
             item["bbox"] = [round(min(max(v, 0.0), 1.0), 5) for v in (x0 / width, y0 / height, x1 / width, y1 / height)]
+            x0, y0, x1, y1 = item["bbox"]
+            if "polygon" not in item:
+                item["polygon"] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+            else:
+                item["polygon"] = [[round(min(max(x / width, 0), 1), 5), round(min(max(y / height, 0), 1), 5)]
+                                   for x, y in item["polygon"]]
     return {
         "schema": "azt.page/1",
         **versions(),
@@ -85,6 +102,8 @@ def _extract(path: str, sha: str, number: int, config: Config) -> dict:
             "transform": geo.transform,
         },
         "regions": regions,
+        "images": [[round(v / d, 5) for v, d in zip(b, (width, height, width, height))] for b in placed],
+        "ink_grid": ink.ink_grid(canvas),
         "warnings": warnings,
     }
 
@@ -133,11 +152,29 @@ def _read_block(img: Image.Image, candidate: str, lines: int, lang: str) -> ocr.
     return again if (quality.agreement(candidate, again.text) or 0) > score else result
 
 
-def _text_region(block: Block, canvas, scale, config: Config) -> dict:
+def _text_regions(blocks, canvas, scale, config, pool):
+    if config.debug:
+        return list(pool.map(lambda b: _text_region(b, canvas, scale, config), blocks))
+    groups = {}
+    for n, block in enumerate(blocks):
+        fonts = frozenset((c.font_object, c.font) for line in block.lines for c in line.chars if c.text.strip())
+        script = frozenset(unicodedata.name(c.text, "").split(" ", 1)[0]
+                           for line in block.lines for c in line.chars if c.text.isalpha())
+        groups.setdefault((fonts, script), []).append(n)
+    first = [indices[0] for indices in groups.values()]
+    regions = dict(zip(first, pool.map(lambda n: _text_region(blocks[n], canvas, scale, config), first)))
+    remaining = []
+    for indices in groups.values():
+        sample = regions[indices[0]]
+        verified = sample["method"] == "native" and sample["confidence"] >= .85 and not sample["warnings"]
+        remaining.extend((n, verified) for n in indices[1:])
+    regions.update(zip((n for n, _ in remaining), pool.map(
+        lambda entry: _text_region(blocks[entry[0]], canvas, scale, config, entry[1]), remaining)))
+    return [regions[n] for n in range(len(blocks))]
+
+
+def _text_region(block: Block, canvas, scale, config: Config, trusted_font=False) -> dict:
     size, angle = block.size, block.lines[0].angle
-    img = _crop(canvas, scale, block)
-    if angle:  # read rotated type upright
-        img = img.rotate(-angle, expand=True, fillcolor=255)
 
     fonts: Counter = Counter()
     colors: Counter = Counter()
@@ -161,37 +198,59 @@ def _text_region(block: Block, canvas, scale, config: Config) -> dict:
             "size_pt": line.size,
             "color": line.chars[0].color,
             "font": Counter(c.font for c in line.chars).most_common(1)[0][0],
+            "tag_order": min((c.tag_order for c in line.chars if c.tag_order is not None), default=None),
         })
+        if line.angle:
+            lines[-1]["polygon"] = _line_polygon(line)
     candidate = "\n".join(l["text"] for l in lines)
     raw_text = "\n".join(l["raw_text"] for l in lines)
     kind = "unvalidated" if unvalidated else ("validated" if legacy_chars else "none")
-    result = _read_block(img, candidate, len(lines), config.lang)
-    method, confidence, warnings = quality.decide(
-        candidate, legacy=kind, unmapped=len(unmapped), ocr_text=result.text, ocr_conf=result.conf)
+    use_layer = (trusted_font and kind == "none" and not unmapped and not angle
+                 and not quality.invalid_sequences(candidate) and not any(
+                     unicodedata.category(c) == "Co" or c == "\ufffd" for c in candidate))
+    if use_layer:
+        result = None
+        method, confidence, warnings = "native", .85, ["TEXT_LAYER_SAMPLED"]
+    else:
+        img = _crop(canvas, scale, block)
+        if angle:
+            img = img.rotate(-angle, expand=True, fillcolor=255)
+        result = _read_block(img, candidate, len(lines), config.lang)
+        method, confidence, warnings = quality.decide(
+            candidate, legacy=kind, unmapped=len(unmapped), ocr_text=result.text, ocr_conf=result.conf)
     region = {
         "id": "", "bbox": block.bbox, "angle": angle, "source": "text", "method": method,
         "text": candidate, "raw_text": raw_text, "confidence": confidence,
-        "ocr_agreement": _round(quality.agreement(candidate, result.text)), "ocr_confidence": round(result.conf, 1),
+        "ocr_agreement": _round(quality.agreement(candidate, result.text)) if result else None,
+        "ocr_confidence": round(result.conf, 1) if result else None,
         "fonts": dict(fonts), "size_pt": size, "color": colors.most_common(1)[0][0],
         "lines": lines, "unmapped": unmapped, "warnings": sorted(set(warnings + conversion_warnings)),
     }
-    if config.debug:
+    if config.debug and result:
         region["ocr_check_text"] = quality.normalize(result.text)
-    if method == "ocr":
+    if method == "ocr" and result:
         region["text"] = quality.normalize(result.text)
         region["raw_text"] = result.text
         region["native_raw_text"] = raw_text
         # OCR lines carry no reliable geometry of their own here; keep native line boxes.
         texts = region["text"].split("\n")
         if len(texts) == len(lines):
-            for line, t in zip(lines, texts):
-                line["text"], line["raw_text"] = t, t
+            for line, t, raw_line in zip(lines, texts, result.lines):
+                line["text"], line["raw_text"] = t, raw_line.text
         else:
             region["lines"] = [{
                 "bbox": block.bbox, "text": region["text"], "raw_text": result.text,
                 "size_pt": size, "color": region["color"], "font": lines[0]["font"],
             }]
     return region
+
+
+def _line_polygon(line):
+    c, s = cos(radians(line.angle)), sin(radians(line.angle))
+    u, v = zip(*[(x * c - y * s, x * s + y * c)
+                 for char in line.chars for x in char.bbox[::2] for y in char.bbox[1::2]])
+    u0, u1, v0, v1 = min(u), max(u), min(v), max(v)
+    return [(x * c + y * s, -x * s + y * c) for x, y in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
 
 
 def _round(v):
@@ -223,10 +282,10 @@ def _image_boxes(page, geo, min_area: float) -> list[tuple]:
     return merged
 
 
-def _image_regions(images, blocks, canvas, scale, config, pool, warnings) -> list[dict]:
+def _image_regions(images, blocks, canvas, scale, config, pool, warnings, has_outlines=False) -> list[dict]:
     """OCR what the native text does not cover, so nothing is read twice."""
     native = sum(len(l.chars) for b in blocks for l in b.lines)
-    whole_page = not blocks or (native < 20 and bool(images))  # a scan with a stray stamp
+    whole_page = not has_outlines and (not blocks or (native < 20 and bool(images)))  # a scan with a stray stamp
     if whole_page:
         images = [(0.0, 0.0, canvas.width / scale, canvas.height / scale)]
     if not images:
@@ -266,10 +325,13 @@ def _image_regions(images, blocks, canvas, scale, config, pool, warnings) -> lis
                 continue
             out_lines = []
             for line in lines:
-                x0, y0, x1, y1 = ocr.unrotate_box(line.bbox, angle, img.size, upright.size) if angle else line.bbox
+                polygon = ocr.unrotate_polygon(line.bbox, angle, img.size, upright.size)
+                xs, ys = zip(*polygon)
+                x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
                 left, top = px[0] / scale, px[1] / scale
                 out_lines.append({
                     "bbox": (left + x0 / px_per_pt, top + y0 / px_per_pt, left + x1 / px_per_pt, top + y1 / px_per_pt),
+                    "polygon": [(left + x / px_per_pt, top + y / px_per_pt) for x, y in polygon],
                     "text": quality.normalize(line.text), "raw_text": line.text,
                     "size_pt": round((line.bbox[3] - line.bbox[1]) / px_per_pt, 1), "color": None, "font": None,
                 })

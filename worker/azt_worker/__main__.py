@@ -7,13 +7,7 @@ import os
 import signal
 import sys
 
-from . import config as settings
-from . import jobs
 from .errors import WorkerError
-from .extract import Config, extract_page
-from .pdf import open_pdf, sha256_file
-from .preflight import preflight
-from .render import render_pages
 
 
 def parse_pages(spec: str | None) -> list[int] | None:
@@ -48,6 +42,14 @@ def run(argv: list[str]) -> int:
     p.add_argument("--out", required=True)
     p.add_argument("--preview-px", type=int, default=1600)
     p.add_argument("--thumb-px", type=int, default=320)
+    p = sub.add_parser("evaluate")
+    p.add_argument("labels")
+    p.add_argument("result")
+    p = sub.add_parser("layout")
+    p.add_argument("file")
+    p.add_argument("--cache")
+    manifest = sub.add_parser("validate-bundle")
+    manifest.add_argument("file")
     sub.add_parser("work", help="run queued jobs until SIGTERM")
     args = parser.parse_args(argv)
 
@@ -57,20 +59,56 @@ def run(argv: list[str]) -> int:
     def emit(value, stream=sys.stdout):
         print(json.dumps(value, ensure_ascii=False), file=stream)
 
+    if args.command == "evaluate":
+        from .evaluation import evaluate
+
+        with open(args.labels, encoding="utf-8") as reference, open(args.result, encoding="utf-8") as extracted:
+            emit(evaluate(json.load(reference), json.load(extracted)))
+        return 0
+    if args.command == "validate-bundle":
+        from tempfile import TemporaryDirectory
+
+        from .intake import bundle
+
+        with TemporaryDirectory() as directory:
+            rows, errors = bundle(args.file, os.path.join(directory, "paper.pdf"))
+            emit({"rows": len(rows), "errors": [{"line": line, "messageHi": message} for line, message in errors]})
+        return 2 if errors else 0
+    if args.command == "layout":
+        from .imports import join_pages, read_layout
+        from .layout import banners
+        from .pdf import open_pdf, sha256_file
+
+        sha = sha256_file(args.file)
+        with open_pdf(args.file) as pdf:
+            count = len(pdf)
+        layouts = [read_layout(args.file, n, args.cache, sha) for n in range(1, count + 1)]
+        if repeated := banners(layouts):
+            layouts = [read_layout(args.file, n, args.cache, sha, repeated) for n in range(1, count + 1)]
+        emit({"items": join_pages(layouts)})
+        return 0
     if args.command == "preflight":
+        from .preflight import preflight
+
         result = preflight(args.file, check_duplicates=not args.no_duplicates)
         emit(result.to_dict())
         return 0 if result.status == "ok" else 2
 
     pages = parse_pages(args.pages)
     if args.command == "render":
+        from .render import render_pages
+
         emit({"pages": render_pages(args.file, args.out, pages,
                                     preview_px=args.preview_px, thumb_px=args.thumb_px)})
         return 0
 
-    count = len(open_pdf(args.file))
+    from .extract import Config, extract_page
+    from .pdf import open_pdf, sha256_file
+
+    with open_pdf(args.file) as pdf:
+        count = len(pdf)
     sha = sha256_file(args.file)
-    config = Config(debug=args.debug, ocr_workers=max(args.ocr_workers, 1))
+    config = Config(debug=args.debug, ocr_workers=min(2, max(args.ocr_workers, 1)))
     status = 0
     for n in pages or range(1, count + 1):
         try:
@@ -90,6 +128,8 @@ def run(argv: list[str]) -> int:
 
 
 def work() -> int:
+    from . import config as settings, jobs
+
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
     for noisy in ("boto3", "botocore", "s3transfer", "urllib3"):
         logging.getLogger(noisy).setLevel(logging.WARNING)

@@ -3,12 +3,16 @@ import type { Status } from "@/components/ui/chip";
 
 export const runStates: Record<RunState, [Status, string]> = {
   QUEUED: ["processing", "कतार में"],
-  RUNNING: ["processing", "निष्कर्षण चल रहा है"],
+  RUNNING: ["processing", "पेज पढ़े जा रहे हैं"],
   REVIEW_READY: ["check", "जाँच के लिए तैयार"],
   PARTIAL: ["importFailed", "अधूरा"],
   COMPLETED: ["published", "जाँच पूरी"],
   FAILED: ["importFailed", "विफल"],
   CANCELLED: ["withdrawn", "रद्द"],
+  NEEDS_EXPORT: ["check", "PDF की प्रतीक्षा"],
+  PREFLIGHT: ["processing", "PDF की जाँच जारी"],
+  PAUSED: ["check", "रुका हुआ"],
+  BLOCKED: ["importFailed", "अटका हुआ"],
 };
 export const pageStates: Record<PageState, string> = { PENDING: "कतार में", RUNNING: "चल रहा है", DONE: "पढ़ा गया", FAILED: "विफल" };
 export const itemStates: Record<CandidateState, [Status, string]> = {

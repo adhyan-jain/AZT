@@ -16,11 +16,11 @@ A requirement moves to `done` only with a recorded command, its output and the t
 |---|---|---|---|---|
 | M1 base, policy, migration | 32 | 46 | 64 | 142 |
 | M2 PDF-only publishing, reader, search, share, withdrawal, standalone story | 35 | 49 | 96 | 180 |
-| M3 editorial desk, page links, scheduling, corrections | 6 | 27 | 51 | 84 |
-| M4 extraction and proof desk | 57 | 65 | 153 | 275 |
-| M5 remaining modules | 2 | 9 | 296 | 307 |
-| M6 hardening, feed contract, handover | 9 | 10 | 72 | 91 |
-| **Total** | **141** | **206** | **732** | **1079** |
+| M3 editorial desk, page links, scheduling, corrections | 6 | 42 | 36 | 84 |
+| M4 extraction and proof desk | 66 | 126 | 83 | 275 |
+| M5 remaining modules | 2 | 11 | 294 | 307 |
+| M6 hardening, feed contract, handover | 9 | 15 | 67 | 91 |
+| **Total** | **150** | **289** | **640** | **1079** |
 
 Entries per section: R1 = 33; R2 = 38; R3 = 190; R4 = 241; R5 = 43; R6 = 189; R7 = 98; R8 = 19; R9 = 114; R10 = 24; R11 = 90. Total entries: 1079.
 
@@ -600,109 +600,109 @@ _Outside the 2-11 grouping; kept so every brief line is traceable._
 
 | ID | Requirement | M | Existing code | Design frame | Permission | Test | Status |
 |---|---|---|---|---|---|---|---|
-| R6-01 | Prepress: Hindi one-page guide for the export route | M4 | none | gap | all staff roles | none yet | todo |
-| R6-02 | Prepress: Hindi upload wizard | M4 | none | 3/04 Upload 2 pages failed | Production operator | none yet | todo |
-| R6-03 | Prepress: wizard records Quark version, OS, layout, edition, dates and source type | M4 | none | gap | Production operator | none yet | todo |
-| R6-04 | Prepress: guide recommends single pages in print order | M4 | none | gap | all staff roles | none yet | todo |
-| R6-05 | Prepress: guide recommends selectable Unicode text and embedded fonts where licensed | M4 | none | gap | all staff roles | none yet | todo |
-| R6-06 | Prepress: guide recommends high-quality images and stable paragraph styles | M4 | none | gap | all staff roles | none yet | todo |
-| R6-07 | Prepress: guide recommends tagged reading order via the Articles palette where available | M4 | none | gap | all staff roles | none yet | todo |
+| R6-01 | Prepress: Hindi one-page guide for the export route | M4 | none | gap | all staff roles | Hindi prepress guide in the upload form and docs/print-intake.md | partial |
+| R6-02 | Prepress: Hindi upload wizard | M4 | none | 3/04 Upload 2 pages failed | Production operator | Edition upload form and resumable PDF handoff; B:intake and W:jobs Quark handoff | partial |
+| R6-03 | Prepress: wizard records Quark version, OS, layout, edition, dates and source type | M4 | none | gap | Production operator | Edition upload form and resumable PDF handoff; B:intake and W:jobs Quark handoff | partial |
+| R6-04 | Prepress: guide recommends single pages in print order | M4 | none | gap | all staff roles | Hindi prepress guide in the upload form and docs/print-intake.md | partial |
+| R6-05 | Prepress: guide recommends selectable Unicode text and embedded fonts where licensed | M4 | none | gap | all staff roles | Hindi prepress guide in the upload form and docs/print-intake.md | partial |
+| R6-06 | Prepress: guide recommends high-quality images and stable paragraph styles | M4 | none | gap | all staff roles | Hindi prepress guide in the upload form and docs/print-intake.md | partial |
+| R6-07 | Prepress: guide recommends tagged reading order via the Articles palette where available | M4 | none | gap | all staff roles | Hindi prepress guide in the upload form and docs/print-intake.md | partial |
 | R6-08 | Prepress: verify the installed Quark version against the official references | M4 | none | n/a | Production operator | none yet | todo |
-| R6-09 | Prepress: optional bundle of PDF, approved linked photos and a validated manifest | M4 | none | gap | Production operator | none yet | todo |
-| R6-10 | Prepress: JSON/CSV manifest of story ID, headline, byline, text path, page labels, frame order, caption and asset IDs | M4 | none | gap | Production operator | none yet | todo |
-| R6-11 | Prepress: manifest validator | M4 | none | n/a | Production operator | none yet | todo |
-| R6-12 | Prepress: supply a sample manifest and validator | M4 | none | n/a | n/a (process) | none yet | todo |
-| R6-13 | Prepress: accept supported text exports as supplementary evidence | M4 | none | gap | Production operator | none yet | todo |
-| R6-14 | Tagged reading order is treated as a hint, never as the article boundary | M4 | none | n/a | policy | none yet | todo |
-| R6-15 | Native projects: recognize QXP and legacy project inputs | M4 | none | n/a | Production operator | none yet | todo |
+| R6-09 | Prepress: optional bundle of PDF, approved linked photos and a validated manifest | M4 | none | gap | Production operator | W:intake_offline validates bundle quotas, paths, row errors and supplementary text; downloadable sample | partial |
+| R6-10 | Prepress: JSON/CSV manifest of story ID, headline, byline, text path, page labels, frame order, caption and asset IDs | M4 | none | gap | Production operator | W:intake_offline validates bundle quotas, paths, row errors and supplementary text; downloadable sample | partial |
+| R6-11 | Prepress: manifest validator | M4 | none | n/a | Production operator | W:intake_offline validates bundle quotas, paths, row errors and supplementary text; downloadable sample | partial |
+| R6-12 | Prepress: supply a sample manifest and validator | M4 | none | n/a | n/a (process) | W:intake_offline validates bundle quotas, paths, row errors and supplementary text; downloadable sample | partial |
+| R6-13 | Prepress: accept supported text exports as supplementary evidence | M4 | none | gap | Production operator | W:intake_offline validates bundle quotas, paths, row errors and supplementary text; downloadable sample | partial |
+| R6-14 | Tagged reading order is treated as a hint, never as the article boundary | M4 | none | n/a | policy | Tag order is retained and only breaks close geometry ties. Validated supplementary hints are retained on matched sources. | partial |
+| R6-15 | Native projects: recognize QXP and legacy project inputs | M4 | none | n/a | Production operator | Separate streamed Quark signature and archive key; B:intake and W:intake_offline | partial |
 | R6-16 | Native projects: detect configured capabilities before attempting conversion | M4 | none | n/a | system | none yet | todo |
 | R6-17 | Native projects: local bridge with job status, output validation and handoff to the PDF pipeline, only if a licensed Quark install and documented automation route exist | M4 | none | n/a | Website job | none yet | todo |
-| R6-18 | Native projects: otherwise store the project privately | M4 | none | n/a | Production operator | none yet | todo |
-| R6-19 | Native projects: enter NEEDS_EXPORT when conversion is unavailable | M4 | none | 5/21 Upload stopped | Production operator | none yet | todo |
-| R6-20 | Native projects: explain the precise export step in Hindi | M4 | none | gap | Production operator | none yet | todo |
-| R6-21 | Native projects: staff attach the PDF to the job without restarting it | M4 | none | gap | Production operator | none yet | todo |
-| R6-22 | Native projects: never assume a project is a ZIP | M4 | none | n/a | policy | none yet | todo |
-| R6-23 | Native projects: never advertise native conversion based on a filename | M4 | none | n/a | policy | none yet | todo |
+| R6-18 | Native projects: otherwise store the project privately | M4 | none | n/a | Production operator | Separate streamed Quark signature and archive key; B:intake and W:intake_offline | partial |
+| R6-19 | Native projects: enter NEEDS_EXPORT when conversion is unavailable | M4 | none | 5/21 Upload stopped | Production operator | Edition upload form and resumable PDF handoff; B:intake and W:jobs Quark handoff | partial |
+| R6-20 | Native projects: explain the precise export step in Hindi | M4 | none | gap | Production operator | Edition upload form and resumable PDF handoff; B:intake and W:jobs Quark handoff | partial |
+| R6-21 | Native projects: staff attach the PDF to the job without restarting it | M4 | none | gap | Production operator | Edition upload form and resumable PDF handoff; B:intake and W:jobs Quark handoff | partial |
+| R6-22 | Native projects: never assume a project is a ZIP | M4 | none | n/a | policy | Separate streamed Quark signature and archive key; B:intake and W:intake_offline | partial |
+| R6-23 | Native projects: never advertise native conversion based on a filename | M4 | none | n/a | policy | Separate streamed Quark signature and archive key; B:intake and W:intake_offline | partial |
 | R6-24 | Actionable state: missing fonts | M4 | none | gap | Production operator | none yet | todo |
 | R6-25 | Actionable state: broken links | M4 | none | gap | Production operator | none yet | todo |
 | R6-26 | Actionable state: unavailable licence | M4 | none | gap | Production operator | none yet | todo |
 | R6-27 | Actionable state: unsupported version | M4 | none | gap | Production operator | none yet | todo |
-| R6-28 | Actionable state: protected PDF | M4 | none | 5/10 Paper load failure | Production operator | W:preflight 'encrypted'; missing: Hindi next step for a protected file not asserted | partial |
-| R6-29 | Keep print production files private | M4 | none | n/a | policy | none yet | todo |
+| R6-28 | Actionable state: protected PDF | M4 | none | 5/10 Paper load failure | Production operator | W:preflight 'encrypted'. Validated, private preparation and separate PDF derivative. B:intake labels and quarantine; W:jobs mismatch coverage for reviewer. | partial |
+| R6-29 | Keep print production files private | M4 | none | n/a | policy | Validated, private preparation and separate PDF derivative. B:intake labels and quarantine; W:jobs mismatch coverage for reviewer. | partial |
 | R6-30 | Ingest: resumable uploads | M4 | none | States 21 Upload stopped | Production operator | B:issues 'resumes, accepts a resent part...' | done |
 | R6-31 | Ingest: size, type and signature checks | M4 | `backend/src/middleware/upload.ts` | 3/04 Upload 2 pages failed | Production operator | B:issues 'resumes...' and 'refuses non-PDF names and bytes...' | done |
-| R6-32 | Ingest: safe archive paths | M4 | none | n/a | system | none yet | todo |
-| R6-33 | Ingest: decompression quotas | M4 | none | n/a | system | none yet | todo |
-| R6-34 | Ingest: quarantine before parsing | M4 | none | 5/21 Upload stopped | system | W:jobs 'bad_file_is_rejected...'; B:issues 'shows nothing of an unreleased or withdrawn issue'; missing: a separate quarantine state | partial |
-| R6-35 | Ingest: malware scanning | M4 | none | n/a | system | none yet | todo |
-| R6-36 | Ingest: isolated parsing with resource limits | M4 | none | n/a | Website job | none yet | todo |
+| R6-32 | Ingest: safe archive paths | M4 | none | n/a | system | W:intake_offline validates bundle quotas, paths, row errors and supplementary text; downloadable sample | partial |
+| R6-33 | Ingest: decompression quotas | M4 | none | n/a | system | W:intake_offline validates bundle quotas, paths, row errors and supplementary text; downloadable sample | partial |
+| R6-34 | Ingest: quarantine before parsing | M4 | none | 5/21 Upload stopped | system | W:jobs 'bad_file_is_rejected...'; B:issues 'shows nothing of an unreleased or withdrawn issue'. Validated, private preparation and separate PDF derivative. B:intake labels and quarantine; W:jobs mismatch coverage for reviewer. | partial |
+| R6-35 | Ingest: malware scanning | M4 | none | n/a | system | Validated, private preparation and separate PDF derivative. B:intake labels and quarantine; W:jobs mismatch coverage for reviewer. | partial |
+| R6-36 | Ingest: isolated parsing with resource limits | M4 | none | n/a | Website job | Worker job deadlines, one claimed job per process, two OCR tasks, render caps and existing container memory limit | partial |
 | R6-37 | Ingest: checksum per source | M4 | none | n/a | system | B:issues 'rejects bytes that differ from the declared checksum' | done |
 | R6-38 | Ingest: immutable source version | M4 | none | 3/10 Revisions | system | B:issues 'resumes...' and 'can be rolled back by uploading the earlier file again' | done |
 | R6-39 | Ingest: deduplicate by issue plus checksum | M4 | none | 3/09 Conflict | system | B:issues 'refuses non-PDF names and bytes, and a second copy of the same file' | done |
-| R6-40 | Ingest: page count check | M4 | none | 3/04 Upload 2 pages failed | system | W:jobs 'success_previews_come_before_text' (page count); missing: checking it against an expected count | partial |
-| R6-41 | Ingest: detect missing pages | M4 | none | 3/04 Upload 2 pages failed | system | none yet | todo |
+| R6-40 | Ingest: page count check | M4 | none | 3/04 Upload 2 pages failed | system | W:jobs 'success_previews_come_before_text' (page count). Validated, private preparation and separate PDF derivative. B:intake labels and quarantine; W:jobs mismatch coverage for reviewer. | partial |
+| R6-41 | Ingest: detect missing pages | M4 | none | 3/04 Upload 2 pages failed | system | Validated, private preparation and separate PDF derivative. B:intake labels and quarantine; W:jobs mismatch coverage for reviewer. | partial |
 | R6-42 | Ingest: detect repeated pages | M4 | none | 3/04 Upload 2 pages failed | system | W:preflight 'duplicate_spread_rotation_and_trim' | done |
 | R6-43 | Ingest: detect double spreads | M4 | none | 3/04 Upload 2 pages failed | system | W:preflight 'duplicate_spread_rotation_and_trim' | done |
 | R6-44 | Ingest: detect rotation | M4 | none | gap | system | W:preflight 'duplicate_spread_rotation_and_trim' | done |
 | R6-45 | Ingest: detect trim | M4 | none | gap | system | W:preflight 'duplicate_spread_rotation_and_trim', 'trim_from_crop_marks' | done |
 | R6-46 | Ingest: detect protected files | M4 | none | 5/10 Paper load failure | system | W:preflight 'encrypted' | done |
-| R6-47 | Ingest: detect mismatched month | M4 | none | 3/09 Conflict | system | none yet | todo |
-| R6-48 | Ingest: generate cover image | M4 | `backend/src/controllers/editionsController.ts (coverImage field only)` | 6/04 Issue Cover | Website job | B:issues 'serves a live issue...' (cover); missing: cover generation from a real file | partial |
+| R6-47 | Ingest: detect mismatched month | M4 | none | 3/09 Conflict | system | Validated, private preparation and separate PDF derivative. B:intake labels and quarantine; W:jobs mismatch coverage for reviewer. | partial |
+| R6-48 | Ingest: generate cover image | M4 | `backend/src/controllers/editionsController.ts (coverImage field only)` | 6/04 Issue Cover | Website job | B:issues 'serves a live issue...' (cover). Validated, private preparation and separate PDF derivative. B:intake labels and quarantine; W:jobs mismatch coverage for reviewer. | partial |
 | R6-49 | Ingest: generate thumbnails | M4 | none | 6/09 Page Thumbnails | Website job | W:jobs 'success_previews_come_before_text' | done |
 | R6-50 | Ingest: generate page previews | M4 | none | 1/07 Paper reader | Website job | W:jobs 'success_previews_come_before_text' | done |
-| R6-51 | Ingest: keep a separate approved public PDF derivative | M4 | none | 3/08 Schedule | Publisher | none yet | todo |
-| R6-52 | Ingest: keep explicit page mappings | M4 | none | 3/07 Import link web story | system | B:extraction 'makes drafts once, from verified stories only, and publishes nothing' (page links); missing: mapping between print labels and PDF pages | partial |
-| R6-53 | Text quality: extract glyphs, spans, fonts, coordinates, images and tags per region | M4 | none | 3/06 Import two-page story | Website job | W:extract 'unicode_hindi_is_read_natively'; missing: tags and embedded images | partial |
+| R6-51 | Ingest: keep a separate approved public PDF derivative | M4 | none | 3/08 Schedule | Publisher | Validated, private preparation and separate PDF derivative. B:intake labels and quarantine; W:jobs mismatch coverage for reviewer. | partial |
+| R6-52 | Ingest: keep explicit page mappings | M4 | none | 3/07 Import link web story | system | B:extraction 'makes drafts once, from verified stories only, and publishes nothing' (page links). Validated, private preparation and separate PDF derivative. B:intake labels and quarantine; W:jobs mismatch coverage for reviewer. | partial |
+| R6-53 | Text quality: extract glyphs, spans, fonts, coordinates, images and tags per region | M4 | none | 3/06 Import two-page story | Website job | W:extract 'unicode_hindi_is_read_natively'. Tag order is retained and only breaks close geometry ties. Validated supplementary hints are retained on matched sources. | partial |
 | R6-54 | Text quality: inspect Unicode quality against the rendered page | M4 | none | 3/06 Import two-page story | Website job | W:extract 'broken_to_unicode_goes_to_ocr' | done |
 | R6-55 | Text quality: detect broken ToUnicode | M4 | none | 5/10 Paper load failure | Website job | W:extract 'broken_to_unicode_goes_to_ocr' | done |
 | R6-56 | Text quality: detect legacy Hindi encodings (Kruti Dev, Chanakya) where evidenced | M4 | none | gap | Website job | W:legacy (pairs table); W:extract 'legacy_font_is_converted' | done |
-| R6-57 | Text quality: detect outlined text | M4 | none | gap | Website job | none yet | todo |
+| R6-57 | Text quality: detect outlined text | M4 | none | gap | Website job | Outline OCR and mixed-script marking preserve original text, confidence and polygons; W:intake_layout fixture needs the PDF/OCR runtime | partial |
 | R6-58 | Text quality: detect raster scans | M4 | none | gap | Website job | W:extract 'scanned_page' | done |
 | R6-59 | Text quality: detect invisible duplicate text layers | M4 | none | gap | Website job | W:extract 'invisible_and_duplicate_layers' | done |
-| R6-60 | Text quality: detect mixed-script blocks | M4 | none | gap | Website job | W:extract 'mixed_hindi_english'; missing: a mixed-script flag | partial |
+| R6-60 | Text quality: detect mixed-script blocks | M4 | none | gap | Website job | W:extract 'mixed_hindi_english'. Outline OCR and mixed-script marking preserve original text, confidence and polygons; W:intake_layout fixture needs the PDF/OCR runtime | partial |
 | R6-61 | Text quality: use a verified font-specific mapping only where validated | M4 | none | n/a | Website job | W:extract 'unvalidated_legacy_font_goes_to_ocr', 'legacy_font_is_converted' | done |
 | R6-62 | Text quality: render and run Hindi+English OCR for affected regions only | M4 | none | 3/06 Import two-page story | Website job | W:extract 'unvalidated_legacy_font_goes_to_ocr'; missing: proof that only the affected region is OCRed on a mixed page | partial |
 | R6-63 | Text quality: deskew before OCR | M4 | none | gap | Website job | W:extract 'scanned_page' (DESKEWED, ORIENTATION_CORRECTED) | done |
 | R6-64 | Text quality: orientation correction before OCR | M4 | none | gap | Website job | W:extract 'scanned_page' (DESKEWED, ORIENTATION_CORRECTED) | done |
-| R6-65 | Text quality: retain raw text, normalized text, engine version, confidence and bounding geometry | M4 | none | n/a | Website job | W:extract 'legacy_font_is_converted', 'unicode_hindi_is_read_natively'; W:jobs 'import_reads_every_page...'; missing: raw text for OCR regions | partial |
+| R6-65 | Text quality: retain raw text, normalized text, engine version, confidence and bounding geometry | M4 | none | n/a | Website job | W:extract 'legacy_font_is_converted', 'unicode_hindi_is_read_natively'; W:jobs 'import_reads_every_page...'. Outline OCR and mixed-script marking preserve original text, confidence and polygons; W:intake_layout fixture needs the PDF/OCR runtime | partial |
 | R6-66 | Text quality: never transliterate unreadable text into invented copy | M4 | none | n/a | policy | W:legacy 'code_without_a_seen_glyph_is_reported_not_guessed' | done |
 | R6-67 | Text quality: avoid duplicated OCR and native text layers | M4 | none | n/a | Website job | W:extract 'broken_to_unicode_goes_to_ocr', 'invisible_and_duplicate_layers' | done |
 | R6-68 | Layout: infer columns, separators and whitespace | M4 | none | 3/06 Import two-page story | Website job | W:layout 'two_columns_and_a_story_below_a_rule'; W:extract 'a_line_does_not_cross_a_drawn_column_rule' | done |
-| R6-69 | Layout: infer text blocks and heading hierarchy | M4 | none | 3/06 Import two-page story | Website job | W:layout 'two_columns...' (headline, byline, body); missing: deeper heading levels | partial |
-| R6-70 | Layout: infer bylines and datelines | M4 | none | 3/06 Import two-page story | Website job | W:layout 'two_columns...', 'a_coloured_subheading...is_not_a_byline'; missing: datelines | partial |
+| R6-69 | Layout: infer text blocks and heading hierarchy | M4 | none | 3/06 Import two-page story | Website job | W:layout 'two_columns...' (headline, byline, body). Frame and story layout preserve headings and blocks; W:intake_layout fixtures and existing W:layout regression checks | partial |
+| R6-70 | Layout: infer bylines and datelines | M4 | none | 3/06 Import two-page story | Website job | W:layout 'two_columns...', 'a_coloured_subheading...is_not_a_byline'. Frame and story layout preserve headings and blocks; W:intake_layout fixtures and existing W:layout regression checks | partial |
 | R6-71 | Layout: pair photos with captions | M4 | none | 3/03 Media phone handoff | Website job | W:layout 'one_caption_line_under_two_pictures' | done |
 | R6-72 | Layout: infer reading order | M4 | none | 3/06 Import two-page story | Website job | W:layout 'two_columns_and_a_story_below_a_rule', 'a_continued_story_is_joined' | done |
-| R6-73 | Layout: handle sidebars | M4 | none | 3/05 Import ad beside news | Website job | none yet | todo |
-| R6-74 | Layout: handle several briefs under one heading | M4 | none | 3/06 Import two-page story | Website job | none yet | todo |
-| R6-75 | Layout: handle horizontal banners | M4 | none | 3/05 Import ad beside news | Website job | none yet | todo |
-| R6-76 | Layout: handle multi-column headings | M4 | none | 3/06 Import two-page story | Website job | none yet | todo |
-| R6-77 | Layout: handle pull quotes | M4 | none | 3/06 Import two-page story | Website job | none yet | todo |
+| R6-73 | Layout: handle sidebars | M4 | none | 3/05 Import ad beside news | Website job | Frame and story layout preserve headings and blocks; W:intake_layout fixtures and existing W:layout regression checks | partial |
+| R6-74 | Layout: handle several briefs under one heading | M4 | none | 3/06 Import two-page story | Website job | Frame and story layout preserve headings and blocks; W:intake_layout fixtures and existing W:layout regression checks | partial |
+| R6-75 | Layout: handle horizontal banners | M4 | none | 3/05 Import ad beside news | Website job | Frame and story layout preserve headings and blocks; W:intake_layout fixtures and existing W:layout regression checks | partial |
+| R6-76 | Layout: handle multi-column headings | M4 | none | 3/06 Import two-page story | Website job | Frame and story layout preserve headings and blocks; W:intake_layout fixtures and existing W:layout regression checks | partial |
+| R6-77 | Layout: handle pull quotes | M4 | none | 3/06 Import two-page story | Website job | Frame and story layout preserve headings and blocks; W:intake_layout fixtures and existing W:layout regression checks | partial |
 | R6-78 | Layout: handle recurrent mastheads | M4 | none | 3/05 Import ad beside news | Website job | W:layout 'a_line_repeated_on_many_pages_is_furniture' | done |
 | R6-79 | Layout: handle folios | M4 | none | 3/05 Import ad beside news | Website job | W:layout 'two_columns...' (FOLIO), 'a_line_repeated...' | done |
 | R6-80 | Layout: handle ads | M4 | none | 3/05 Import ad beside news | Website job | W:layout 'boxed_advert_is_not_a_story', 'advertisement_page_has_no_stories' | done |
-| R6-81 | Layout: handle invitations | M4 | none | 3/05 Import ad beside news | Website job | none yet | todo |
-| R6-82 | Layout: handle notices | M4 | none | 3/05 Import ad beside news | Website job | none yet | todo |
-| R6-83 | Layout: handle paid content | M4 | none | 3/05 Import ad beside news | Website job | none yet | todo |
-| R6-84 | Layout: classify every meaningful region as assigned, excluded with reason, or unresolved | M4 | none | 3/05 Import ad beside news | Website job | W:layout 'two_columns...' (nothing vanishes), 'a_page_where_nothing_was_read_is_still_listed' | done |
-| R6-85 | Layout: exclusions stay inspectable | M4 | none | 3/05 Import ad beside news | Desk editor | B:extraction 'shows a run and a page...' (excluded count); missing: admin or reader screen has no automated test | partial |
-| R6-86 | Layout: ads never silently become editorial stories | M4 | none | 3/05 Import ad beside news | policy | W:layout 'boxed_advert...', 'a_picture_that_is_an_advert'; missing: measurement on real pages; synthetic fixtures only | partial |
-| R6-87 | Assembly: group blocks by geometry, style, tagged order and source hints | M4 | none | 3/06 Import two-page story | Website job | W:layout; missing: grouping by tagged order and source hints | partial |
+| R6-81 | Layout: handle invitations | M4 | none | 3/05 Import ad beside news | Website job | Frame and story layout preserve headings and blocks; W:intake_layout fixtures and existing W:layout regression checks | partial |
+| R6-82 | Layout: handle notices | M4 | none | 3/05 Import ad beside news | Website job | Frame and story layout preserve headings and blocks; W:intake_layout fixtures and existing W:layout regression checks | partial |
+| R6-83 | Layout: handle paid content | M4 | none | 3/05 Import ad beside news | Website job | Frame and story layout preserve headings and blocks; W:intake_layout fixtures and existing W:layout regression checks | partial |
+| R6-84 | Layout: classify every meaningful region as assigned, excluded with reason, or unresolved | M4 | none | 3/05 Import ad beside news | Website job | W:layout 'two_columns...' (nothing vanishes), 'a_page_where_nothing_was_read_is_still_listed'. Frame and story layout preserve headings and blocks; W:intake_layout fixtures and existing W:layout regression checks | partial |
+| R6-85 | Layout: exclusions stay inspectable | M4 | none | 3/05 Import ad beside news | Desk editor | B:extraction 'shows a run and a page...' (excluded count). Frame and story layout preserve headings and blocks; W:intake_layout fixtures and existing W:layout regression checks | partial |
+| R6-86 | Layout: ads never silently become editorial stories | M4 | none | 3/05 Import ad beside news | policy | W:layout 'boxed_advert...', 'a_picture_that_is_an_advert'. Frame and story layout preserve headings and blocks; W:intake_layout fixtures and existing W:layout regression checks | partial |
+| R6-87 | Assembly: group blocks by geometry, style, tagged order and source hints | M4 | none | 3/06 Import two-page story | Website job | W:layout. Tag order is retained and only breaks close geometry ties. Validated supplementary hints are retained on matched sources. | partial |
 | R6-88 | Assembly: detect continuation marker “शेष पृष्ठ 7 पर” | M4 | none | 3/07 Import link web story | Website job | W:layout 'a_continued_story_is_joined' | done |
 | R6-89 | Assembly: detect continuation marker “पृष्ठ 1 से आगे” | M4 | none | 3/07 Import link web story | Website job | W:layout 'a_continued_story_is_joined' | done |
-| R6-90 | Assembly: match continuations using page references, subject, byline and context | M4 | none | 3/07 Import link web story | Website job | W:layout 'a_continued_story_is_joined'; missing: matching by byline and subject | partial |
+| R6-90 | Assembly: match continuations using page references, subject, byline and context | M4 | none | 3/07 Import link web story | Website job | W:layout 'a_continued_story_is_joined'. Continuation ranking uses byline and subject plus print labels. Conflicting bylines, headline dates/numbers and doubtful photo pairings are flagged. | partial |
 | R6-91 | Assembly: flag ambiguous joins | M4 | none | 3/09 Conflict | Website job | W:layout 'a_join_on_the_title_alone_is_flagged' | done |
 | R6-92 | Assembly: flag missing tails | M4 | none | 3/09 Conflict | Website job | W:layout 'a_continuation_that_is_not_there_is_flagged' | done |
-| R6-93 | Assembly: flag conflicting names | M4 | none | 3/09 Conflict | Website job | none yet | todo |
-| R6-94 | Assembly: flag conflicting dates | M4 | none | 3/09 Conflict | Website job | none yet | todo |
-| R6-95 | Assembly: flag conflicting numbers | M4 | none | 3/09 Conflict | Website job | none yet | todo |
-| R6-96 | Assembly: flag photo associations for review | M4 | none | 3/03 Media phone handoff | Website job | none yet | todo |
+| R6-93 | Assembly: flag conflicting names | M4 | none | 3/09 Conflict | Website job | Continuation ranking uses byline and subject plus print labels. Conflicting bylines, headline dates/numbers and doubtful photo pairings are flagged. | partial |
+| R6-94 | Assembly: flag conflicting dates | M4 | none | 3/09 Conflict | Website job | Continuation ranking uses byline and subject plus print labels. Conflicting bylines, headline dates/numbers and doubtful photo pairings are flagged. | partial |
+| R6-95 | Assembly: flag conflicting numbers | M4 | none | 3/09 Conflict | Website job | Continuation ranking uses byline and subject plus print labels. Conflicting bylines, headline dates/numbers and doubtful photo pairings are flagged. | partial |
+| R6-96 | Assembly: flag photo associations for review | M4 | none | 3/03 Media phone handoff | Website job | Continuation ranking uses byline and subject plus print labels. Conflicting bylines, headline dates/numbers and doubtful photo pairings are flagged. | partial |
 | R6-97 | Assembly: one story across several pages | M4 | none | 3/06 Import two-page story | Website job | W:layout 'a_continued_story_is_joined' | done |
 | R6-98 | Assembly: several stories on one page | M4 | none | 3/06 Import two-page story | Website job | W:layout 'two_columns_and_a_story_below_a_rule' | done |
-| R6-99 | Assembly: shared images between stories | M4 | none | 3/03 Media phone handoff | Website job | none yet | todo |
-| R6-100 | Assembly: a story appearing in several issues | M4 | none | 3/09 Conflict | Website job | none yet | todo |
-| R6-101 | Assembly: store ordered source spans with source version, page ID, normalized polygon, rotation transform, block ID, text offsets, method and warnings | M4 | none | n/a | Website job | B:extraction 'makes drafts once, from verified stories only, and publishes nothing' (page and box); missing: rotation transform and full polygon | partial |
-| R6-102 | Assembly: preserve original attribution and paragraph order | M4 | none | 3/06 Import two-page story | Website job | B:extraction 'makes drafts once, from verified stories only, and publishes nothing' (paragraph order); missing: byline carried into the draft | partial |
-| R6-103 | Draft: faithful transcript produced first | M4 | none | 3/06 Import two-page story | Website job | B:extraction 'makes drafts once, from verified stories only, and publishes nothing'; missing: a transcript kept separate from the edited text is not asserted | partial |
+| R6-99 | Assembly: shared images between stories | M4 | none | 3/03 Media phone handoff | Website job | Shared photo regions, explicit links to an existing story, source provenance and a separate editable draft | partial |
+| R6-100 | Assembly: a story appearing in several issues | M4 | none | 3/09 Conflict | Website job | Shared photo regions, explicit links to an existing story, source provenance and a separate editable draft | partial |
+| R6-101 | Assembly: store ordered source spans with source version, page ID, normalized polygon, rotation transform, block ID, text offsets, method and warnings | M4 | none | n/a | Website job | B:extraction 'makes drafts once, from verified stories only, and publishes nothing' (page and box). Shared photo regions, explicit links to an existing story, source provenance and a separate editable draft | partial |
+| R6-102 | Assembly: preserve original attribution and paragraph order | M4 | none | 3/06 Import two-page story | Website job | B:extraction 'makes drafts once, from verified stories only, and publishes nothing' (paragraph order). Shared photo regions, explicit links to an existing story, source provenance and a separate editable draft | partial |
+| R6-103 | Draft: faithful transcript produced first | M4 | none | 3/06 Import two-page story | Website job | B:extraction 'makes drafts once, from verified stories only, and publishes nothing'. Shared photo regions, explicit links to an existing story, source provenance and a separate editable draft | partial |
 | R6-104 | Draft: optional cleaned-copy suggestion (separate from transcript) | M4 | none | 3/08 Schedule | Desk editor | none yet | todo |
 | R6-105 | Draft: optional headline variants suggestion | M4 | none | 3/08 Schedule | Desk editor | none yet | todo |
 | R6-106 | Draft: optional summary suggestion | M4 | none | 3/08 Schedule | Desk editor | none yet | todo |
@@ -758,35 +758,35 @@ _Outside the 2-11 grouping; kept so every brief line is traceable._
 | R6-156 | Reconciliation: keep stable slugs | M4 | `backend/prisma/schema.prisma (Article.slug unique)` | 3/10 Revisions | system | none yet | todo |
 | R6-157 | Reconciliation: keep old print evidence | M4 | none | n/a | system | none yet | todo |
 | R6-158 | Quality: cache by source hash, page, stage, configuration and tool version | M4 | none | n/a | system | W:extract 'cache' (key: file hash, page, stage, settings, versions) | done |
-| R6-159 | Quality: bound memory | M4 | none | n/a | system | none yet | todo |
-| R6-160 | Quality: bound concurrency | M4 | none | n/a | system | none yet | todo |
+| R6-159 | Quality: bound memory | M4 | none | n/a | system | Worker job deadlines, one claimed job per process, two OCR tasks, render caps and existing container memory limit | partial |
+| R6-160 | Quality: bound concurrency | M4 | none | n/a | system | Worker job deadlines, one claimed job per process, two OCR tasks, render caps and existing container memory limit | partial |
 | R6-161 | Quality: bound retries | M4 | none | n/a | system | W:jobs 'storage_failure_retries_then_dies' | done |
 | R6-162 | Quality: bound provider spend | M4 | none | n/a | system | none yet | todo |
 | R6-163 | Quality: offline extraction works without providers | M4 | none | n/a | system | W:extract (local text and OCR, no provider configured) | done |
-| R6-164 | Quality: manual completion path for any stage | M4 | none | 3/06 Import two-page story | Desk editor | none yet | todo |
+| R6-164 | Quality: manual completion path for any stage | M4 | none | 3/06 Import two-page story | Desk editor | Run pause/resume, blocked and partial review handoff, and manual story recovery in the proof desk | partial |
 | R6-165 | Quality: display cost estimates | M4 | none | 5/ States folder (estimate) | ADMIN | none yet | todo |
 | R6-166 | Quality: display actual usage | M4 | none | n/a | ADMIN | none yet | todo |
-| R6-167 | Quality: display partial failures | M4 | none | 5/10 Paper load failure | Production operator | B:extraction 'shows a run...' (failedPages); missing: admin or reader screen has no automated test | partial |
+| R6-167 | Quality: display partial failures | M4 | none | 5/10 Paper load failure | Production operator | B:extraction 'shows a run...' (failedPages). Run pause/resume, blocked and partial review handoff, and manual story recovery in the proof desk | partial |
 | R6-168 | Evaluation: hand-labelled set built from authorized samples | M4 | none | n/a | ADMIN | none yet | todo |
-| R6-169 | Evaluation metric: story precision and recall | M4 | none | n/a | Analyst | none yet | todo |
-| R6-170 | Evaluation metric: wrong merges and splits | M4 | none | n/a | Analyst | none yet | todo |
-| R6-171 | Evaluation metric: continuation accuracy | M4 | none | n/a | Analyst | none yet | todo |
-| R6-172 | Evaluation metric: Hindi character error rate | M4 | none | n/a | Analyst | none yet | todo |
-| R6-173 | Evaluation metric: exact names and numbers | M4 | none | n/a | Analyst | none yet | todo |
-| R6-174 | Evaluation metric: photo pairing accuracy | M4 | none | n/a | Analyst | none yet | todo |
-| R6-175 | Evaluation metric: ad leakage into stories | M4 | none | n/a | Analyst | none yet | todo |
-| R6-176 | Evaluation metric: unassigned content | M4 | none | n/a | Analyst | none yet | todo |
+| R6-169 | Evaluation metric: story precision and recall | M4 | none | n/a | Analyst | W:intake_offline evaluator and worker CLI geometry/transcript metrics | done |
+| R6-170 | Evaluation metric: wrong merges and splits | M4 | none | n/a | Analyst | W:intake_offline evaluator and worker CLI geometry/transcript metrics | done |
+| R6-171 | Evaluation metric: continuation accuracy | M4 | none | n/a | Analyst | W:intake_offline evaluator and worker CLI geometry/transcript metrics | done |
+| R6-172 | Evaluation metric: Hindi character error rate | M4 | none | n/a | Analyst | W:intake_offline evaluator and worker CLI geometry/transcript metrics | done |
+| R6-173 | Evaluation metric: exact names and numbers | M4 | none | n/a | Analyst | W:intake_offline evaluator and worker CLI geometry/transcript metrics | done |
+| R6-174 | Evaluation metric: photo pairing accuracy | M4 | none | n/a | Analyst | W:intake_offline evaluator and worker CLI geometry/transcript metrics | done |
+| R6-175 | Evaluation metric: ad leakage into stories | M4 | none | n/a | Analyst | W:intake_offline evaluator and worker CLI geometry/transcript metrics | done |
+| R6-176 | Evaluation metric: unassigned content | M4 | none | n/a | Analyst | W:intake_offline evaluator and worker CLI geometry/transcript metrics | done |
 | R6-177 | Evaluation metric: editing minutes per issue | M4 | none | n/a | Analyst | none yet | todo |
 | R6-178 | Evaluation metric: cost per issue | M4 | none | n/a | Analyst | none yet | todo |
-| R6-179 | Evaluation reports show denominators and failure examples | M4 | none | n/a | Analyst | none yet | todo |
-| R6-180 | No production accuracy claims from synthetic fixtures | M4 | none | n/a | policy | none yet | todo |
+| R6-179 | Evaluation reports show denominators and failure examples | M4 | none | n/a | Analyst | Evaluator reports denominators, examples and explicit synthetic provenance; W:intake_offline | done |
+| R6-180 | No production accuracy claims from synthetic fixtures | M4 | none | n/a | policy | Evaluator reports denominators, examples and explicit synthetic provenance; W:intake_offline | done |
 | R6-181 | Recheck the QuarkXPress Articles palette reference against the installed release | M4 | none | n/a | n/a (process) | none yet | todo |
 | R6-182 | Recheck the QuarkXPress PDF export reference against the installed release | M4 | none | n/a | n/a (process) | none yet | todo |
-| R6-183 | A single upload is enough to begin the extraction workflow | M4 | `backend/src/controllers/uploadController.ts` | 3/04 Upload 2 pages failed | Production operator | B:extraction 'starts one run per ready file'; missing: starting by itself after upload | partial |
-| R6-184 | Keep source extraction separate from rewriting (extraction produces transcripts; drafts are a later stage) | M4 | none | n/a | policy | none yet | todo |
-| R6-185 | Provide a guided Quark export route plus optional structured inputs to improve accuracy | M4 | none | gap | Production operator | none yet | todo |
+| R6-183 | A single upload is enough to begin the extraction workflow | M4 | `backend/src/controllers/uploadController.ts` | 3/04 Upload 2 pages failed | Production operator | B:extraction 'starts one run per ready file'. Edition upload form and resumable PDF handoff; B:intake and W:jobs Quark handoff | partial |
+| R6-184 | Keep source extraction separate from rewriting (extraction produces transcripts; drafts are a later stage) | M4 | none | n/a | policy | Shared photo regions, explicit links to an existing story, source provenance and a separate editable draft | partial |
+| R6-185 | Provide a guided Quark export route plus optional structured inputs to improve accuracy | M4 | none | gap | Production operator | Edition upload form and resumable PDF handoff; B:intake and W:jobs Quark handoff | partial |
 | R6-186 | The finished PDF alone must be enough to extract; Quark data is an optional later hint feeding the same candidate format, and nothing waits on it | M4 | none | n/a | system | W:jobs 'import_reads_every_page_and_assembles_once' | done |
-| R6-187 | Never hard-code column counts, page numbers, section positions, coordinates or font sizes; infer them per page from rules, boxes, whitespace, relative type size, colour and bylines | M4 | none | n/a | system | none yet | todo |
+| R6-187 | Never hard-code column counts, page numbers, section positions, coordinates or font sizes; infer them per page from rules, boxes, whitespace, relative type size, colour and bylines | M4 | none | n/a | system | Page-relative layout and shape tests. Geometry remains heuristic pending real-paper evaluation. | partial |
 | R6-188 | Tune on one real issue and measure on the other untouched issue; report both; a drop between them is reported as overfitting | M4 | none | n/a | Analyst | none yet | todo |
 | R6-189 | An uncertain boundary is flagged to the proof desk, and fixing a split, join or box there is a quick action | M4 | none | 3/06 Import two-page story | Desk editor | W:layout 'prose_with_a_phone_number...is_uncertain'; B:extraction 'splits and merges, keeping the originals'; missing: box fixing | partial |
 
@@ -804,21 +804,21 @@ _Outside the 2-11 grouping; kept so every brief line is traceable._
 | R7-08 | Each transition specifies source, command, permission, guard, destination, audit, side effects, retry and recovery | M1 | none | n/a | policy | none yet | todo |
 | R7-09 | Illegal transitions are rejected consistently across UI and automation | M1 | none | n/a | policy | B:stories 'allows only the legal commands from <state>'; B:issues 'walks the states and refuses every illegal edge'; missing: worker-side transitions | partial |
 | R7-10 | UI and automation consume the same transition contracts | M1 | none | n/a | system | none yet | todo |
-| R7-11 | Source machine main path: uploading to quarantined to validated to ready | M2 | none | 3/04 Upload 2 pages failed; States 20 Upload running | Production operator | B:issues 'resumes...'; W:jobs 'success_previews_come_before_text'; missing: states are UPLOADING, CHECKING, READY; no separate quarantined or validated | partial |
-| R7-12 | Source machine outcomes: needs export, rejected, interrupted, replaced, archived as explicit states | M4 | none | 5/21 Upload stopped | Production operator | B:issues 'rejects bytes...', 'keeps the old file public...'; missing: needs export, interrupted, archived | partial |
-| R7-13 | Source machine illegal edges are tested exhaustively | M2 | none | n/a | system | B:issues 'cancels and retries only from the right states'; missing: every edge | partial |
-| R7-14 | Import run main path: queued, preflight, extract, layout, assemble, reconcile, review ready, completed | M4 | none | 3/01 Queue | Production operator | W:jobs 'import_reads_every_page...'; missing: preflight, extract, layout, assemble, reconcile as run states; reconcile | partial |
-| R7-15 | Import run branches: pause and resume | M4 | none | 5/20 Upload running | Production operator | none yet | todo |
+| R7-11 | Source machine main path: uploading to quarantined to validated to ready | M2 | none | 3/04 Upload 2 pages failed; States 20 Upload running | Production operator | B:issues 'resumes...'; W:jobs 'success_previews_come_before_text'. Source quarantine, interrupt/resume and archive. Run pause/resume, blocked and manual handoff. B:intake enumerates transition edges. | partial |
+| R7-12 | Source machine outcomes: needs export, rejected, interrupted, replaced, archived as explicit states | M4 | none | 5/21 Upload stopped | Production operator | B:issues 'rejects bytes...', 'keeps the old file public...'. Source quarantine, interrupt/resume and archive. Run pause/resume, blocked and manual handoff. B:intake enumerates transition edges. | partial |
+| R7-13 | Source machine illegal edges are tested exhaustively | M2 | none | n/a | system | B:issues 'cancels and retries only from the right states'. Source quarantine, interrupt/resume and archive. Run pause/resume, blocked and manual handoff. B:intake enumerates transition edges. | partial |
+| R7-14 | Import run main path: queued, preflight, extract, layout, assemble, reconcile, review ready, completed | M4 | none | 3/01 Queue | Production operator | W:jobs 'import_reads_every_page...'. Preflight is explicit during Quark handoff. Per-page extraction/layout and run assembly/reconciliation are worker steps. | partial |
+| R7-15 | Import run branches: pause and resume | M4 | none | 5/20 Upload running | Production operator | Source quarantine, interrupt/resume and archive. Run pause/resume, blocked and manual handoff. B:intake enumerates transition edges. | partial |
 | R7-16 | Import run branches: partial success | M4 | none | 3/04 Upload 2 pages failed | Production operator | W:jobs 'a_failed_page_gives_a_partial_run_and_a_retry_completes_it' | done |
 | R7-17 | Import run branches: retryable failure | M4 | none | 3/04 Upload 2 pages failed | Production operator | W:jobs 'storage_failure_retries_then_dies', 'a_failed_page...retry completes it' | done |
-| R7-18 | Import run branches: blocked | M4 | none | 3/09 Conflict | Production operator | none yet | todo |
+| R7-18 | Import run branches: blocked | M4 | none | 3/09 Conflict | Production operator | Source quarantine, interrupt/resume and archive. Run pause/resume, blocked and manual handoff. B:intake enumerates transition edges. | partial |
 | R7-19 | Import run branches: cancel and terminal failure | M4 | none | 5/21 Upload stopped | Production operator | B:extraction 'cancels an open run...', 'closes pages and runs whose jobs died' (FAILED) | done |
 | R7-20 | Import page tasks have independent checkpoints | M4 | none | n/a | system | W:jobs 'a_failed_page_gives_a_partial_run...'; B:extraction 'retries only the failed pages' | done |
-| R7-21 | Import run illegal edges are tested exhaustively | M4 | none | n/a | system | B:extraction 'cancels an open run...'; missing: every edge | partial |
-| R7-22 | Candidate machine: detected, needs review, verified, linked or draft created | M4 | none | 3/06 Import two-page story | Desk editor | B:extraction 'edits, verifies, excludes and reopens with version and state checks'; B:extraction 'makes drafts once, from verified stories only, and publishes nothing'; missing: linking to an existing story | partial |
+| R7-21 | Import run illegal edges are tested exhaustively | M4 | none | n/a | system | B:extraction 'cancels an open run...'. Source quarantine, interrupt/resume and archive. Run pause/resume, blocked and manual handoff. B:intake enumerates transition edges. | partial |
+| R7-22 | Candidate machine: detected, needs review, verified, linked or draft created | M4 | none | 3/06 Import two-page story | Desk editor | B:extraction 'edits, verifies, excludes and reopens with version and state checks'; B:extraction 'makes drafts once, from verified stories only, and publishes nothing'. Explicit, permission-checked link to a verified existing story preserves page citations | partial |
 | R7-23 | Candidate machine: split, merged, excluded and superseded keep lineage | M4 | none | 3/10 Revisions | Desk editor | B:extraction 'splits and merges, keeping the originals'; missing: superseded | partial |
 | R7-24 | Candidate machine: reopen requires a reason | M4 | none | 3/09 Conflict | Desk editor | B:extraction 'edits, verifies, excludes and reopens with version and state checks'; missing: refusal of a reopen without a reason | partial |
-| R7-25 | Candidate machine illegal edges are tested exhaustively | M4 | none | n/a | system | B:extraction 'edits, verifies, excludes and reopens with version and state checks'; missing: every edge | partial |
+| R7-25 | Candidate machine illegal edges are tested exhaustively | M4 | none | n/a | system | B:extraction 'edits, verifies, excludes and reopens with version and state checks'. Source quarantine, interrupt/resume and archive. Run pause/resume, blocked and manual handoff. B:intake enumerates transition edges. | partial |
 | R7-26 | Story or issue revision: draft, in review, changes requested, approved, scheduled, released | M2 | none | 3/10 Revisions | Desk editor; Publisher | B:stories 'allows only the legal commands from <state>'; missing: issues use approval and publication, not these states | partial |
 | R7-27 | Story or issue revision: cancel schedule returns to approved | M3 | none | 3/08 Schedule | Publisher | B:stories 'allows only the legal commands from <state>'; 'releases at the set time...unless unscheduled'; missing: asserting the state returns to APPROVED | partial |
 | R7-28 | Story or issue revision: a new change supersedes stale approvals | M3 | none | 3/09 Conflict | Publisher | B:issues 'voids approval when the dates, the cover or the file change'; B:stories 'keeps the public copy unchanged...' (SUPERSEDED) | done |
@@ -1076,25 +1076,25 @@ _Outside the 2-11 grouping; kept so every brief line is traceable._
 | R11-05 | Build step 5: all remaining public and admin modules, permission checks, analytics, guided Hindi workflows and design comparison | M5 | none | n/a | ADMIN | none yet | todo |
 | R11-06 | Build step 6: migration, accessibility, performance, security, recovery and the read-only distribution contract exercised | M6 | none | n/a | n/a (process) | none yet | todo |
 | R11-07 | Build and verify in this order; continue beyond the first milestone; keep public and admin integrated throughout | M1 | none | n/a | n/a (process) | none yet | todo |
-| R11-08 | Acceptance A1: seed a reproducible three-page Hindi newspaper (two adjacent stories on page 1, one continuing on page 3, caption, repeated masthead, ad, one scanned story on page 2) | M4 | none | 3/06 Import two-page story | Production operator | none yet | todo |
-| R11-09 | A1 assertion: exactly three distinct stories | M4 | none | 3/06 Import two-page story | Production operator | none yet | todo |
-| R11-10 | A1 assertion: correct story order and caption | M4 | none | 3/06 Import two-page story | Production operator | none yet | todo |
-| R11-11 | A1 assertion: no ad text inside any story | M4 | none | 3/05 Import ad beside news | Production operator | none yet | todo |
-| R11-12 | A1 assertion: correct page links | M4 | none | 3/07 Import link web story | Production operator | none yet | todo |
-| R11-13 | A1 runs real extraction (no filename lookup or mocked final result) | M4 | none | n/a | Website job | none yet | todo |
+| R11-08 | Acceptance A1: seed a reproducible three-page Hindi newspaper (two adjacent stories on page 1, one continuing on page 3, caption, repeated masthead, ad, one scanned story on page 2) | M4 | none | 3/06 Import two-page story | Production operator | W:intake_layout three-page generated Hindi fixture, including real OCR; reviewer PDF/OCR run pending | partial |
+| R11-09 | A1 assertion: exactly three distinct stories | M4 | none | 3/06 Import two-page story | Production operator | W:intake_layout three-page generated Hindi fixture, including real OCR; reviewer PDF/OCR run pending | partial |
+| R11-10 | A1 assertion: correct story order and caption | M4 | none | 3/06 Import two-page story | Production operator | W:intake_layout three-page generated Hindi fixture, including real OCR; reviewer PDF/OCR run pending | partial |
+| R11-11 | A1 assertion: no ad text inside any story | M4 | none | 3/05 Import ad beside news | Production operator | W:intake_layout three-page generated Hindi fixture, including real OCR; reviewer PDF/OCR run pending | partial |
+| R11-12 | A1 assertion: correct page links | M4 | none | 3/07 Import link web story | Production operator | W:intake_layout three-page generated Hindi fixture, including real OCR; reviewer PDF/OCR run pending | partial |
+| R11-13 | A1 runs real extraction (no filename lookup or mocked final result) | M4 | none | n/a | Website job | W:intake_layout three-page generated Hindi fixture, including real OCR; reviewer PDF/OCR run pending | partial |
 | R11-14 | A1 fixture: legacy font failure | M4 | none | n/a | Website job | W:extract 'legacy_font_is_converted', 'unvalidated_legacy_font_goes_to_ocr' | done |
 | R11-15 | A1 fixture: rotated page | M4 | none | n/a | Website job | W:extract 'rotated_page' | done |
 | R11-16 | A1 fixture: mixed Hindi and English | M4 | none | n/a | Website job | W:extract 'mixed_hindi_english' | done |
 | R11-17 | A1 fixture: ambiguous continuation | M4 | none | 3/09 Conflict | Website job | W:layout 'a_join_on_the_title_alone_is_flagged' | done |
 | R11-18 | A1 fixture: corrupt input | M4 | none | 5/21 Upload stopped | Website job | W:preflight 'bad_bytes'; W:jobs 'bad_file_is_rejected...' | done |
-| R11-19 | A1 fixture: QXP without a converter (NEEDS_EXPORT) | M4 | none | 5/21 Upload stopped | Website job | none yet | todo |
-| R11-20 | Acceptance A2: simulate a worker crash and resume without lost work | M4 | none | 5/20 Upload running | system | W:jobs 'expired_lease_is_reclaimed_or_reaped', 'lost_lease_writes_nothing_more', 'sigterm_hands_the_job_back'; missing: killing a worker mid-import and resuming | partial |
+| R11-19 | A1 fixture: QXP without a converter (NEEDS_EXPORT) | M4 | none | 5/21 Upload stopped | Website job | W:jobs checks Quark waits without conversion, export reuses ID, and expired lease resumes without re-reading a completed page | partial |
+| R11-20 | Acceptance A2: simulate a worker crash and resume without lost work | M4 | none | 5/20 Upload running | system | W:jobs 'expired_lease_is_reclaimed_or_reaped', 'lost_lease_writes_nothing_more', 'sigterm_hands_the_job_back'. W:jobs checks Quark waits without conversion, export reuses ID, and expired lease resumes without re-reading a completed page | partial |
 | R11-21 | Acceptance A2: duplicate upload is detected | M4 | none | 3/09 Conflict | system | B:issues 'refuses non-PDF names and bytes, and a second copy of the same file' | done |
-| R11-22 | Acceptance A2: repeated approval is idempotent | M4 | none | 3/08 Schedule | system | B:issues 'releases once...'; B:extraction 'makes drafts once, from verified stories only, and publishes nothing'; missing: repeating the approval itself | partial |
+| R11-22 | Acceptance A2: repeated approval is idempotent | M4 | none | 3/08 Schedule | system | B:issues 'releases once...'; B:extraction 'makes drafts once, from verified stories only, and publishes nothing'. B:issues approval replay produces one audit entry and binds the derivative hash | partial |
 | R11-23 | Acceptance A2: concurrent editor conflict is resolved explicitly | M4 | none | 3/09 Conflict | system | B:stories 'refuses a stale version...'; B:extraction 'edits, verifies, excludes and reopens with version and state checks' (409 with current version) | done |
-| R11-24 | Acceptance A2: changed source is handled | M4 | none | 3/09 Conflict | system | B:issues 'keeps the old file public...'; missing: re-extraction of the changed source | partial |
-| R11-25 | Acceptance A2: corrected re-import is handled | M4 | none | 3/09 Conflict | system | none yet | todo |
-| R11-26 | Acceptance A2 verifies no lost manual edits | M4 | none | 3/10 Revisions | system | W:jobs 'a_failed_page...retry completes it' (edited title kept); missing: corrected re-import | partial |
+| R11-24 | Acceptance A2: changed source is handled | M4 | none | 3/09 Conflict | system | B:issues 'keeps the old file public...'. Replacement uploads create a separate import. Prior manual edits are preserved. Cross-issue title matches flag a possible reprint. | partial |
+| R11-25 | Acceptance A2: corrected re-import is handled | M4 | none | 3/09 Conflict | system | Replacement uploads create a separate import. Prior manual edits are preserved. Cross-issue title matches flag a possible reprint. | partial |
+| R11-26 | Acceptance A2 verifies no lost manual edits | M4 | none | 3/10 Revisions | system | W:jobs 'a_failed_page...retry completes it' (edited title kept). Replacement uploads create a separate import. Prior manual edits are preserved. Cross-issue title matches flag a possible reprint. | partial |
 | R11-27 | Acceptance A2 verifies no duplicate drafts | M4 | none | 3/09 Conflict | system | B:extraction 'makes drafts once, from verified stories only, and publishes nothing' | done |
 | R11-28 | Acceptance A2 verifies no unintended releases | M4 | none | 3/08 Schedule | system | B:extraction 'makes drafts once, from verified stories only, and publishes nothing'; B:stories 'changes nothing when publish-now is blocked' | done |
 | R11-29 | Acceptance A2 verifies no duplicate publication operations | M4 | none | 3/08 Schedule | system | B:issues 'releases once...'; B:stories 'releases once...' | done |
@@ -1168,6 +1168,7 @@ These items are not tracked as entries because the brief says not to build them 
 - Social account connectors, social content generation and automated cross-platform posting (section 1).
 - Video production (section 1). Readers' viewing of uploaded or embedded videos stays in scope (R1-10).
 - Placeholder services or screens for deferred social automation (section 1; kept as R1-08).
+- S6 advertising was dropped by the owner.
 - Requiring a WhatsApp integration to submit anything (section 3 says submission must work without it; R3-184).
 - Stopping after this website assignment (section 11). Proposed future scope is recorded separately (R11-90), not built.
 - Standing constraints from the brief that are not features: no push, no production deploy, no live-data change, no purchases and no real messages without separate authorization (R1-03).
@@ -1205,3 +1206,9 @@ Facts, confirmations and credentials only the owner can supply. Recommendation f
 | R3-15, advertising module | Dropped by the owner. S5 keeps the existing destination URL. |
 
 The named home, topic group, krantikari, gallery, achievements, team and gallery-empty frames were absent from this checkout's `design-ref/`. The implementation uses existing components. Postgres integration tests are for reviewer execution.
+
+## P1 implementation record
+
+Quark project files cannot be read natively. Upload the PDF exported from QuarkXPress to start processing. An uploaded Quark project stays private and the exported PDF continues its waiting import.
+
+`python -m unittest discover -s tests -p test_intake_offline.py` passed all 6 cases from `worker/`. Direct assertions passed 23 geometry-only layout cases and 43 legacy-font cases. The reviewer still needs to rerun the real PDF/OCR and Postgres suites. Neither real issue was available for the production accuracy comparison.
