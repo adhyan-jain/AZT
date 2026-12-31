@@ -1,13 +1,13 @@
 import { Router } from "express";
 import { asyncHandler } from "@/lib/http";
-import { authenticate, requireMfa } from "@/middleware/auth";
+import { authenticate, requireStaff } from "@/middleware/auth";
 import { idParam } from "@/modules/auth/schemas";
 import { adminGetIssue, adminListIssues } from "@/modules/issues/queries";
 import { adminGetArticle, adminRevisions, queue } from "@/modules/stories/queries";
 
 // Staff read views. Each query checks its own permission.
 const router = Router();
-router.use(authenticate, requireMfa);
+router.use(authenticate, requireStaff);
 
 router.get("/editions", asyncHandler(async (req, res) => res.json({ data: await adminListIssues(req.auth!.actor) })));
 router.get(

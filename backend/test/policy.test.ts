@@ -1,3 +1,4 @@
+import { loadSession } from "@/modules/auth/session";
 import { beforeEach, describe, expect, it } from "vitest";
 import { USER_TRANSITIONS } from "@/lib/machines/user";
 import { UserStatus } from "@/generated/prisma/client";
@@ -126,7 +127,7 @@ describe("through the API", () => {
     await prisma.roleGrant.createMany({
       data: ["user.manage", "role.manage"].map((permission) => ({ userId: manager.user.id, permission })),
     });
-    const actor = user({ id: manager.user.id, grants: await prisma.roleGrant.findMany() });
+    const actor = (await loadSession(manager.token))!;
     const ctx = { correlationId: "t" };
     await expect(setUserRole(actor, { email: reader.email, role: "ADMIN" }, ctx)).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(setUserStatus(actor, { email: boss.user.email, status: "SUSPENDED" }, ctx)).rejects.toMatchObject({ code: "FORBIDDEN" });
@@ -177,8 +178,8 @@ describe("last active admin under concurrency", () => {
     for (let round = 0; round < 5; round++) {
       await resetDb();
       const [a, b] = [await admin(), await admin()];
-      const actorA = user({ id: a.user.id, role: "ADMIN" });
-      const actorB = user({ id: b.user.id, role: "ADMIN" });
+      const actorA = (await loadSession(a.token))!;
+      const actorB = (await loadSession(b.token))!;
       const ctx = { correlationId: "race" };
       const results = await Promise.allSettled([
         setUserRole(actorA, { email: b.user.email, role: "VIEWER" }, ctx),

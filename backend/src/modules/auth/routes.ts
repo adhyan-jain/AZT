@@ -1,34 +1,36 @@
 import { Request, Response, Router } from "express";
-import { rateLimit, Options } from "express-rate-limit";
 import { asyncHandler } from "@/lib/http";
 import { commandContext } from "@/lib/command";
-import { ApiError } from "@/lib/errors";
-import { authenticate, requireMfa } from "@/middleware/auth";
+import { limitRequests } from "@/lib/rateLimit";
+import { sessionAccess } from "@/policy";
+import { acceptInvitation, invitationDetails } from "./invitations";
+import { authenticate, optionalAuthenticate, requireMfa } from "@/middleware/auth";
 import * as commands from "./commands";
 import * as queries from "./queries";
 import { clearSessionCookie, csrfToken, setSessionCookie } from "./session";
-import { codeInput, idParam } from "./schemas";
+import { idParam } from "./schemas";
 
 const WINDOW_MS = 15 * 60 * 1000;
 
-// Counts failed attempts only. In-memory: per process, reset on restart.
-const limiter = (limit: number, keyGenerator?: Options["keyGenerator"]) =>
-  rateLimit({
-    windowMs: WINDOW_MS,
-    limit,
-    skipSuccessfulRequests: true,
-    standardHeaders: true,
-    legacyHeaders: false,
-    ...(keyGenerator ? { keyGenerator, validate: { keyGeneratorIpFallback: false } } : {}),
-    handler: (req, res, next) => next(new ApiError("RATE_LIMITED")),
-  });
+const attemptOptions = { windowMs: WINDOW_MS, skipSuccessfulRequests: true };
 
-// A factory so that each app instance has its own counters.
 export function authRouter() {
   const router = Router();
-  const perIp = limiter(50);
-  const perAccount = limiter(10, (req) => String(req.body?.email ?? "").trim().toLowerCase());
-  const perUser = limiter(10, (req) => `user:${req.auth!.user.id}`);
+  const perIp = limitRequests("auth-ip", 50, attemptOptions);
+  const perAccount = limitRequests("auth-account", 10, {
+    ...attemptOptions,
+    keyGenerator: (req) =>
+      (req.auth?.user.email ?? (typeof req.body?.email === "string" ? req.body.email : "")).trim().toLowerCase(),
+  });
+  const perUser = limitRequests("mfa-user", 10, {
+    ...attemptOptions,
+    keyGenerator: (req) => String(req.auth!.user.id),
+  });
+  const invitationLookup = limitRequests("invitation-lookup", 50, { windowMs: WINDOW_MS });
+  const invitationAttempt = limitRequests("invitation-accept", 10, {
+    ...attemptOptions,
+    keyGenerator: (req) => typeof req.body?.token === "string" ? req.body.token : "",
+  });
 
   const signIn = (command: typeof commands.login, status = 200) =>
     asyncHandler(async (req: Request, res: Response) => {
@@ -40,11 +42,23 @@ export function authRouter() {
   router.post("/register", perIp, signIn(commands.register, 201));
   router.post("/login", perIp, perAccount, signIn(commands.login));
   router.post("/google", perIp, signIn(commands.googleSignIn));
+  router.get("/invitations/:token", invitationLookup, asyncHandler(async (req, res) =>
+    res.json({ data: await invitationDetails(req.params.token) }),
+  ));
+  router.post("/invitations/accept", perIp, invitationAttempt, optionalAuthenticate, asyncHandler(async (req, res) => {
+    const result = await acceptInvitation(req.body, commandContext(req), req.header("user-agent"), req.auth);
+    setSessionCookie(res, result.token);
+    res.json(result);
+  }));
 
   router.get("/me", authenticate, (req, res) => {
     const { user, mfa, token } = req.auth!;
-    res.json({ data: user, mfa, csrfToken: csrfToken(token) });
+    res.json({ data: user, mfa, csrfToken: csrfToken(token), access: sessionAccess(req.auth!.actor) });
   });
+
+  router.post("/reauth", perIp, authenticate, perAccount, perUser, asyncHandler(async (req, res) =>
+    res.json(await commands.reauthenticate(req.auth!, req.body, commandContext(req))),
+  ));
 
   router.post(
     "/logout",
@@ -59,15 +73,15 @@ export function authRouter() {
   router.post(
     "/mfa/enrol",
     authenticate,
-    asyncHandler(async (req, res) => res.json({ data: await commands.enrolTotp(req.auth!) })),
+    perUser,
+    asyncHandler(async (req, res) => res.json({ data: await commands.enrolTotp(req.auth!, commandContext(req)) })),
   );
   router.post(
     "/mfa/confirm",
     authenticate,
     perUser,
     asyncHandler(async (req, res) => {
-      const { code } = codeInput.parse(req.body);
-      res.json({ data: await commands.confirmTotp(req.auth!, code, commandContext(req)) });
+      res.json({ data: await commands.confirmTotp(req.auth!, req.body, commandContext(req)) });
     }),
   );
   router.post(

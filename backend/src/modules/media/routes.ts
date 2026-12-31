@@ -5,14 +5,15 @@ import { NextFunction, Request, Response, Router } from "express";
 import multer from "multer";
 import prisma from "@/utils/prisma";
 import { assertCan } from "@/lib/authorise";
-import { writeAudit, commandContext } from "@/lib/command";
+import { commandContext } from "@/lib/command";
 import { ApiError } from "@/lib/errors";
 import { asyncHandler } from "@/lib/http";
 import { s3Bucket as Bucket, s3Client } from "@/lib/s3";
-import { authenticate, optionalAuthenticate, requireMfa } from "@/middleware/auth";
+import { authenticate, optionalAuthenticate, requireStaff } from "@/middleware/auth";
 import { storyViewDecision } from "@/modules/stories/model";
 import { can, UserActor } from "@/policy";
-import { imageUrl, MAX_IMAGE_BYTES, newImageName, notAnImage, putImage, toWebp } from "./store";
+import { MAX_IMAGE_BYTES, notAnImage } from "./store";
+import { storeImage } from "./commands";
 
 const single = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_IMAGE_BYTES, files: 1 } }).single("file");
 const receive = (req: Request, res: Response, next: NextFunction) =>
@@ -20,7 +21,7 @@ const receive = (req: Request, res: Response, next: NextFunction) =>
 
 export const uploadImage = [
   authenticate,
-  requireMfa,
+  requireStaff,
   asyncHandler(async (req, res, next) => {
     // Checked before the body is read into memory.
     assertCan(req.auth!.actor, "media.upload");
@@ -29,15 +30,7 @@ export const uploadImage = [
   receive,
   asyncHandler(async (req: Request, res: Response) => {
     if (!req.file) throw notAnImage();
-    const name = newImageName();
-    await putImage(name, await toWebp(req.file.buffer));
-    await writeAudit(prisma, req.auth!.actor.id, commandContext(req).correlationId, {
-      action: "media.upload",
-      resourceType: "Media",
-      resourceId: name,
-    });
-    const url = imageUrl(name);
-    res.status(201).json({ url, data: { url } });
+    res.status(201).json(await storeImage(req.auth!, req.file.buffer, commandContext(req)));
   }),
 ];
 

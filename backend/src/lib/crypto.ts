@@ -4,9 +4,11 @@ export const sha256 = (value: string) => createHash("sha256").update(value).dige
 
 export const randomToken = () => randomBytes(32).toString("base64url");
 
-export function mfaKey(): Buffer {
-  const key = Buffer.from(process.env.MFA_ENCRYPTION_KEY ?? "", "base64");
-  if (key.length !== 32) throw new Error("MFA_ENCRYPTION_KEY must be 32 bytes, base64 encoded");
+export function mfaKey(value = process.env.MFA_ENCRYPTION_KEY ?? ""): Buffer {
+  const key = Buffer.from(value, "base64");
+  if (key.length !== 32 || key.toString("base64").replace(/=$/, "") !== value.replace(/=$/, "")) {
+    throw new Error("MFA_ENCRYPTION_KEY");
+  }
   return key;
 }
 

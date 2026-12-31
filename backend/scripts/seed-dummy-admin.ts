@@ -1,9 +1,7 @@
 /**
- * Create (or reset) a dummy ADMIN account for local testing.
- * Not for production use — remove or rotate the password before shipping.
+ * Create (or reset) a dummy ADMIN account for local testing. Local databases only.
  *
  * Usage:
- *   npm run seed-dummy-admin
  *   npm run seed-dummy-admin -- someone@example.com somePassword123
  */
 import bcrypt from "bcrypt";
@@ -15,8 +13,8 @@ const SALT_ROUNDS = 10;
 async function main() {
   assertLocalEnv(); // refuses production and non-local hosts
 
-  const email = process.argv[2] || "admin@test.com";
-  const password = process.argv[3] || "admin123";
+  const [email, password] = process.argv.slice(2);
+  if (!email || !password) throw new Error("Usage: npm run seed-dummy-admin -- <email> <password>");
 
   const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
 
@@ -26,7 +24,7 @@ async function main() {
     create: { email, name: "Test Admin", passwordHash, role: "ADMIN", emailVerifiedAt: new Date() },
   });
 
-  console.log(`Dummy admin ready: ${user.email} / ${password}`);
+  console.log(`Dummy admin ready: ${user.email} `);
 }
 
 main()

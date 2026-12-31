@@ -1,13 +1,13 @@
 import { Request, Router } from "express";
 import { asyncHandler } from "@/lib/http";
 import { commandContext } from "@/lib/command";
-import { authenticate, optionalAuthenticate, requireMfa } from "@/middleware/auth";
+import { authenticate, optionalAuthenticate, requireStaff } from "@/middleware/auth";
 import { idParam } from "@/modules/auth/schemas";
 import * as commands from "./commands";
 import { getArticle, listArticles } from "./queries";
 
 const router = Router();
-const staff = [authenticate, requireMfa];
+const staff = [authenticate, requireStaff];
 
 router.get("/", optionalAuthenticate, asyncHandler(async (req, res) => res.json(await listArticles(req))));
 router.get("/:slug", optionalAuthenticate, asyncHandler(async (req, res) => res.json({ data: await getArticle(req) })));

@@ -8,15 +8,16 @@ import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input } from "@/components/ui/fields";
 import { api, errorMessage } from "@/lib/api";
 import { owesMfa, useAuth } from "@/lib/auth";
+import { afterLogin, loginPath } from "@/lib/next-path";
 
 // The secret lives only in component state: never in the address, storage or a third-party request.
 type Setup = { secret: string; qr: string };
 
 export default function MfaClient() {
   const router = useRouter();
-  const wanted = useSearchParams().get("next") ?? "";
-  const next = /^\/(?![/\\])/.test(wanted) ? wanted : "/admin";
-  const { user, mfa, loading, refresh, logout } = useAuth();
+  const wanted = useSearchParams().get("next");
+  const { user, mfa, access, loading, refresh, logout } = useAuth();
+  const next = afterLogin(wanted, access.staff);
   const [setup, setSetup] = useState<Setup | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [kept, setKept] = useState(false);
@@ -28,9 +29,9 @@ export default function MfaClient() {
 
   useEffect(() => {
     if (loading || codes) return;
-    if (!user) router.replace("/login");
+    if (!user) router.replace(loginPath("/login", wanted));
     else if (!owesMfa(mfa)) router.replace(next);
-  }, [loading, user, mfa, codes, next, router]);
+  }, [loading, user, mfa, codes, next, wanted, router]);
 
   if (loading || !user || !mfa) return <LoadingState />;
 
@@ -93,10 +94,11 @@ export default function MfaClient() {
         <Checkbox label="मैंने ये कोड सुरक्षित जगह रख लिए हैं" checked={kept} onCheckedChange={(v) => setKept(v === true)} />
         <Button
           disabled={!kept}
-          onClick={async () => {
+          busy={busy}
+          onClick={() => void run(async () => {
             await refresh();
-            router.replace(next);
-          }}
+            setCodes(null);
+          }, "आगे नहीं बढ़ सके। फिर कोशिश करें।")}
         >
           आगे बढ़ें
         </Button>

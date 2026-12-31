@@ -1,0 +1,167 @@
+import request from "supertest";
+import { expect, it } from "vitest";
+import { createApp } from "@/app";
+import type { Permission } from "@/policy";
+import { admin, prisma, resetDb, signedIn } from "./helpers";
+
+type Method = "get" | "post" | "put" | "patch" | "delete";
+type Route = { method: Method; path: string } & (
+  { access: "public" | "signed-in" } | { access: "staff"; permissions: readonly Permission[] }
+);
+const publicRoute = (method: Method, path: string): Route => ({ method, path, access: "public" });
+const signedInRoute = (method: Method, path: string): Route => ({ method, path, access: "signed-in" });
+const staff = (method: Method, path: string, ...permissions: Permission[]): Route =>
+  ({ method, path, access: "staff", permissions });
+
+const inventory: Route[] = [
+  publicRoute("get", "/health"),
+  publicRoute("post", "/api/auth/register"),
+  publicRoute("post", "/api/auth/login"),
+  publicRoute("post", "/api/auth/google"),
+  publicRoute("get", "/api/auth/invitations/:token"),
+  publicRoute("post", "/api/auth/invitations/accept"),
+  signedInRoute("get", "/api/auth/me"),
+  signedInRoute("post", "/api/auth/reauth"),
+  signedInRoute("post", "/api/auth/logout"),
+  signedInRoute("post", "/api/auth/mfa/enrol"),
+  signedInRoute("post", "/api/auth/mfa/confirm"),
+  signedInRoute("post", "/api/auth/mfa/verify"),
+  signedInRoute("get", "/api/auth/sessions"),
+  signedInRoute("delete", "/api/auth/sessions/:id"),
+  signedInRoute("get", "/api/auth/permissions"),
+  staff("get", "/api/users", "user.manage"),
+  staff("get", "/api/users/roles", "role.manage"),
+  staff("get", "/api/users/invitations", "user.manage"),
+  staff("get", "/api/users/:id/access-history", "user.manage"),
+  staff("put", "/api/users/role", "role.manage"),
+  staff("put", "/api/users/status", "user.manage"),
+  staff("post", "/api/users/:id/grants", "role.manage"),
+  staff("delete", "/api/users/grants/:grantId", "role.manage"),
+  staff("post", "/api/users/invitations", "user.manage"),
+  staff("delete", "/api/users/invitations/:id", "user.manage"),
+  staff("post", "/api/users/:id/reset-mfa", "user.manage"),
+  staff("post", "/api/users/:id/revoke-sessions", "user.manage"),
+
+  publicRoute("get", "/api/editions"),
+  publicRoute("get", "/api/editions/current"),
+  publicRoute("get", "/api/editions/:slug"),
+  publicRoute("get", "/api/editions/:slug/pdf"),
+  publicRoute("get", "/api/editions/:slug/cover"),
+  publicRoute("get", "/api/editions/:slug/pages/:n/preview"),
+  publicRoute("get", "/api/editions/:slug/pages/:n/thumb"),
+  staff("post", "/api/editions", "edition.manage"),
+  staff("patch", "/api/editions/:id", "edition.manage"),
+  staff("delete", "/api/editions/:id", "edition.manage"),
+  staff("post", "/api/editions/:id/cover", "file.manage"),
+  staff("post", "/api/editions/:id/approve", "approval.grant"),
+  staff("post", "/api/editions/:id/release", "publication.publish", "publication.correct"),
+  staff("post", "/api/editions/:id/withdraw", "publication.withdraw"),
+  staff("post", "/api/editions/:id/files", "file.manage"),
+  staff("get", "/api/edition-files/:id", "file.manage"),
+  staff("get", "/api/edition-files/:id/imports", "proof.work", "extraction.run"),
+  staff("post", "/api/edition-files/:id/imports", "extraction.run"),
+  staff("get", "/api/edition-files/:id/pdf", "revision.view", "edition.manage", "file.manage"),
+  staff("get", "/api/edition-files/:id/pages/:n/preview", "revision.view", "edition.manage", "file.manage"),
+  staff("get", "/api/edition-files/:id/pages/:n/thumb", "revision.view", "edition.manage", "file.manage"),
+  staff("put", "/api/edition-files/:id/parts/:n", "file.manage"),
+  staff("post", "/api/edition-files/:id/complete", "file.manage"),
+  staff("post", "/api/edition-files/:id/cancel", "file.manage"),
+  staff("post", "/api/edition-files/:id/retry", "file.manage"),
+
+  staff("get", "/api/imports/:id", "proof.work"),
+  staff("get", "/api/imports/:id/pages/:n", "proof.work"),
+  staff("post", "/api/imports/:id/cancel", "extraction.run"),
+  staff("post", "/api/imports/:id/retry", "extraction.run"),
+  staff("post", "/api/imports/:id/drafts", "draft.prepare"),
+  staff("post", "/api/candidates/merge", "proof.work"),
+  staff("patch", "/api/candidates/:id", "proof.work"),
+  staff("post", "/api/candidates/:id/split", "proof.work"),
+  staff("post", "/api/candidates/:id/exclude", "proof.work"),
+  staff("post", "/api/candidates/:id/verify", "proof.work"),
+  staff("post", "/api/candidates/:id/reopen", "proof.work"),
+
+  staff("get", "/api/admin/editions", "revision.view", "edition.manage", "file.manage"),
+  staff("get", "/api/admin/editions/:id", "revision.view", "edition.manage", "file.manage"),
+  staff("get", "/api/admin/articles", "revision.view"),
+  staff("get", "/api/admin/articles/:id", "revision.view"),
+  staff("get", "/api/admin/articles/:id/revisions", "revision.view"),
+  publicRoute("get", "/api/articles"),
+  publicRoute("get", "/api/articles/:slug"),
+  staff("post", "/api/articles", "draft.create"),
+  staff("put", "/api/articles/:id", "draft.edit", "publication.publish", "publication.correct"),
+  staff("put", "/api/articles/:id/draft", "draft.edit"),
+  staff("put", "/api/articles/:id/pages", "article.classify", "publication.correct"),
+  staff("delete", "/api/articles/:id", "draft.edit"),
+  staff("post", "/api/articles/:id/restore-revision", "draft.edit"),
+  staff("post", "/api/articles/:id/submit", "draft.submit", "approval.request"),
+  staff("post", "/api/articles/:id/request-changes", "approval.grant"),
+  staff("post", "/api/articles/:id/reject", "approval.grant"),
+  staff("post", "/api/articles/:id/approve", "approval.grant"),
+  staff("post", "/api/articles/:id/schedule", "publication.schedule", "publication.correct"),
+  staff("post", "/api/articles/:id/unschedule", "publication.schedule"),
+  staff("post", "/api/articles/:id/release", "publication.publish", "publication.correct"),
+  staff("post", "/api/articles/:id/publish-now", "approval.grant", "publication.publish", "publication.correct"),
+  staff("post", "/api/articles/:id/withdraw", "publication.withdraw"),
+  publicRoute("get", "/api/media/:name"),
+  publicRoute("get", "/api/search"),
+  staff("post", "/api/upload/image", "media.upload"),
+  staff("post", "/api/upload/pdf", "settings.manage"),
+  ...["regions", "communities", "categories", "directory"].flatMap((kind) => [
+    publicRoute("get", `/api/${kind}`),
+    staff("post", `/api/${kind}`, "settings.manage"),
+    staff("put", `/api/${kind}/:id`, "settings.manage"),
+    staff("delete", `/api/${kind}/:id`, "settings.manage"),
+  ]),
+];
+
+type Layer = {
+  regexp: RegExp;
+  route?: { path: string | string[]; methods: Record<string, boolean> };
+  handle: { stack?: Layer[] };
+};
+
+function walk(stack: Layer[], prefix = ""): string[] {
+  return stack.flatMap(({ route, regexp, handle }) => {
+    if (route) {
+      return [route.path].flat().flatMap((path) => Object.keys(route.methods)
+        .map((method) => `${method} ${prefix + (path === "/" && prefix ? "" : path)}`));
+    }
+    if (!handle.stack) return [];
+    // Express 4 has no mount path property on nested routers.
+    const mount = regexp.source.match(/^\^((?:\\\/[-\w]+)*)\\\/\?\(\?=\\\/\|\$\)$/);
+    if (!mount) throw new Error(`Unrecognised router mount: ${regexp.source}`);
+    return walk(handle.stack, prefix + mount[1].replace(/\\\//g, "/"));
+  });
+}
+
+it("classifies each explicitly registered method and path", () => {
+  const { _router } = createApp() as ReturnType<typeof createApp> & { _router: { stack: Layer[] } };
+  expect(walk(_router.stack).sort()).toEqual(inventory.map(({ method, path }) => `${method} ${path}`).sort());
+});
+
+it("protects every staff route with a live session, staff access, MFA and CSRF", async () => {
+  await resetDb();
+  const reader = await signedIn();
+  const suspended = await signedIn({ role: "ADMIN", status: "SUSPENDED" });
+  const pending = await admin();
+  const boss = await admin();
+  await prisma.session.update({ where: { id: pending.sessionId }, data: { mfaVerifiedAt: null } });
+  const server = request(createApp());
+  for (const route of inventory) {
+    if (route.access !== "staff") continue;
+    const url = route.path.replace(/:\w+/g, "1");
+    const send = (headers: Record<string, string> = {}) => server[route.method](url).set(headers);
+    const label = `${route.method} ${route.path} (${route.permissions.join(", ")})`;
+    expect((await send()).status, label).toBe(401);
+    expect([403, 404], label).toContain((await send(reader.bearer)).status);
+    expect((await send(suspended.bearer)).status, label).toBe(401);
+    const mfa = await send(pending.bearer);
+    expect(mfa.status, label).toBe(403);
+    expect(mfa.body.error.details, label).toEqual({ mfa: "verify" });
+    if (route.method !== "get") {
+      const csrf = await send({ Cookie: `azt_session=${boss.token}` });
+      expect(csrf.status, label).toBe(403);
+      expect(csrf.body.error.messageHi, label).toBe("सुरक्षा टोकन गायब या गलत है");
+    }
+  }
+}, 60_000);

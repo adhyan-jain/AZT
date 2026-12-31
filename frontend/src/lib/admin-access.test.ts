@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { canOpenAdmin, decide, firstAdminSection } from "./admin-access.ts";
+import { sessionAccess } from "./auth-access.ts";
+
+const staff = (...permissions: string[]) => ({ staff: true, permissions });
+const session = (role: "ADMIN" | "VIEWER" = "VIEWER") => ({
+  data: { id: 1, email: "staff@example.com", name: null, role },
+  mfa: { required: true, enrolled: true, verified: true },
+});
+
+test("opens a section with any listed permission and guards creation routes", () => {
+  for (const permission of ["revision.view", "draft.edit", "draft.create"]) {
+    assert.ok(canOpenAdmin("/admin/articles/123?mode=edit", "VIEWER", staff(permission)));
+  }
+  for (const permission of ["edition.manage", "extraction.run", "proof.work"]) {
+    assert.ok(canOpenAdmin("/admin/editions", "VIEWER", staff(permission)));
+    assert.ok(canOpenAdmin("/admin/imports/123", "VIEWER", staff(permission)));
+  }
+  assert.equal(canOpenAdmin("/admin/articles/new", "VIEWER", staff("draft.edit")), false);
+  assert.equal(canOpenAdmin("/admin/articles-old", "VIEWER", staff("draft.create")), false);
+  assert.ok(canOpenAdmin("/admin/directory", "VIEWER", staff("settings.manage")));
+  assert.equal(canOpenAdmin("/admin/directory", "VIEWER", staff("draft.edit")), false);
+  assert.ok(canOpenAdmin("/admin/directory", "ADMIN", sessionAccess("ADMIN")));
+  assert.equal(firstAdminSection("VIEWER", staff("user.manage")), "/admin/users");
+  assert.equal(firstAdminSection("VIEWER", staff("content.read")), undefined);
+});
+
+test("redirects missing sessions and pending MFA with the original path and query", () => {
+  const path = "/admin/users?role=VIEWER";
+  const signedIn = session();
+  assert.deepEqual(decide(401, null, path), { kind: "redirect", location: "/login?next=%2Fadmin%2Fusers%3Frole%3DVIEWER" });
+  assert.deepEqual(decide(200, { ...signedIn, mfa: { ...signedIn.mfa, verified: false }, access: staff() }, path),
+    { kind: "redirect", location: "/login/mfa?next=%2Fadmin%2Fusers%3Frole%3DVIEWER" });
+  assert.deepEqual(decide(200, { ...signedIn, mfa: { required: false, enrolled: false, verified: false } }, path), { kind: "missing" });
+});
+
+test("conceals admin pages from readers and chooses staff landing pages", () => {
+  assert.deepEqual(decide(200, session(), "/admin"), { kind: "missing" });
+  assert.deepEqual(decide(200, { ...session("ADMIN"), access: { staff: false, permissions: [] } }, "/admin"), { kind: "missing" });
+  assert.deepEqual(decide(200, session("ADMIN"), "/admin"), { kind: "redirect", location: "/admin/articles" });
+  const manager = { ...session(), access: staff("user.manage") };
+  assert.deepEqual(decide(200, manager, "/admin"), { kind: "redirect", location: "/admin/users" });
+  assert.deepEqual(decide(200, manager, "/admin/users"), { kind: "allow" });
+  assert.deepEqual(decide(200, manager, "/admin/editions"), { kind: "forbidden" });
+  assert.deepEqual(decide(200, manager, "/admin/unknown"), { kind: "missing" });
+  assert.deepEqual(decide(200, { ...manager, access: staff("analytics.aggregate.read") }, "/admin"), { kind: "forbidden" });
+});
+
+test("fails closed on backend errors and malformed session answers", () => {
+  for (const status of [0, 201, 302, 403, 404, 500]) {
+    assert.deepEqual(decide(status, session("ADMIN"), "/admin/users"), { kind: "unavailable" });
+  }
+  for (const body of [null, {}, { ...session("ADMIN"), mfa: {} }, { ...session("ADMIN"), access: null }]) {
+    assert.deepEqual(decide(200, body, "/admin/users"), { kind: "unavailable" });
+  }
+});

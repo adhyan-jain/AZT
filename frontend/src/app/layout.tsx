@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Noto_Sans_Devanagari, Tiro_Devanagari_Hindi } from "next/font/google";
+import ReauthDialog from "@/components/admin/reauth-dialog";
 import { ToastProvider } from "@/components/ui/toast";
 import { AuthProvider } from "@/lib/auth";
 import { site } from "@/lib/nav";
@@ -34,7 +35,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className="min-h-dvh antialiased">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
         <AuthProvider>
-          <ToastProvider>{children}</ToastProvider>
+          <ToastProvider>{children}<ReauthDialog /></ToastProvider>
         </AuthProvider>
       </body>
     </html>

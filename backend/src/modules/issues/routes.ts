@@ -1,7 +1,7 @@
 import express, { Request, Router } from "express";
 import { asyncHandler } from "@/lib/http";
 import { commandContext } from "@/lib/command";
-import { authenticate, canSeeUnpublished, optionalAuthenticate, requireMfa } from "@/middleware/auth";
+import { authenticate, canSeeUnpublished, optionalAuthenticate, requireStaff } from "@/middleware/auth";
 import { idParam } from "@/modules/auth/schemas";
 import prisma from "@/utils/prisma";
 import * as commands from "./commands";
@@ -13,7 +13,7 @@ import { fileImports } from "@/modules/extraction/routes";
 import { withoutInternals } from "@/modules/stories/queries";
 import { PART_BYTES } from "./schemas";
 
-const staff = [authenticate, requireMfa];
+const staff = [authenticate, requireStaff];
 const actor = (req: Request) => req.auth!.actor;
 const id = (req: Request) => idParam.parse(req.params.id);
 
@@ -98,7 +98,7 @@ for (const kind of ["preview", "thumb"] as const) {
 editionFilesRouter.put(
   "/:id/parts/:n",
   express.raw({ type: () => true, limit: PART_BYTES }),
-  command((req) => files.putPart(actor(req), id(req), idParam.parse(req.params.n), req.body)),
+  command((req) => files.putPart(actor(req), id(req), idParam.parse(req.params.n), req.body, commandContext(req))),
 );
 editionFilesRouter.post("/:id/complete", command((req) => files.completeFile(actor(req), id(req), commandContext(req))));
 editionFilesRouter.post("/:id/cancel", command((req) => files.cancelFile(actor(req), id(req), commandContext(req))));

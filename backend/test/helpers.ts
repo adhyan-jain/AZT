@@ -5,6 +5,7 @@ import { createApp } from "@/app";
 import prisma from "@/utils/prisma";
 import type { Role, UserStatus } from "@/generated/prisma/client";
 import { createSession } from "@/modules/auth/session";
+import { clock } from "@/lib/clock";
 import { encrypt } from "@/lib/crypto";
 
 export const PASSWORD = "invented-password-1";
@@ -53,7 +54,7 @@ export async function makeUser(
 export async function signedIn(options: Parameters<typeof makeUser>[0] = {}) {
   const user = await makeUser({ mfa: true, ...options });
   const { token, session } = await createSession(prisma, user.id);
-  await prisma.session.update({ where: { id: session.id }, data: { mfaVerifiedAt: new Date() } });
+  await prisma.session.update({ where: { id: session.id }, data: { mfaVerifiedAt: clock.now(), recentAuthAt: clock.now() } });
   return { user, token, sessionId: session.id, bearer: { Authorization: `Bearer ${token}` } };
 }
 

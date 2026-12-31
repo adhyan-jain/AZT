@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { z } from "zod";
 import {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
@@ -102,22 +103,29 @@ export function createFile(actor: UserActor, editionId: number, body: unknown, c
   });
 }
 
-/** Resending a part overwrites it, so this needs no idempotency key or audit row. */
-export async function putPart(actor: UserActor, fileId: number, n: number, body: unknown) {
-  const file = await authorise(prisma, actor, fileId);
-  if (file.state !== "UPLOADING") throw new ApiError("ILLEGAL_TRANSITION", "This upload is closed", "यह अपलोड बंद हो चुका है");
-  if (!Buffer.isBuffer(body)) throw new ApiError("VALIDATION", "Send the part as raw bytes");
-  if (n > partCount(file) || body.length !== partBytes(file, n)) {
-    throw new ApiError("VALIDATION", "Wrong part number or size", "भाग की संख्या या आकार गलत है", {
-      parts: partCount(file),
-      expectedSize: n <= partCount(file) ? partBytes(file, n) : undefined,
-    });
-  }
-  if (n === 1 && !body.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
-    throw new ApiError("VALIDATION", "This is not a PDF file", "यह PDF फ़ाइल नहीं है");
-  }
-  await s3Client.send(new UploadPartCommand({ ...target(file), PartNumber: n, Body: body }));
-  return { partNumber: n, size: body.length };
+export function putPart(actor: UserActor, fileId: number, n: number, body: unknown, ctx: CommandContext) {
+  const bytes = z.instanceof(Buffer, { error: "भाग को मूल बाइट में भेजें" });
+  return runCommand({
+    name: "editionFile.part", actorId: actor.id, input: { fileId, n, hash: Buffer.isBuffer(body) ? createHash("sha256").update(body).digest("hex") : null },
+    ctx, timeout: 120_000,
+  }, async (tx) => {
+    const before = await authorise(tx, actor, fileId);
+    await lockIssue(tx, before.editionId);
+    const file = await authorise(tx, actor, fileId);
+    if (file.state !== "UPLOADING") throw new ApiError("ILLEGAL_TRANSITION", "This upload is closed", "यह अपलोड बंद हो चुका है");
+    const buffer = bytes.parse(body);
+    if (n > partCount(file) || buffer.length !== partBytes(file, n)) {
+      throw new ApiError("VALIDATION", "Wrong part number or size", "भाग की संख्या या आकार गलत है", {
+        parts: partCount(file),
+        expectedSize: n <= partCount(file) ? partBytes(file, n) : undefined,
+      });
+    }
+    if (n === 1 && !buffer.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
+      throw new ApiError("VALIDATION", "This is not a PDF file", "यह PDF फ़ाइल नहीं है");
+    }
+    await s3Client.send(new UploadPartCommand({ ...target(file), PartNumber: n, Body: buffer }));
+    return { result: { partNumber: n, size: buffer.length }, audit: audit("editionFile.part", file.id, { partNumber: n }) };
+  });
 }
 
 /** Joins the parts (once) and returns the hash and signature of the stored bytes. */

@@ -1,3 +1,5 @@
+import { loginPath } from "./next-path";
+
 // The browser stays same-origin (next.config.ts rewrites /api); server components call the backend directly.
 const API_ROOT = typeof window === "undefined" ? process.env.BACKEND_URL || "http://localhost:4000" : "";
 const API_BASE = `${API_ROOT}/api`;
@@ -81,6 +83,28 @@ const parse = (text: string): unknown => {
   }
 };
 
+export type ReauthMethod = "password" | "code";
+type ReauthPrompt = (methods: ReauthMethod[]) => Promise<boolean>;
+let reauthPrompt: ReauthPrompt | undefined;
+let pendingReauth: Promise<boolean> | undefined;
+
+export function registerReauthPrompt(prompt: ReauthPrompt) {
+  reauthPrompt = prompt;
+  return () => { if (reauthPrompt === prompt) reauthPrompt = undefined; };
+}
+
+function requestReauth<T>(error: ApiError, retry: () => Promise<T>) {
+  const details = error.details as { requires?: string; methods?: unknown } | undefined;
+  if (details?.requires !== "reauth" || !Array.isArray(details.methods)) return;
+  const methods = [...new Set(details.methods.filter((method): method is ReauthMethod => method === "password" || method === "code"))];
+  if (!methods.length || !reauthPrompt) return;
+  pendingReauth ??= reauthPrompt(methods).finally(() => { pendingReauth = undefined; });
+  return pendingReauth.then((verified) => {
+    if (!verified) throw error;
+    return retry();
+  });
+}
+
 const needsMfa = (err: ApiError) => !!(err.details as { mfa?: string } | undefined)?.mfa;
 
 async function refreshCsrf() {
@@ -94,9 +118,9 @@ export type RequestOptions = {
   stay?: boolean;
 };
 
-async function apiRequest<T>(method: string, path: string, data?: unknown, options: RequestOptions = {}, retried = false): Promise<T> {
+async function apiRequest<T>(method: string, path: string, data?: unknown, options: RequestOptions = {}, retry: "none" | "csrf" | "reauth" = "none"): Promise<T> {
   const write = method !== "GET";
-  if (write && !csrf && !/^\/api\/auth\/(login|register|google)$/.test(path)) await refreshCsrf();
+  if (write && !csrf && !/^\/api\/auth\/(login|register|google|invitations\/accept)$/.test(path)) await refreshCsrf();
   const raw = data instanceof FormData || data instanceof Blob;
   const headers: Record<string, string> = {};
   if (write && csrf) headers["X-CSRF-Token"] = csrf;
@@ -114,13 +138,19 @@ async function apiRequest<T>(method: string, path: string, data?: unknown, optio
   if (res.ok) return body as T;
 
   const error = toError(res.status, body);
-  if (needsMfa(error)) {
-    if (!options.stay) window.location.assign(`/login/mfa?next=${encodeURIComponent(window.location.pathname)}`);
-  } else if (write && res.status === 403 && !retried) {
+  const details = error.details as { requires?: string } | undefined;
+  if (details?.requires === "reauth") {
+    if (retry !== "reauth" && path !== "/api/auth/reauth") {
+      const pending = requestReauth(error, () => apiRequest<T>(method, path, data, options, "reauth"));
+      if (pending) return pending;
+    }
+  } else if (needsMfa(error)) {
+    if (!options.stay) window.location.assign(loginPath("/login/mfa", window.location.pathname + window.location.search));
+  } else if (write && res.status === 403 && retry === "none") {
     // Another tab may have signed in again, which changes the token.
     const old = csrf;
     await refreshCsrf();
-    if (csrf !== old) return apiRequest<T>(method, path, data, options, true);
+    if (csrf !== old) return apiRequest<T>(method, path, data, options, "csrf");
   }
   throw error;
 }
@@ -130,7 +160,7 @@ export const api = {
   post: <T = unknown>(path: string, data?: unknown, options?: RequestOptions) => apiRequest<T>("POST", path, data, options),
   put: <T = unknown>(path: string, data?: unknown, options?: RequestOptions) => apiRequest<T>("PUT", path, data, options),
   patch: <T = unknown>(path: string, data?: unknown) => apiRequest<T>("PATCH", path, data),
-  delete: <T = unknown>(path: string) => apiRequest<T>("DELETE", path),
+  delete: <T = unknown>(path: string, data?: unknown) => apiRequest<T>("DELETE", path, data),
 };
 
 export async function uploadFile(
@@ -150,7 +180,7 @@ export async function uploadFile(
   const query = params.toString() ? `?${params.toString()}` : "";
   if (!csrf) await refreshCsrf();
 
-  return new Promise<string>((resolve, reject) => {
+  const send = () => new Promise<string>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `/api/upload/${kind}${query}`);
     if (csrf) xhr.setRequestHeader("X-CSRF-Token", csrf);
@@ -179,4 +209,12 @@ export async function uploadFile(
 
     xhr.send(formData);
   });
+
+  try {
+    return await send();
+  } catch (err) {
+    const pending = err instanceof ApiError && requestReauth(err, send);
+    if (pending) return pending;
+    throw err;
+  }
 }

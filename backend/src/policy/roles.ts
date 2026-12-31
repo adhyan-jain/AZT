@@ -27,6 +27,10 @@ const JOB_PERMISSIONS: Permission[] = [
   "cache.update",
 ];
 
+export const HUMAN_PERMISSIONS = ALL_PERMISSIONS.filter(
+  (permission) => permission === "extraction.run" || !JOB_PERMISSIONS.includes(permission),
+);
+
 export const ROLES = {
   public: { label: "Public", labelHi: "पाठक (बिना साइन इन)", grants: PUBLIC },
   viewer: {
@@ -94,3 +98,9 @@ export const ROLES = {
 export type RoleKey = keyof typeof ROLES;
 
 export const isRoleKey = (value: string): value is RoleKey => Object.prototype.hasOwnProperty.call(ROLES, value);
+
+const RESERVED_ROLES = ["public", "viewer", "admin", "website_job"] as const;
+export type GrantableRole = Exclude<RoleKey, (typeof RESERVED_ROLES)[number]>;
+export const GRANTABLE_ROLES = (Object.keys(ROLES) as RoleKey[]).filter(
+  (key): key is GrantableRole => !RESERVED_ROLES.some((reserved) => reserved === key),
+);

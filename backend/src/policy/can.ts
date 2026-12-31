@@ -1,7 +1,7 @@
 import type { RoleGrant, ScopeType, UserStatus } from "@/generated/prisma/client";
 import { clock } from "@/lib/clock";
 import { ALL_PERMISSIONS, isPermission, Permission, PERMISSIONS } from "./permissions";
-import { Condition, isRoleKey, PresetGrant, ROLES } from "./roles";
+import { Condition, HUMAN_PERMISSIONS, isRoleKey, PresetGrant, ROLES } from "./roles";
 
 export type Grant = Pick<
   RoleGrant,
@@ -89,6 +89,31 @@ export function grantedBy(g: Grant): readonly PresetGrant[] {
   // admin and website_job are never obtained through a grant row.
   if (!g.roleKey || !isRoleKey(g.roleKey) || g.roleKey === "admin" || g.roleKey === "website_job") return [];
   return ROLES[g.roleKey].grants;
+}
+
+export function isStaff(actor: Pick<UserActor, "role" | "status" | "grants">, now = clock.now()) {
+  return actor.status === "ACTIVE" && (actor.role === "ADMIN" || actor.grants.some(
+    (grant) => grant.effect === "ALLOW" && isLive(grant, now)
+      && grantedBy(grant).some(({ permission }) => !ROLES.viewer.grants.some((right) => right.permission === permission)),
+  ));
+}
+
+export function sessionAccess(actor: UserActor) {
+  const now = clock.now();
+  const staff = isStaff(actor, now);
+  if (actor.mfaPending) return { staff, permissions: [] };
+  if (actor.role === "ADMIN") return { staff, permissions: HUMAN_PERMISSIONS };
+  const live = actor.grants.filter((grant) => isLive(grant, now));
+  const denied = (permission: Permission, scope: Pick<Grant, "scopeType" | "scopeId">) =>
+    live.some((grant) => grant.effect === "DENY"
+      && (grant.scopeType === "GLOBAL" || (grant.scopeType === scope.scopeType && grant.scopeId === scope.scopeId))
+      && grantedBy(grant).some((right) => right.permission === permission));
+  const permissions = new Set(ROLES.viewer.grants.filter(({ permission }) =>
+    !denied(permission, { scopeType: "GLOBAL", scopeId: null })).map(({ permission }) => permission));
+  for (const grant of live.filter((row) => row.effect === "ALLOW")) {
+    for (const { permission } of grantedBy(grant)) if (!denied(permission, grant)) permissions.add(permission);
+  }
+  return { staff, permissions: ALL_PERMISSIONS.filter((permission) => permissions.has(permission)) };
 }
 
 export function can(actor: Actor, permission: Permission, resource?: Resource): Decision {

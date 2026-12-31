@@ -5,7 +5,7 @@ import { useAuth } from "@/lib/auth";
 import { site } from "@/lib/nav";
 
 export default function UtilityBar() {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, access, logout } = useAuth();
   const link = "inline-flex min-h-11 items-center underline underline-offset-4";
   return (
     <div className="border-b border-border text-meta font-medium text-muted">
@@ -14,8 +14,8 @@ export default function UtilityBar() {
         <span className="hidden md:inline">{site.tagline}</span>
         <span className="flex items-center gap-4">
           <span className="hidden md:inline">{site.frequency}</span>
-          {isAdmin && (
-            <Link href="/admin" className={link}>
+          {access.staff && (
+            <Link href="/admin" prefetch={false} className={link}>
               संपादन
             </Link>
           )}

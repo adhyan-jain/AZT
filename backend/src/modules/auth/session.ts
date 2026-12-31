@@ -3,10 +3,16 @@ import type { Tx } from "@/lib/command";
 import prisma from "@/utils/prisma";
 import { clock } from "@/lib/clock";
 import { randomToken, sha256 } from "@/lib/crypto";
-import { grantedBy, isLive, ROLES, UserActor } from "@/policy";
+import { isStaff, UserActor } from "@/policy";
+import { ApiError } from "@/lib/errors";
 
 export const SESSION_COOKIE = "azt_session";
+export const PRODUCTION_SESSION_COOKIE = "__Host-azt_session";
+const cookieName = () => process.env.NODE_ENV === "production" ? PRODUCTION_SESSION_COOKIE : SESSION_COOKIE;
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const STAFF_IDLE_MS = 12 * 60 * 60 * 1000;
+const TOUCH_INTERVAL_MS = 5 * 60 * 1000;
+const RECENT_AUTH_MS = 15 * 60 * 1000;
 
 export interface SessionInfo {
   id: number;
@@ -15,6 +21,8 @@ export interface SessionInfo {
   user: { id: number; email: string; name: string | null; role: "VIEWER" | "ADMIN" };
   mfa: { required: boolean; enrolled: boolean; verified: boolean };
   actor: UserActor;
+  recentAuthAt: Date;
+  reauthMethods: ("password" | "code")[];
 }
 
 export const csrfToken = (sessionToken: string) => sha256(`csrf:${sessionToken}`);
@@ -32,6 +40,7 @@ export async function createSession(db: Tx, userId: number, userAgent?: string) 
       userId,
       createdAt: now,
       recentAuthAt: now,
+      lastUsedAt: now,
       expiresAt: new Date(now.getTime() + SESSION_TTL_MS),
       userAgent: userAgent?.slice(0, 300),
     },
@@ -40,8 +49,8 @@ export async function createSession(db: Tx, userId: number, userAgent?: string) 
 }
 
 /** Reads session, status, role and grants from the DB on every call. */
-export async function loadSession(token: string, viaCookie = false): Promise<SessionInfo | null> {
-  const session = await prisma.session.findUnique({
+export async function loadSession(token: string, viaCookie = false, db: Tx = prisma): Promise<SessionInfo | null> {
+  const session = await db.session.findUnique({
     where: { tokenHash: sha256(token) },
     include: { user: { include: { grants: true, totp: true } } },
   });
@@ -50,15 +59,18 @@ export async function loadSession(token: string, viaCookie = false): Promise<Ses
   const { user } = session;
   if (user.status !== "ACTIVE") return null;
 
-  const reader: string[] = ROLES.viewer.grants.map((g) => g.permission);
-  const privileged =
-    user.role === "ADMIN" ||
-    user.grants.some(
-      (g) => g.effect === "ALLOW" && isLive(g, now) && grantedBy(g).some((p) => !reader.includes(p.permission)),
-    );
+  const staff = isStaff(user, now);
+  const idle = now.getTime() - session.lastUsedAt.getTime();
+  if (staff && idle >= STAFF_IDLE_MS) return null;
+  if (db === prisma && idle >= TOUCH_INTERVAL_MS) {
+    await db.session.updateMany({
+      where: { id: session.id, revokedAt: null, lastUsedAt: { lte: new Date(now.getTime() - TOUCH_INTERVAL_MS) } },
+      data: { lastUsedAt: now },
+    });
+  }
   const enrolled = !!user.totp?.confirmedAt;
   const verified = !!session.mfaVerifiedAt;
-  const required = enrolled || (privileged && mfaEnforced());
+  const required = enrolled || (staff && mfaEnforced());
 
   return {
     id: session.id,
@@ -66,6 +78,8 @@ export async function loadSession(token: string, viaCookie = false): Promise<Ses
     viaCookie,
     user: { id: user.id, email: user.email, name: user.name, role: user.role },
     mfa: { required, enrolled, verified },
+    recentAuthAt: session.recentAuthAt,
+    reauthMethods: [...(user.passwordHash ? ["password" as const] : []), ...(enrolled ? ["code" as const] : [])],
     actor: {
       type: "user",
       id: user.id,
@@ -77,12 +91,31 @@ export async function loadSession(token: string, viaCookie = false): Promise<Ses
   };
 }
 
+export async function reloadSession(tx: Tx, session: SessionInfo) {
+  const current = await loadSession(session.token, session.viaCookie, tx);
+  if (!current) throw new ApiError("UNAUTHENTICATED");
+  return current;
+}
+
+export function assertRecentAuth(session: SessionInfo) {
+  if (clock.now().getTime() - session.recentAuthAt.getTime() >= RECENT_AUTH_MS) {
+    throw new ApiError("FORBIDDEN", "Sign in again to continue", "जारी रखने के लिए फिर से पुष्टि करें", {
+      requires: "reauth",
+      methods: session.reauthMethods,
+    });
+  }
+}
+
+export async function lockUser(tx: Tx, userId: number) {
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+}
+
 export function readToken(req: Request): { token: string; viaCookie: boolean } | null {
   const header = req.header("authorization");
   if (header) {
     return header.startsWith("Bearer ") ? { token: header.slice("Bearer ".length), viaCookie: false } : null;
   }
-  const token = req.cookies?.[SESSION_COOKIE];
+  const token = req.cookies?.[cookieName()];
   return typeof token === "string" && token ? { token, viaCookie: true } : null;
 }
 
@@ -94,11 +127,11 @@ const cookieOptions = () => ({
 });
 
 export function setSessionCookie(res: Response, token: string) {
-  res.cookie(SESSION_COOKIE, token, { ...cookieOptions(), maxAge: SESSION_TTL_MS });
+  res.cookie(cookieName(), token, { ...cookieOptions(), maxAge: SESSION_TTL_MS });
 }
 
 export function clearSessionCookie(res: Response) {
-  res.clearCookie(SESSION_COOKIE, cookieOptions());
+  res.clearCookie(cookieName(), cookieOptions());
 }
 
 export function revokeSessions(db: Tx, userId: number, exceptId?: number) {
@@ -106,4 +139,10 @@ export function revokeSessions(db: Tx, userId: number, exceptId?: number) {
     where: { userId, revokedAt: null, ...(exceptId ? { id: { not: exceptId } } : {}) },
     data: { revokedAt: clock.now() },
   });
+}
+
+export async function signInResult(tx: Tx, token: string) {
+  const session = await loadSession(token, false, tx);
+  if (!session) throw new ApiError("UNAUTHENTICATED");
+  return { token, user: session.user, csrfToken: csrfToken(token), mfa: session.mfa };
 }

@@ -2,9 +2,11 @@
 // `npm run dev` supplies it through scripts/with-local-env.ts.
 import { createApp } from "@/app";
 import { mfaKey } from "@/lib/crypto";
+import { assertProductionEnv } from "@/lib/envGuard";
 import { startJobRunner } from "@/jobs/runner";
 
-if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set");
+assertProductionEnv();
+if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL");
 mfaKey(); // fail at startup, not at the first enrolment
 
 const port = process.env.PORT || 4000;

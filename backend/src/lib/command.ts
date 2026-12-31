@@ -43,56 +43,57 @@ export function writeAudit(db: Tx, actorId: number | null, correlationId: string
   });
 }
 
-class DuplicateKey extends Error {}
-
 /**
  * One write: idempotency check, the work, its audit row and outbox row, all in
  * one transaction. `work` parses, checks policy and transitions.
  */
-export async function runCommand<T>(
-  command: { name: string; actorId: number; input: unknown; ctx: CommandContext },
-  work: (tx: Tx) => Promise<{ result: T; audit: AuditEntry }>,
+export async function runCommand<T, A = undefined>(
+  command: {
+    name: string; actorId: number | null; input: unknown; ctx: CommandContext;
+    once?: boolean;
+    timeout?: number;
+    authorize?: (tx: Tx) => Promise<A>;
+  },
+  work: (tx: Tx, authorized: A) => Promise<{ result: T; audit: AuditEntry; auditActorId?: number }>,
 ): Promise<T> {
   const { name, actorId, input, ctx } = command;
-  const id = ctx.idempotencyKey
+  const id = ctx.idempotencyKey && actorId !== null
     ? { actorId, command: name, key: ctx.idempotencyKey }
     : undefined;
-  const requestHash = sha256(JSON.stringify(input) ?? "");
-  try {
-    return await prisma.$transaction(async (tx) => {
-      if (id) {
-        const now = clock.now();
-        await tx.idempotencyKey.deleteMany({ where: { ...id, expiresAt: { lte: now } } });
-        const { count } = await tx.idempotencyKey.createMany({
-          data: { ...id, requestHash, expiresAt: new Date(now.getTime() + IDEMPOTENCY_TTL_MS) },
-          skipDuplicates: true,
-        });
-        if (count === 0) throw new DuplicateKey();
-      }
-      const { result, audit } = await work(tx);
-      await writeAudit(tx, actorId, ctx.correlationId, audit);
-      await tx.outboxEvent.create({
-        data: {
-          type: audit.action,
-          aggregateType: audit.resourceType,
-          aggregateId: String(audit.resourceId ?? ""),
-          payload: { actorId, correlationId: ctx.correlationId },
-        },
+  const requestHash = id ? sha256(JSON.stringify(input) ?? "") : "";
+  return prisma.$transaction(async (tx) => {
+    const authorized = (await command.authorize?.(tx)) as A;
+    if (id) {
+      const now = clock.now();
+      await tx.idempotencyKey.deleteMany({ where: { ...id, expiresAt: { lte: now } } });
+      const { count } = await tx.idempotencyKey.createMany({
+        data: { ...id, requestHash, expiresAt: new Date(now.getTime() + IDEMPOTENCY_TTL_MS) },
+        skipDuplicates: true,
       });
-      if (id) {
-        await tx.idempotencyKey.update({
-          where: { actorId_command_key: id },
-          data: { responseStatus: 200, response: JSON.parse(JSON.stringify(result)) },
-        });
+      if (count === 0) {
+        const stored = await tx.idempotencyKey.findUniqueOrThrow({ where: { actorId_command_key: id } });
+        if (stored.requestHash !== requestHash || command.once) {
+          throw new ApiError("CONFLICT", "Idempotency key has already been used", "इस अनुरोध की कुंजी पहले इस्तेमाल हो चुकी है");
+        }
+        return stored.response as T;
       }
-      return result;
-    });
-  } catch (err) {
-    if (!(err instanceof DuplicateKey) || !id) throw err;
-    const stored = await prisma.idempotencyKey.findUniqueOrThrow({ where: { actorId_command_key: id } });
-    if (stored.requestHash !== requestHash) {
-      throw new ApiError("CONFLICT", "Idempotency key was already used with different input");
     }
-    return stored.response as T;
-  }
+    const { result, audit, auditActorId = actorId } = await work(tx, authorized);
+    await writeAudit(tx, auditActorId, ctx.correlationId, audit);
+    await tx.outboxEvent.create({
+      data: {
+        type: audit.action,
+        aggregateType: audit.resourceType,
+        aggregateId: String(audit.resourceId ?? ""),
+        payload: { actorId: auditActorId, correlationId: ctx.correlationId },
+      },
+    });
+    if (id && !command.once) {
+      await tx.idempotencyKey.update({
+        where: { actorId_command_key: id },
+        data: { responseStatus: 200, response: JSON.parse(JSON.stringify(result)) },
+      });
+    }
+    return result;
+  }, { timeout: command.timeout });
 }

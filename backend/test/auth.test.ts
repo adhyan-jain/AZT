@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { hashPassword } from "@/modules/auth/password";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clock } from "@/lib/clock";
 import { SESSION_TTL_MS } from "@/modules/auth/session";
 import { admin, app, makeUser, PASSWORD, prisma, resetDb, signedIn, totpCode } from "./helpers";
@@ -17,6 +18,19 @@ const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 const me = (token: string) => app().get("/api/auth/me").set(bearer(token));
 
 describe("sessions", () => {
+  it("never accepts a published demo password in production", async () => {
+    const boss = await makeUser({ role: "ADMIN" });
+    await prisma.user.update({ where: { id: boss.id }, data: { passwordHash: await hashPassword("admin123") } });
+    const login = () => request(createApp()).post("/api/auth/login").send({ email: boss.email, password: "admin123" });
+    expect((await login()).status).toBe(200);
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      expect((await login()).status).toBe(401);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("register and login keep the old response shape and set a hardened cookie", async () => {
     const registered = await app()
       .post("/api/auth/register")

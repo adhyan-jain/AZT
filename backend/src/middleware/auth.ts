@@ -3,7 +3,7 @@ import { Request, Response, NextFunction } from "express";
 import { asyncHandler } from "@/lib/http";
 import { ApiError } from "@/lib/errors";
 import { csrfToken, loadSession, readToken, SessionInfo } from "@/modules/auth/session";
-import { can } from "@/policy";
+import { can, isStaff } from "@/policy";
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -33,6 +33,7 @@ async function resolve(req: Request): Promise<SessionInfo | null> {
 }
 
 export const authenticate = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  if (!res.hasHeader("Cache-Control")) res.set("Cache-Control", "private, no-store");
   const session = await resolve(req);
   if (!session) throw new ApiError("UNAUTHENTICATED");
   assertCsrf(req, session);
@@ -40,9 +41,10 @@ export const authenticate = asyncHandler(async (req: Request, res: Response, nex
   next();
 });
 
-// For public reads only: an invalid session is treated as signed out.
+// Public routes may also accept a session. If used for writes, enforce CSRF.
 export const optionalAuthenticate = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
   req.auth = (await resolve(req)) ?? undefined;
+  if (req.auth) assertCsrf(req, req.auth);
   next();
 });
 
@@ -59,12 +61,10 @@ export function requireMfa(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-export function requireAdmin(req: Request, res: Response, next: NextFunction) {
+export function requireStaff(req: Request, res: Response, next: NextFunction) {
   if (!req.auth) return next(new ApiError("UNAUTHENTICATED"));
-  if (req.auth.actor.role !== "ADMIN") {
-    return next(new ApiError("FORBIDDEN", "Admin access required", "केवल व्यवस्थापक के लिए"));
-  }
   assertMfaSatisfied(req.auth);
+  if (!isStaff(req.auth.actor)) return next(new ApiError("FORBIDDEN"));
   next();
 }
 

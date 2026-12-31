@@ -253,9 +253,18 @@ model Session {
   revokedAt     DateTime?
   mfaVerifiedAt DateTime?
   recentAuthAt  DateTime
+  lastUsedAt    DateTime  @default(now())
   userAgent     String?
 
   @@index([userId])
+}
+
+model RateLimitCounter {
+  key       String   @id
+  hits      Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }
 
 model TotpCredential {

@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api, errorStatus, setCsrf } from "@/lib/api";
+import { sessionAccess, type Access, type Mfa, type Role } from "@/lib/auth-access";
 
-export type Role = "VIEWER" | "ADMIN";
+export { owesMfa } from "@/lib/auth-access";
 
 export interface AuthUser {
   id: number;
@@ -12,47 +13,49 @@ export interface AuthUser {
   role: Role;
 }
 
-export interface Mfa {
-  required: boolean;
-  enrolled: boolean;
-  verified: boolean;
-}
-
-export const owesMfa = (mfa: Mfa | null) => !!mfa?.required && !mfa.verified;
-
-type Session = { user: AuthUser; mfa: Mfa; csrfToken: string };
+type Session = { user: AuthUser; mfa: Mfa; csrfToken: string; access?: Access };
+type Me = Omit<Session, "user"> & { data: AuthUser };
 
 interface AuthContextValue {
   user: AuthUser | null;
   mfa: Mfa | null;
+  access: Access;
   loading: boolean;
-  isAdmin: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, name?: string) => Promise<void>;
   loginWithGoogle: (idToken: string) => Promise<void>;
+  acceptInvitation: (input: { token: string; name?: string; password: string }) => Promise<Session>;
   refresh: () => Promise<void>;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+const readMe = async (): Promise<Session> => {
+  const { data: user, ...rest } = await api.get<Me>("/api/auth/me");
+  return { user, ...rest };
+};
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const revision = useRef(0);
 
   const apply = useCallback((next: Session | null) => {
     setCsrf(next?.csrfToken ?? "");
     setSession(next);
+    setLoading(false);
   }, []);
 
   const refresh = useCallback(async () => {
+    const version = ++revision.current;
     try {
-      const res = await api.get<{ data: AuthUser; mfa: Mfa; csrfToken: string }>("/api/auth/me");
-      apply({ user: res.data, mfa: res.mfa, csrfToken: res.csrfToken });
-    } catch {
-      apply(null);
-    } finally {
-      setLoading(false);
+      const current = await readMe();
+      if (version === revision.current) apply(current);
+    } catch (err) {
+      if (version === revision.current) {
+        if (errorStatus(err) === 401) apply(null);
+        else setLoading(false);
+      }
     }
   }, [apply]);
 
@@ -62,15 +65,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void Promise.resolve().then(refresh);
   }, [refresh]);
 
-  const start = async (path: string, body: unknown) => apply(await api.post<Session>(path, body));
+  const start = async (path: string, body: unknown) => {
+    const signedIn = await api.post<Session>(path, body);
+    ++revision.current;
+    const current = signedIn.access ? signedIn : await readMe().catch(() => signedIn);
+    ++revision.current;
+    apply(current);
+    return current;
+  };
 
   async function logout() {
     try {
       await api.post("/api/auth/logout");
     } catch (err) {
-      // 401: the session is already gone.
       if (errorStatus(err) !== 401) return window.alert("लॉगआउट नहीं हो सका। फिर कोशिश करें।");
     }
+    ++revision.current;
     apply(null);
   }
 
@@ -79,11 +89,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user: session?.user ?? null,
         mfa: session?.mfa ?? null,
+        access: sessionAccess(session?.user.role ?? "VIEWER", session?.access),
         loading,
-        isAdmin: session?.user.role === "ADMIN",
-        login: (email, password) => start("/api/auth/login", { email, password }),
-        register: (email, password, name) => start("/api/auth/register", { email, password, name }),
-        loginWithGoogle: (idToken) => start("/api/auth/google", { idToken }),
+        login: async (email, password) => { await start("/api/auth/login", { email, password }); },
+        register: async (email, password, name) => { await start("/api/auth/register", { email, password, name }); },
+        loginWithGoogle: async (idToken) => { await start("/api/auth/google", { idToken }); },
+        acceptInvitation: (input) => start("/api/auth/invitations/accept", input),
         refresh,
         logout,
       }}

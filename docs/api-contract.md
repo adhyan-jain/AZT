@@ -5,12 +5,50 @@ Every write accepts `Idempotency-Key`. Writes to a versioned resource send `expe
 Legacy fields and routes keep working for public readers. New columns are additive; backfill old rows, never drop.
 
 ## Browser access
-The frontend proxies `/api/*` to the backend with a Next rewrite, so cookies are same-site and no token is kept in localStorage. Writes send `X-CSRF-Token` (from login or `GET /auth/me`).
+The frontend proxies `/api/*` to the backend with a Next rewrite. It forwards the `__Host-azt_session` cookie in production and `azt_session` elsewhere. Both cookies are HttpOnly, SameSite=Lax and use path `/`. The production cookie also has Secure. Cookie-authenticated writes send `X-CSRF-Token` from sign-in or `GET /auth/me`.
+
+Each sign-in issues a fresh session. Sessions expire after seven days. Staff sessions also expire after twelve hours of inactivity. Activity is recorded at most once every five minutes. Private and authenticated responses use `Cache-Control: private, no-store` unless the route specifies a cache policy.
+
+Production requires `MFA_REQUIRED` enabled, a valid `MFA_ENCRYPTION_KEY` and at least one `CORS_ORIGIN`. A Vercel preview can match the project pattern with `ALLOW_VERCEL_PREVIEWS=true`. An origin that fails CORS gets 403. Per IP and minute, search allows 600 requests, public reads 3000 (counted per API process) and writes 600. Login and reauthentication count failed attempts over 15 minutes, 50 per IP and 10 per account. MFA also counts failures per user, with a limit of 10 over 15 minutes. Other counters are shared across API processes. `TRUST_PROXY` must be set in production, or every visitor shares one address. Sign-in and MFA fail closed if their limits cannot be checked. Search stays available.
 
 ## Accounts
 
-- `PUT /users/role` refuses to make ADMIN an account whose email was never proven, unless the body has `overrideUnverifiedEmail: true` and `reason`. The override is audited.
-- Google sign-in on an unverified password account removes the password and ends its sessions. On an ADMIN account or one with grants it returns 409 instead of linking.
+- `GET /auth/me` returns `{data: {id,email,name,role}, mfa: {required,enrolled,verified}, csrfToken, access: {staff,permissions}}`. Staff are ADMINs or users with a live ALLOW grant beyond reader rights. Permissions includes keys held in any scope, with global DENY grants applied. ADMINs receive all human permissions. The list is empty while MFA is owed. Resource permissions still depend on the scope and conditions of each grant.
+- `POST /auth/reauth` takes `{password}` or `{code}` and returns `{ok: true}`. A confirmed authenticator code works here and is single-use across reauthentication and MFA verification. Reauthentication extends recent authentication for this session without changing its MFA verification status.
+- User role, grant, invitation, status and MFA reset writes require authentication within the past 15 minutes. This also applies to revoking another user's sessions. A stale session gets 403 with `error.details: {requires: "reauth", methods: ["password", "code"]}`, listing only the methods the account can use.
+- `PUT /users/role` refuses to promote an account with an unverified email to ADMIN unless the body has `overrideUnverifiedEmail: true` and a `reason`. The override is audited.
+- Verified Google sign-in on an unverified password account removes the password and ends its sessions. An ADMIN or an account with a live ALLOW grant gets 409 instead of automatic linking.
+
+### People and permissions
+
+These routes require an active staff session with MFA satisfied. Permissions in the table for user management are global. Grant and invitation scope IDs are strings and required for EDITION, REGION, COMMUNITY, CATEGORY and CHANNEL, and omitted or null for GLOBAL.
+
+| Method and path | Permission | Request and response |
+|---|---|---|
+| GET /users | user.manage | `{data: [{id,email,name,role,status,createdAt,emailVerified,mfaEnrolled,grants}]}`. The two verification fields are booleans. Each live grant is `{id,roleKey,permission,scopeType,scopeId,effect,reason,expiresAt}`. |
+| GET /users/roles | role.manage | `{data: {roles,permissions}}`. Roles are `{key,label,labelHi,grants}` and permissions are `{key,label,labelHi}`. Assignable presets exclude public, viewer, admin and website_job. |
+| PUT /users/role | role.manage | `{email,role,reason?,overrideUnverifiedEmail?}`. Role is ADMIN or VIEWER. |
+| PUT /users/status | user.manage | `{email,status,reason?}`. A status change revokes all sessions for that account. |
+| POST /users/:id/grants | role.manage | `{roleKey,scopeType,scopeId?,effect,expiresAt?,reason}`. Effect is ALLOW or DENY. Expiry is an ISO datetime or null. Returns 201 `{data: grant}`. |
+| DELETE /users/grants/:grantId | role.manage | `{reason}`. Revokes the grant and returns `{ok: true}`. |
+| GET /users/invitations | user.manage | `{data: [{id,email,roleKey,scopeType,scopeId,createdAt,expiresAt,status}]}`. Status is PENDING, ACCEPTED, EXPIRED or REVOKED. |
+| POST /users/invitations | user.manage | `{email,roleKey,scopeType,scopeId?,reason}`. Returns 201 `{data: {id,token,expiresAt}}`. Expires after seven days and revokes earlier pending invitations to the same address. Copy the token from this response. Replaying the idempotency key returns 409. |
+| DELETE /users/invitations/:id | user.manage | Revokes a pending invitation and returns `{ok: true}`. |
+| POST /users/:id/reset-mfa | user.manage | `{reason}`. Removes TOTP and recovery codes and revokes all sessions. Returns `{ok: true}`. |
+| POST /users/:id/revoke-sessions | user.manage | `{reason}`. Revokes all sessions. Returns `{ok: true}`. |
+| GET /users/:id/access-history?cursor= | user.manage | `{data: [{id,occurredAt,action,actorEmail,reason,diff}], nextCursor}`. User audit events, newest first, 50 per page. The cursor is opaque and null after the last page. |
+
+Delegated managers cannot modify ADMINs or their own grants. To delegate a preset, they need every permission in it in the same or a wider scope. Revoking a DENY also requires authority to delegate the rights it blocks. An ADMIN account cannot use the staff route to reset its own MFA. The last active ADMIN is protected.
+
+### Redeeming an invitation
+
+- `GET /auth/invitations/:token` returns `{data: {email,roleLabelHi,expiresAt,hasAccount}}`. The route allows 50 lookups per IP in 15 minutes. Unknown, used, revoked and expired invitations return 404.
+- `POST /auth/invitations/accept` takes `{token,name?,password?}` and returns the login response and session cookie. New accounts need a password of at least 12 characters and at most 72 UTF-8 bytes. They start ACTIVE as VIEWER, receive the invitation's grant and retain an unverified email.
+- Existing password accounts authenticate with their current password. Existing Google-only accounts accept using a signed-in session for the invited address. A suspended or deactivated account cannot accept. Each invitation can be used once and the inviter must still hold authority to delegate the role, including global user.manage and role.manage if the inviter is not an active ADMIN.
+
+### Settings writes
+
+`POST`, `PUT /:id` and `DELETE /:id` for `/regions`, `/communities`, `/categories` and `/directory` require `settings.manage` and MFA. Their public GET and write response shapes stay the same.
 
 ## States
 | Resource | States and edges |
@@ -48,7 +86,7 @@ An `edition.prepare` job that dies leaves its file REJECTED with issue `PREPARE_
 `GET /editions/current` returns `{current, latest, isLate}` by issue dates in Asia/Kolkata. Legacy editions that already have `pdfUrl` are backfilled LIVE and keep using it.
 
 ## Directory uploads
-`POST /upload/pdf?folder=directory` (ADMIN, multipart field `file`) returns `{url}`. Only `folder=directory`; the bytes must start with `%PDF-`; anything else is 400 VALIDATION. These PDFs are still public objects, unlike issue files. Issue PDFs go through `POST /editions/:id/files`.
+`POST /upload/pdf?folder=directory` (settings.manage, multipart field `file`) returns `{url}`. Only `folder=directory`; the bytes must start with `%PDF-`; anything else is 400 VALIDATION. These PDFs are still public objects, unlike issue files. Issue PDFs go through `POST /editions/:id/files`.
 
 ## Stories
 | Method and path | Permission | Notes |

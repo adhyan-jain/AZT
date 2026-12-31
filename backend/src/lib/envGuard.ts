@@ -1,3 +1,19 @@
+import { mfaKey } from "./crypto";
+
+export function assertProductionEnv(env: NodeJS.ProcessEnv = process.env) {
+  if (env.NODE_ENV !== "production") return;
+  const invalid: string[] = [];
+  if (env.MFA_REQUIRED === "false") invalid.push("MFA_REQUIRED");
+  try {
+    mfaKey(env.MFA_ENCRYPTION_KEY ?? "");
+  } catch {
+    invalid.push("MFA_ENCRYPTION_KEY");
+  }
+  if (!env.CORS_ORIGIN?.split(",").some((origin) => origin.trim())) invalid.push("CORS_ORIGIN");
+  if (!/^\d+$/.test(env.TRUST_PROXY ?? "")) invalid.push("TRUST_PROXY");
+  if (invalid.length) throw new Error(invalid.join(", "));
+}
+
 // Refuses any database or storage host that is not local. Used by tests, seeds,
 // the migration rehearsal and dev startup.
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "postgres", "storage"]);

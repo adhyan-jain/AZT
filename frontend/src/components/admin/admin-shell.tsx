@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { OfflineState } from "@/components/admin/page-parts";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
+import { canOpenAdmin } from "@/lib/admin-access";
 import { useAuth } from "@/lib/auth";
 import { site } from "@/lib/nav";
 import { cn } from "@/lib/cn";
@@ -25,14 +26,15 @@ const items = [
 ];
 
 function Links({ path, onPick }: { path: string; onPick?: () => void }) {
-  const { user, logout } = useAuth();
+  const { user, access, logout } = useAuth();
   return (
     <>
       <ul>
-        {items.map(({ href, label, icon: Icon }) => (
+        {items.filter(({ href }) => user && canOpenAdmin(href, user.role, access)).map(({ href, label, icon: Icon }) => (
           <li key={href}>
             <Link
               href={href}
+              prefetch={false}
               onClick={onPick}
               aria-current={path === href ? "page" : undefined}
               className={cn("flex min-h-12 items-center gap-3 px-5 font-medium", path === href ? "bg-newspaper-red font-bold" : "hover:bg-white/10")}
@@ -60,6 +62,8 @@ function Links({ path, onPick }: { path: string; onPick?: () => void }) {
 export default function AdminShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const { user, access } = useAuth();
+  const shortcuts = items.filter(({ href, short }) => short && user && canOpenAdmin(href, user.role, access));
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[14.5rem_1fr]">
@@ -96,14 +100,13 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      <nav aria-label="मुख्य काम" className="on-dark fixed inset-x-0 bottom-0 z-30 bg-charcoal pb-[env(safe-area-inset-bottom)] text-white md:hidden">
-        <ul className="grid grid-cols-5">
-          {items
-            .filter((i) => i.short)
-            .map(({ href, short, icon: Icon }) => (
-              <li key={href}>
+      {shortcuts.length > 0 && <nav aria-label="मुख्य काम" className="on-dark fixed inset-x-0 bottom-0 z-30 bg-charcoal pb-[env(safe-area-inset-bottom)] text-white md:hidden">
+        <ul className="flex">
+          {shortcuts.map(({ href, short, icon: Icon }) => (
+              <li key={href} className="min-w-0 flex-1">
                 <Link
                   href={href}
+                  prefetch={false}
                   aria-current={path === href ? "page" : undefined}
                   className={cn("flex min-h-15 flex-col items-center justify-center text-xs", path === href && "bg-newspaper-red font-bold")}
                 >
@@ -113,7 +116,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
               </li>
             ))}
         </ul>
-      </nav>
+      </nav>}
     </div>
   );
 }
