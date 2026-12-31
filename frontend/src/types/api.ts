@@ -173,3 +173,5 @@ export type RunPage = {
   image: { preview: string; thumb: string };
   candidates: Candidate[];
 };
+
+export type Drafted = { candidateId: number; articleId: number; missingImages: number };

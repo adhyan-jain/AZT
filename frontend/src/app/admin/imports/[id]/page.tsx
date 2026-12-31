@@ -10,10 +10,10 @@ import { FilterChip, StatusChip } from "@/components/ui/chip";
 import { Checkbox } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/toast";
 import { api, ApiError, errorMessage, getImageUrl } from "@/lib/api";
-import { isActive, itemName, itemStates, kinds, pageStates, runStates, unsure } from "@/lib/desk";
+import { isActive, itemName, itemStates, kinds, missingPhotos, pageStates, runStates, unsure } from "@/lib/desk";
 import { usePermissions } from "@/lib/use-permissions";
 import { useUnsaved } from "@/lib/use-unsaved";
-import type { Candidate, CandidateKind, Run, RunPage } from "@/types/api";
+import type { Candidate, CandidateKind, Drafted, Run, RunPage } from "@/types/api";
 
 /** Kind is told by border style and a written label, never by colour alone. */
 const borders: Record<CandidateKind, string> = { STORY: "border-solid", AD: "border-dashed", NOTICE: "border-double", UNCERTAIN: "border-dotted" };
@@ -34,6 +34,7 @@ export default function ProofDeskPage() {
   const [skipped, setSkipped] = useState<number[]>([]);
   const [problems, setProblems] = useState<Problem[]>([]);
   const [busy, setBusy] = useState(false);
+  const [missing, setMissing] = useState<Drafted[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
   const request = useRef(0);
   useUnsaved(dirty);
@@ -148,11 +149,13 @@ export default function ProofDeskPage() {
   const makeDrafts = () =>
     post(async () => {
       setProblems([]);
+      setMissing([]);
       try {
-        const res = await api.post<{ data: { drafts: unknown[] } }>(`/api/imports/${run.id}/drafts`, {
+        const res = await api.post<{ data: { drafts: Drafted[] } }>(`/api/imports/${run.id}/drafts`, {
           candidateIds: chosenStories.slice(0, 100).map((c) => c.id),
         });
         toast({ message: `${res.data.drafts.length} ड्राफ़्ट बने` });
+        setMissing(res.data.drafts.filter((d) => d.missingImages > 0));
       } catch (err) {
         if (!(err instanceof ApiError) || !Array.isArray(err.details)) throw err;
         setProblems(err.details as Problem[]);
@@ -362,6 +365,21 @@ export default function ProofDeskPage() {
                 {chosenStories.length} खबरों के ड्राफ़्ट बनाएँ
               </Button>
             </>
+          )}
+          {missing.length > 0 && (
+            <Notice tone="warning">
+              <p className="font-bold">{missingPhotos(missing)}</p>
+              <ul className="list-disc pl-5">
+                {missing.map((d) => (
+                  <li key={d.candidateId}>
+                    <Link href={`/admin/articles/${d.articleId}`} className="underline">
+                      {nameOf(d.candidateId)}
+                    </Link>
+                    : {d.missingImages}
+                  </li>
+                ))}
+              </ul>
+            </Notice>
           )}
           {problems.length > 0 && (
             <Notice tone="error">

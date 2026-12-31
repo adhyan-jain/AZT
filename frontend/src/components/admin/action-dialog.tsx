@@ -10,7 +10,7 @@ export type Ask = {
   text: string;
   confirm: string;
   /** Extra value the action needs. */
-  field?: { label: string; type: "text" | "datetime-local" };
+  field?: { label: string; type: "text" | "datetime-local"; value?: string };
   /** A second, required, free-text value. */
   note?: { label: string };
   run: (value: string, note: string) => void;
@@ -30,7 +30,7 @@ export default function ActionDialog({ ask, onClose }: { ask: Ask | null; onClos
 }
 
 function Body({ ask, onClose }: { ask: Ask; onClose: () => void }) {
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(ask.field?.value ?? "");
   const [note, setNote] = useState("");
   const [missing, setMissing] = useState(false);
   return (

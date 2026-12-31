@@ -28,6 +28,9 @@ export const isActive = (state: RunState) => state === "QUEUED" || state === "RU
 export const itemName = (c: { title: string | null; blocks?: Candidate["blocks"] }) =>
   c.title || c.blocks?.find((b) => b.text.trim())?.text.trim().slice(0, 60) || "बिना शीर्षक";
 
+export const missingPhotos = (drafts: { missingImages: number }[]) =>
+  `${drafts.reduce((sum, d) => sum + d.missingImages, 0)} तस्वीरें लाई नहीं जा सकीं। उन्हें हाथ से जोड़ना होगा।`;
+
 /** Below this the editor is asked to compare with the image. */
 export const unsure = (confidence: number | null) => confidence != null && confidence < 0.8;
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changes, move, type ItemDraft } from "./desk.ts";
+import { changes, missingPhotos, move, type ItemDraft } from "./desk.ts";
 
 const base: ItemDraft = {
   title: "a",
@@ -22,3 +22,5 @@ test("only the edited fields are sent", () => {
 test("reordering sends the new order of every block", () => {
   assert.deepEqual(changes(base, { ...base, blocks: move(base.blocks, 1, -1) }), { blocks: [{ id: 2, order: 0 }, { id: 1, order: 1 }] });
 });
+
+test("missing photos are added up across drafts", () => assert.match(missingPhotos([{ missingImages: 2 }, { missingImages: 0 }, { missingImages: 1 }]), /^3 तस्वीरें/));

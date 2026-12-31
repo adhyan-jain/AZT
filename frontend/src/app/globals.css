@@ -186,6 +186,22 @@
     text-decoration: underline;
   }
 
+  /* Editor only (lib/images.ts). */
+  .ProseMirror img.ProseMirror-selectednode {
+    outline: 3px solid var(--color-charcoal);
+    outline-offset: 2px;
+  }
+
+  .ProseMirror img.no-alt {
+    border: 3px dashed var(--color-newspaper-red);
+  }
+
+  .no-alt-mark {
+    display: block;
+    font-weight: 700;
+    font-size: 0.85em;
+  }
+
   .article-content figcaption {
     color: var(--color-muted);
     font-size: 0.85em;

@@ -236,7 +236,9 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
   async function cover(file: File) {
     setBusy(true);
     try {
-      change({ featuredImage: await uploadFile("image", file) });
+      const featuredImage = await uploadFile("image", file);
+      // The description and credit belong to the picture being replaced.
+      change(s.current.draft.featuredImage ? { featuredImage, imageAlt: "", imageCredit: "" } : { featuredImage });
     } catch (err) {
       toast({ message: errorMessage(err, "तस्वीर अपलोड नहीं हो सकी।") });
     }

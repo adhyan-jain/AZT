@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "@tiptap/extension-image";
-import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
+import { Plugin } from "@tiptap/pm/state";
+import { EditorContent, Extension, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useId, useRef, useState } from "react";
 import ActionDialog, { type Ask } from "@/components/admin/action-dialog";
@@ -9,12 +10,19 @@ import { Notice } from "@/components/azt/messages";
 import { Button } from "@/components/ui/button";
 import { controlClass } from "@/components/ui/fields";
 import { errorMessage, getImageUrl, uploadFile } from "@/lib/api";
+import { altMarks } from "@/lib/images";
 import { toHtml } from "@/lib/text";
+
+const MarkUndescribed = Extension.create({
+  name: "markUndescribed",
+  addProseMirrorPlugins: () => [new Plugin({ props: { decorations: (state) => altMarks(state.doc) } })],
+});
 
 /** Only what lib/sanitize.ts keeps; anything else would vanish on publish. */
 const extensions = [
   StarterKit.configure({ heading: { levels: [2, 3] }, code: false, codeBlock: false, strike: false, underline: false, horizontalRule: false, link: { openOnClick: false } }),
   Image,
+  MarkUndescribed,
 ];
 
 export default function RichText({ label, value, onChange }: { label: string; value: string; onChange: (html: string) => void }) {
@@ -39,6 +47,8 @@ export default function RichText({ label, value, onChange }: { label: string; va
       bold: !!editor?.isActive("bold"),
       quote: !!editor?.isActive("blockquote"),
       list: !!editor?.isActive("bulletList"),
+      // Set only while a picture is selected.
+      alt: editor?.isActive("image") ? String(editor.getAttributes("image").alt ?? "") : null,
     }),
   });
 
@@ -49,6 +59,21 @@ export default function RichText({ label, value, onChange }: { label: string; va
     { name: "उद्धरण", on: active?.quote, run: () => chain().toggleBlockquote().run() },
     { name: "सूची", on: active?.list, run: () => chain().toggleBulletList().run() },
   ];
+
+  const altField = (value?: string) => ({ label: "तस्वीर में क्या है", type: "text" as const, value });
+  const altText = "जो देख नहीं सकते, उन्हें यही पढ़कर सुनाया जाएगा।";
+
+  function describe(value: string) {
+    // The picture's place now; the dialog takes focus before it answers.
+    const pos = editor!.state.selection.from;
+    setAsk({
+      title: "तस्वीर का विवरण बदलें",
+      text: altText,
+      confirm: "सहेजें",
+      field: altField(value),
+      run: (alt) => void chain().command(({ tr }) => !!tr.setNodeAttribute(pos, "alt", alt)).run(),
+    });
+  }
 
   async function insert(file: File, alt: string) {
     setBusy(true);
@@ -76,6 +101,11 @@ export default function RichText({ label, value, onChange }: { label: string; va
         <Button variant="secondary" busy={busy} disabled={!editor} onClick={() => picker.current?.click()}>
           तस्वीर
         </Button>
+        {active?.alt != null && (
+          <Button variant="secondary" onClick={() => describe(active.alt!)}>
+            {active.alt.trim() ? "विवरण बदलें" : "विवरण लिखें"}
+          </Button>
+        )}
         <input
           ref={picker}
           type="file"
@@ -84,7 +114,7 @@ export default function RichText({ label, value, onChange }: { label: string; va
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
-            if (file) setAsk({ title: "तस्वीर का विवरण", text: "जो देख नहीं सकते, उन्हें यही पढ़कर सुनाया जाएगा।", confirm: "तस्वीर जोड़ें", field: { label: "तस्वीर में क्या है", type: "text" }, run: (alt) => void insert(file, alt) });
+            if (file) setAsk({ title: "तस्वीर का विवरण", text: altText, confirm: "तस्वीर जोड़ें", field: altField(), run: (alt) => void insert(file, alt) });
           }}
         />
       </div>
