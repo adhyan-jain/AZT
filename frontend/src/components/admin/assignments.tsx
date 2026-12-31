@@ -60,7 +60,7 @@ export default function Assignments({ assignments, id, kind, edit, write }: {
   }
 
   return (
-    <section aria-label="सौंपा हुआ काम" className="my-6 flex flex-col gap-3 border-t border-border-dark pt-4">
+    <section aria-label="सौंपा हुआ काम" className="@container my-6 flex flex-col gap-3 border-t border-border-dark pt-4">
       <h2 className="font-heading text-section">सौंपा हुआ काम</h2>
       {!assignments.length && <p>अभी किसी को नहीं सौंपा गया है।</p>}
       <ul className="flex flex-col gap-2">
@@ -80,7 +80,7 @@ export default function Assignments({ assignments, id, kind, edit, write }: {
       {error && <Notice tone="error">{error}</Notice>}
       {edit && !options && <Button className="self-start" variant="secondary" busy={busy} onClick={loadOptions}>काम सौंपें</Button>}
       {edit && options && (
-        <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => {
+        <form className="grid gap-3 @lg:grid-cols-2" onSubmit={(e) => {
           e.preventDefault();
           if (available.some((u) => String(u.id) === userId)) void change(path, {
             userId: Number(userId), ...(story ? { role } : {}), dueAt: dueAt ? `${dueAt}:00+05:30` : undefined, note: note.trim() || undefined,

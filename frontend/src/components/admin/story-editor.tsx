@@ -356,7 +356,7 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
         </div>
       )}
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         {editable ? <div className="flex min-w-0 flex-col gap-6">
           <fieldset disabled={busy} className="flex min-w-0 flex-col gap-6">
           <Field label="शीर्षक" help={draft.title ? `${[...draft.title].length} अक्षर` : "शीर्षक लिखते ही मसौदा अपने आप सहेजने लगेगा।"}>
@@ -413,25 +413,24 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
           </article>
         )}
 
-        {editable && <aside aria-label="झलक" className="min-w-0">
+        <div className="min-w-0">
+        {editable && <aside aria-label="झलक">
           <p className="mb-1.5 font-bold">मोबाइल पर ऐसी दिखेगी</p>
-          <div className="break-words border border-border-dark p-4">
+          <div tabIndex={0} role="region" aria-label="मोबाइल की झलक" className="max-h-[32rem] overflow-y-auto break-words border border-border-dark bg-paper p-4">
             <p className="font-heading text-headline-story">{draft.title || "शीर्षक यहाँ दिखेगा"}</p>
             <div className="article-content mt-2" dangerouslySetInnerHTML={{ __html: articleHtml(draft.content) }} />
           </div>
         </aside>}
-      </div>
-
-      {meta && <>
-        {!meta.deletedAt && (
+        {meta && !meta.deletedAt && (
           <>
             <Assignments id={meta.id} kind="articles" assignments={meta.assignments ?? []} edit={can("article.assign")} write={writeDesk} />
             {working && <StoryReview article={meta} write={writeDesk} />}
           </>
         )}
-        <StoryMaintenance article={meta} disabled={busy || save !== "saved"} write={writeDesk} />
-      </>}
-      <div className="mt-8 flex flex-col gap-4 border-t-2 border-charcoal pt-4">
+        </div>
+      </div>
+
+      {meta && <StoryMaintenance article={meta} disabled={busy || save !== "saved"} write={writeDesk} />}
         {!meta?.deletedAt && blockers.length > 0 && (
           <Notice tone="warning">
             <p className="font-bold">मंज़ूरी से पहले ठीक करें:</p>
@@ -442,17 +441,19 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
             </ul>
           </Notice>
         )}
-        <div className="flex flex-wrap gap-3">
+        <div className="z-10 mt-4 flex flex-wrap gap-3 border-t-2 border-charcoal bg-cream py-4 lg:sticky lg:bottom-0">
           {actions.map((a) => (
             <Button key={a} variant={buttons[a].main ? "primary" : "secondary"} disabled={busy || save === "conflict" || (buttons[a].blocked && blockers.length > 0)} onClick={buttons[a].run}>
               {buttons[a].label}
             </Button>
           ))}
+          {!meta?.deletedAt && blockers.length > 0 && <p className="hidden self-center text-meta lg:block">
+            पहले यह करें: {blockers[0].messageHi || blockers[0].message}{blockers.length > 1 && ` (और ${blockers.length - 1})`}
+          </p>}
           <Button asChild variant="text" className="sm:ml-auto">
-            <Link href="/admin/articles">कतार पर लौटें</Link>
+            <Link href="/admin/articles">खबरों की सूची</Link>
           </Button>
         </div>
-      </div>
       <ActionDialog ask={ask} onClose={() => setAsk(null)} />
     </>
   );
