@@ -290,6 +290,15 @@ describe("invitations", () => {
     expect(await prisma.roleGrant.count({ where: { roleKey: "analyst" } })).toBe(0);
   });
 
+  it("does not treat _ or % in an invited email as a wildcard", async () => {
+    const [boss, other] = await Promise.all([admin(), makeUser({ email: "axb@example.invalid" })]);
+    const { token } = (await invite(boss, { ...invitation, email: "a_b@example.invalid" })).body.data;
+    expect((await getInvite(token)).body.data.hasAccount).toBe(false);
+    const accepted = await accept(token);
+    expect(accepted.body.user.email).toBe("a_b@example.invalid");
+    expect(await prisma.roleGrant.count({ where: { userId: other.id } })).toBe(0);
+  });
+
   it("checks an existing password, refuses suspended or deactivated accounts and handles a Google-only session", async () => {
     const [boss, target, google, stranger] = await Promise.all([admin(), signedIn(), signedIn(), signedIn()]);
     const targetInvite = (await invite(boss, { ...invitation, email: target.user.email })).body.data;

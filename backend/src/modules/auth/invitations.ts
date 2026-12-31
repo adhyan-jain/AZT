@@ -2,6 +2,7 @@ import { clock } from "@/lib/clock";
 import { CommandContext, runCommand, Tx } from "@/lib/command";
 import { sha256 } from "@/lib/crypto";
 import { ApiError } from "@/lib/errors";
+import { sameText } from "@/lib/sameText";
 import { can, GRANTABLE_ROLES, lockAdminSet, ROLES, type GrantableRole, type UserActor } from "@/policy";
 import { z } from "zod";
 import { canDelegate } from "@/modules/users/access";
@@ -21,7 +22,7 @@ async function pendingInvitation(db: Tx, token: string) {
   return { ...row, roleKey };
 }
 
-const byEmail = (email: string) => ({ email: { equals: email, mode: "insensitive" as const } });
+const byEmail = (email: string) => ({ email: sameText(email) });
 
 export async function invitationDetails(value: unknown) {
   if (typeof value !== "string") throw new ApiError("NOT_FOUND");

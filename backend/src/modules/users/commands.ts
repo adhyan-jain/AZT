@@ -5,6 +5,7 @@ import { randomToken, sha256 } from "@/lib/crypto";
 import { ApiError } from "@/lib/errors";
 import type { Prisma } from "@/generated/prisma/client";
 import { canTransition } from "@/lib/machines/user";
+import { sameText } from "@/lib/sameText";
 import { assertMfaSatisfied } from "@/middleware/auth";
 import { assertAnotherActiveAdmin, grantedBy, isLive, lockAdminSet, Permission, ROLES, UserActor } from "@/policy";
 import { assertRecentAuth, lockUser, reloadSession, revokeSessions, SessionInfo } from "@/modules/auth/session";
@@ -159,7 +160,7 @@ export function revokeGrant(session: SessionInfo, grantId: number, body: unknown
 export function createInvitation(session: SessionInfo, body: unknown, ctx: CommandContext) {
   const { reason, ...input } = invitationInput.parse(body);
   return manage(session, ctx, "user.invitation.create", "user.manage", { ...input, reason }, async (tx, actor) => {
-    const targets = await tx.user.findMany({ where: { email: { equals: input.email, mode: "insensitive" } }, select: { id: true, role: true } });
+    const targets = await tx.user.findMany({ where: { email: sameText(input.email) }, select: { id: true, role: true } });
     for (const target of targets) {
       assertUserTarget(actor, target);
       assertOtherGrants(actor, target.id);
@@ -170,7 +171,7 @@ export function createInvitation(session: SessionInfo, body: unknown, ctx: Comma
     const token = randomToken();
     const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
     const pending = await tx.invitation.findMany({
-      where: { email: { equals: input.email, mode: "insensitive" }, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
+      where: { email: sameText(input.email), acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
       select: { id: true },
     });
     const revokedIds = pending.map(({ id }) => id);
@@ -195,7 +196,7 @@ export function revokeInvitation(session: SessionInfo, id: number, ctx: CommandC
     const now = clock.now();
     if (!invitation || invitationStatus(invitation, now) !== "PENDING") throw new ApiError("NOT_FOUND");
     const targets = await tx.user.findMany({
-      where: { email: { equals: invitation.email, mode: "insensitive" } }, select: { id: true, role: true },
+      where: { email: sameText(invitation.email) }, select: { id: true, role: true },
     });
     targets.forEach((target) => assertUserTarget(actor, target));
     await tx.invitation.update({ where: { id }, data: { revokedAt: now } });
