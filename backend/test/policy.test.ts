@@ -29,6 +29,7 @@ const PRESETS: [string, Actor, [Permission, Resource?], [Permission, Resource?]]
   ["reviewer", holding("reviewer"), ["revision.annotate", mine], ["draft.edit", mine]],
   ["desk_editor", holding("desk_editor"), ["article.verify", mine], ["publication.publish", mine]],
   ["events_editor", holding("events_editor"), ["event.manage"], ["publication.publish"]],
+  ["site_editor", holding("site_editor"), ["site.manage"], ["publication.publish"]],
   ["intake_editor", holding("intake_editor"), ["submission.manage"], ["lead.manage"]],
   ["production_operator", holding("production_operator"), ["proof.work", mine], ["publication.publish", mine]],
   ["publisher", holding("publisher"), ["publication.publish"], ["user.manage"]],
@@ -51,6 +52,14 @@ describe("presets", () => {
     expect(can(holding("contributor"), "draft.edit", theirs).allowed).toBe(false);
     expect(can(holding("desk_editor"), "draft.edit", theirs).allowed).toBe(false);
     expect(can(holding("reviewer"), "revision.view", theirs).allowed).toBe(false);
+  });
+
+  it("lets site editors upload media and keeps users and private submissions out of scope", () => {
+    const actor = holding("site_editor");
+    expect(can(actor, "media.upload").allowed).toBe(true);
+    for (const permission of ["user.manage", "role.manage", "submission.manage", "lead.manage"] as const) {
+      expect(can(actor, permission).allowed).toBe(false);
+    }
   });
 
   it("covers every principal in the brief and every permission for admin", () => {

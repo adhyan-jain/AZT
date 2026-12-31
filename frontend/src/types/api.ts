@@ -69,6 +69,7 @@ export type Draft = {
   regionIds: Id[];
   communityIds: Id[];
   categoryIds: Id[];
+  tagIds: Id[];
 };
 
 export type Revision = Partial<Draft> & {

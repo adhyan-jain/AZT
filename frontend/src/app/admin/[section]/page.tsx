@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/admin/page-parts";
 
 /** Sidebar destinations that have no screen yet. */
 const pending: Record<string, string> = {
-  media: "मीडिया",
   checks: "पन्नों की जाँच",
   changes: "बदलाव",
   restore: "वापस पाएँ",

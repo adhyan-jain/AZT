@@ -7,12 +7,12 @@ import { useState } from "react";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { cn } from "@/lib/cn";
-import { allGroups, events, navGroups, submitNews } from "@/lib/nav";
+import { allGroups, events, navGroups, submitNews, type NavGroup } from "@/lib/nav";
 
 const item = "inline-flex min-h-12 items-center gap-1.5 border-b-3 border-transparent px-3 text-ui font-medium";
 const active = "!border-newspaper-red font-bold";
 
-export default function SiteNav() {
+export default function SiteNav({ groups }: { groups?: NavGroup[] } = {}) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
 
@@ -25,7 +25,7 @@ export default function SiteNav() {
               मुखपृष्ठ
             </Link>
           </li>
-          {navGroups.map((group) => (
+          {(groups ?? navGroups).filter((group) => !group.fullOnly).map((group) => (
             <li key={group.label}>
               <Menu modal={false}>
                 <MenuTrigger className={cn(item, group.items.some((i) => i.href === path) && active)}>
@@ -61,7 +61,7 @@ export default function SiteNav() {
             </DialogTrigger>
             <DialogContent title="सभी विषय" side="full">
               <div className="grid grid-cols-1 gap-x-8 gap-y-6 text-charcoal sm:grid-cols-2 lg:grid-cols-4">
-                {allGroups.map((group) => (
+                {(groups ?? allGroups).map((group) => (
                   <section key={group.label}>
                     <h3 className="border-b border-border-dark pb-1 text-meta font-bold text-gold-ink">{group.label}</h3>
                     <ul>

@@ -9,7 +9,8 @@ import { adminSubmissionsRouter, submissionsRouter } from "@/modules/submissions
 import { adminEventsRouter, publicEntriesRouter, publicEventsRouter } from "@/modules/events/routes";
 import adminRouter from "@/routes/admin";
 import articlesRouter from "@/modules/stories/routes";
-import mediaRouter from "@/modules/media/routes";
+import mediaRouter, { adminMediaRouter } from "@/modules/media/routes";
+import { adminSiteRouter, publicSiteRouter, storyTagsRouter } from "@/modules/site/routes";
 import searchRouter from "@/modules/search/routes";
 import { taxonomyRouter } from "@/modules/taxonomy/routes";
 import uploadRouter from "@/modules/upload/routes";
@@ -75,6 +76,10 @@ export function createApp() {
   app.use("/api/admin/events", adminEventsRouter);
   app.use("/api/events", publicEventsRouter());
   app.use("/api/entries", publicEntriesRouter());
+  app.use("/api/admin/site", adminSiteRouter);
+  app.use("/api/admin/media", adminMediaRouter);
+  app.use("/api/site", publicSiteRouter);
+  app.use("/api/admin/story-tags", storyTagsRouter);
   app.use("/api/admin", adminRouter);
   app.use("/api/media", mediaRouter);
   app.use("/api/search", searchRouter);

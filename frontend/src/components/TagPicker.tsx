@@ -20,7 +20,7 @@ interface TagPickerProps {
   selectedIds: string[];
   onSelectedChange: (ids: string[]) => void;
   onOptionsChange: (options: TaxonomyOption[]) => void;
-  endpoint: string; // e.g. "/api/regions"
+  endpoint?: string; // e.g. "/api/regions"
 }
 
 const byName = (a: TaxonomyOption, b: TaxonomyOption) => a.name.localeCompare(b.name, "hi");
@@ -38,7 +38,7 @@ export default function TagPicker({ label, options, selectedIds, onSelectedChang
 
   async function save() {
     const name = draft?.name.trim();
-    if (!draft || !name || busy) return;
+    if (!draft || !name || busy || !endpoint) return;
     setBusy(true);
     setError("");
     try {
@@ -59,7 +59,7 @@ export default function TagPicker({ label, options, selectedIds, onSelectedChang
   }
 
   async function remove() {
-    if (!doomed) return;
+    if (!doomed || !endpoint) return;
     setBusy(true);
     setError("");
     try {
@@ -88,12 +88,12 @@ export default function TagPicker({ label, options, selectedIds, onSelectedChang
               </FilterChip>
             );
           })}
-        {!managing && (
+        {endpoint && !managing && (
           <Button variant="text" onClick={() => setDraft({ name: "" })}>
             <Plus aria-hidden className="size-4" /> नया
           </Button>
         )}
-        {options.length > 0 && (
+        {endpoint && options.length > 0 && (
           <Button
             variant="text"
             onClick={() => {

@@ -168,6 +168,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(err.stderr?.toString() || err);
+  console.error(err.stdout?.toString() ?? "", err.stderr?.toString() || err);
   process.exit(1);
 });

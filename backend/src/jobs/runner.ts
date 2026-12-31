@@ -2,6 +2,7 @@ import prisma from "@/utils/prisma";
 import { closeDeadImports } from "./imports";
 import { releaseDueArticles } from "@/modules/stories/schedule";
 import { eraseSubmissionFiles } from "@/modules/submissions/jobs";
+import { runSiteJobs } from "@/modules/site/links";
 import { reap } from "./queue";
 
 const POLL_MS = 5_000;
@@ -36,6 +37,7 @@ export async function runDueJobs() {
   await closeDeadImports();
   await eraseSubmissionFiles(`node-${process.pid}`);
   await releaseDueArticles(`node-${process.pid}`);
+  await runSiteJobs(`node-${process.pid}`);
 }
 
 export function startJobRunner() {

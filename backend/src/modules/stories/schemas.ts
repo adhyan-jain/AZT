@@ -23,6 +23,7 @@ const content = {
   regionIds: ids.optional(),
   communityIds: ids.optional(),
   categoryIds: ids.optional(),
+  tagIds: ids.optional(),
 };
 
 /** Placement fields that are not part of a revision. */

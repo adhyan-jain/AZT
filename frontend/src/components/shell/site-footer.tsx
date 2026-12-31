@@ -7,15 +7,20 @@ const columns: NavGroup[] = [
   { label: "संपर्क", items: [contact, { label: "लॉगिन", href: "/login" }] },
 ];
 
-export default function SiteFooter() {
+export const defaultFooter = { description: site.description, groups: columns };
+
+export default function SiteFooter({ footer = defaultFooter, social = [] }: { footer?: typeof defaultFooter; social?: { label: string; href: string }[] } = {}) {
   return (
     <footer className="on-dark mt-12 bg-charcoal text-white">
       <div className="page-wrap grid gap-8 py-10 md:grid-cols-[2fr_1fr_1fr_1fr]">
         <div>
           <p className="font-heading text-headline-story text-newspaper-red-light">{site.name}</p>
-          <p className="mt-2 max-w-xs text-on-dark-muted">{site.description}</p>
+          <p className="mt-2 max-w-xs text-on-dark-muted">{footer.description}</p>
         </div>
-        {columns.map((col) => (
+        {social.length > 0 && <nav aria-label="सोशल लिंक">
+          <ul>{social.map((link) => <li key={link.href}><a href={link.href} rel="noreferrer" className="inline-flex min-h-11 items-center underline">{link.label}</a></li>)}</ul>
+        </nav>}
+        {footer.groups.map((col) => (
           <nav key={col.label} aria-label={col.label}>
             <h2 className="border-b border-white/20 pb-1 font-bold text-gold">{col.label}</h2>
             <ul>

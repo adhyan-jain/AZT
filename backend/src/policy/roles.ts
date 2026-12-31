@@ -75,6 +75,11 @@ export const ROLES = {
     labelHi: "कार्यक्रम संपादक",
     grants: grant(undefined, "event.manage", "media.upload"),
   },
+  site_editor: {
+    label: "Site editor",
+    labelHi: "वेबसाइट संपादक",
+    grants: grant(undefined, "site.manage", "media.upload"),
+  },
   intake_editor: {
     label: "Intake editor",
     labelHi: "पाठक-डेस्क संपादक",

@@ -39,6 +39,7 @@ export interface Article {
   regions?: Region[];
   communities?: Community[];
   categories?: Category[];
+  tags?: Category[];
 }
 
 export interface AdminProfile {

@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
+import { HomeBlocks } from "@/components/azt/home-blocks";
+import { loadHomeData } from "@/lib/home-data";
+import { loadSite } from "@/lib/site-api";
 import { EventList } from "@/components/events/event-list";
 import { publicEvents } from "@/lib/events-api";
 import { Divider, SectionTitle, TextLink } from "@/components/azt/heading";
@@ -13,14 +16,13 @@ import { buttonClass } from "@/components/ui/button";
 import { loadArticles, loadCurrentIssue } from "@/lib/content";
 import { formatDate, issueRange, lastDay } from "@/lib/issues";
 import { navGroups, site, submitNews } from "@/lib/nav";
-import { sectionStories } from "@/lib/sections";
 import type { Article } from "@/types";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 /** Stories for one community/locality block, with that group's topic links as a rail. */
-function TopicSection({ title, articles }: { title: string; articles: Article[] }) {
-  const links = navGroups.find((g) => g.label === title)!.items;
+function TopicSection({ title, articles, groups }: { title: string; articles: Article[]; groups: typeof navGroups }) {
+  const links = groups.find((g) => g.label === title)?.items ?? [];
   const [feature, ...rest] = articles;
   return (
     <>
@@ -54,6 +56,16 @@ function TopicSection({ title, articles }: { title: string; articles: Article[] 
 }
 
 export default async function HomePage() {
+  const { home, menus, homeIsDefault, asOf = 0 } = await loadSite();
+  if (home && !homeIsDefault) {
+    const now = asOf;
+    const blocks = home.blocks.filter((block) => !block.hidden && (!block.expiresAt || +new Date(block.expiresAt) > now));
+    const data = await loadHomeData(blocks);
+    return <div className="page-wrap py-6">
+      <h1 className="sr-only">{site.name}</h1>
+      <HomeBlocks blocks={blocks} data={data} now={now} />
+    </div>;
+  }
   const [issue, articles, upcoming] = await Promise.all([
     loadCurrentIssue(), loadArticles(),
     publicEvents(new URLSearchParams({ time: "upcoming", limit: "3" }))
@@ -64,8 +76,16 @@ export default async function HomePage() {
     .sort((a, b) => Number(b.isHighlighted) - Number(a.isHighlighted) || +new Date(b.createdAt) - +new Date(a.createdAt));
   const [lead, second, third, ...others] = published;
   const latest = others.slice(0, 5);
-  const top = new Set([lead, second, third, ...latest].filter(Boolean).map((a) => a.id));
-  
+  const seen = new Set([lead, second, third, ...latest].filter(Boolean).map((article) => article.id));
+  const feeds = [{ title: "समाज", field: "communities" }, { title: "दिल्ली", field: "regions" }] as const;
+  function selectTopic(field: typeof feeds[number]["field"]) {
+    const tagged = published.filter((article) => article[field]?.length);
+    const fresh = tagged.filter((article) => !seen.has(article.id));
+    const selected = (fresh.length ? fresh : tagged).slice(0, 4);
+    for (const article of selected) seen.add(article.id);
+    return selected;
+  }
+
   const detail = issue
     ? `${issue.late ? "नवीनतम उपलब्ध अंक: " : ""}${issueRange(issue.edition)}`
     : issue === undefined
@@ -138,10 +158,7 @@ export default async function HomePage() {
         </div>
 
         {published.length > 0 && (
-          <>
-            <TopicSection title="समाज" articles={sectionStories(published, top, (a) => !!a.communities?.length)} />
-            <TopicSection title="दिल्ली" articles={sectionStories(published, top, (a) => !!a.regions?.length)} />
-          </>
+          feeds.map(({ title, field }) => <TopicSection key={title} groups={menus?.groups ?? navGroups} title={title} articles={selectTopic(field)} />)
         )}
 
         {!!upcoming?.data.length && (
@@ -160,9 +177,9 @@ export default async function HomePage() {
             <section key={label} className="border-t-2 border-charcoal pt-3">
               <h2 className="font-heading text-section">{label}</h2>
               <ul>
-                {navGroups
-                  .find((g) => g.label === label)!
-                  .items.map((i) => (
+                {(menus?.groups ?? navGroups)
+                  .find((g) => g.label === label)
+                  ?.items.map((i) => (
                     <li key={i.href} className="border-b border-border">
                       <Link href={i.href} className="flex min-h-11 items-center underline-offset-4 hover:underline">
                         {i.label}

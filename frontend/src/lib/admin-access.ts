@@ -8,7 +8,12 @@ const sections: Record<string, readonly string[]> = {
   "/admin/events": ["event.manage"],
   "/admin/users": ["user.manage"],
   "/admin/directory": ["settings.manage"],
-  "/admin/media": ["media.upload"],
+  "/admin/media": ["site.manage"],
+  "/admin/site": ["site.manage"],
+  "/admin/pages": ["site.manage"],
+  "/admin/collections": ["site.manage"],
+  "/admin/galleries": ["site.manage"],
+  "/admin/timeline": ["site.manage"],
   "/admin/checks": ["proof.work"],
   "/admin/changes": ["audit.read"],
   "/admin/restore": ["publication.correct"],
@@ -22,6 +27,15 @@ const pages: Record<string, readonly string[]> = {
   "/admin/editions/new": ["edition.manage"],
 };
 
+const menu = [
+  { heading: "खबरें", links: ["/admin/articles", "/admin/articles/new", "/admin/inbox", "/admin/changes", "/admin/restore"] },
+  { heading: "अंक", links: ["/admin/editions", "/admin/editions/new", "/admin/checks"] },
+  { heading: "वेबसाइट", links: ["/admin/site", "/admin/pages", "/admin/collections", "/admin/media", "/admin/galleries", "/admin/timeline", "/admin/events"] },
+  { heading: "लोग", links: ["/admin/directory", "/admin/users"] },
+] as const;
+
+export type AdminMenuHref = (typeof menu)[number]["links"][number];
+
 const pathname = (path: string) => path.split("?", 1)[0].replace(/\/+$/, "");
 const sectionPath = (path: string) => pathname(path).split("/").slice(0, 3).join("/");
 
@@ -29,6 +43,13 @@ export function canOpenAdmin(path: string, role: Role, access: Access): boolean 
   if (!access.staff) return false;
   const permissions = pages[pathname(path).replace(/^\/admin\/articles\/\d+\/revisions$/, "/admin/articles/:id/revisions")] ?? sections[sectionPath(path)];
   return !!permissions && (role === "ADMIN" || permissions.some((key) => access.permissions.includes(key)));
+}
+
+export function adminMenu(role: Role, access: Access) {
+  return menu.map(({ heading, links }) => ({
+    heading,
+    links: links.filter((href) => canOpenAdmin(href, role, access)),
+  })).filter(({ links }) => links.length);
 }
 
 export function firstAdminSection(role: Role, access: Access) {

@@ -4,7 +4,7 @@
  * page from this config (app/(public)/topics/[slug]).
  */
 export type NavItem = { label: string; href: string; emptyText?: string };
-export type NavGroup = { label: string; items: NavItem[] };
+export type NavGroup = { label: string; items: NavItem[]; fullOnly?: boolean };
 
 const topic = (label: string, slug: string, emptyText?: string): NavItem => ({
   label,

@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect, unstable_rethrow } from "next/navigation";
 import { Breadcrumb } from "@/components/azt/heading";
+import { ContentPage, ContentState } from "@/components/azt/site-content";
+import { errorStatus } from "@/lib/api";
+import { pathPart, readSite } from "@/lib/site-api";
+import type { Collection } from "@/lib/site-content";
 import { EmptyState } from "@/components/azt/messages";
 import { StoryList } from "@/components/azt/story-item";
-import { loadArticles } from "@/lib/content";
+import { loadAllArticles } from "@/lib/content";
 import { topicStories } from "@/lib/sections";
 import { buttonClass } from "@/components/ui/button";
 import { issueLinks, topics } from "@/lib/nav";
@@ -21,18 +25,34 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function TopicPage({ params }: Props) {
   const { slug } = await params;
-  const topic = topics.find((t) => t.slug === slug);
-  if (!topic) notFound();
-  const stories = topicStories(topic, (await loadArticles()) ?? []);
+  const legacy: Record<string, string> = { "photo-gallery": "/gallery", "video-gallery": "/videos", uplabdhiyan: "/achievements" };
+  if (Object.hasOwn(legacy, slug)) permanentRedirect(legacy[slug]);
+  let topic: Collection;
+  try {
+    topic = await readSite<Collection>(`/collections/${pathPart(slug)}`);
+  } catch (error) {
+    unstable_rethrow(error);
+    if (errorStatus(error) === 404) notFound();
+    return <ContentPage title={topics.find((row) => row.slug === slug)?.label ?? "विषय"}><ContentState failed /></ContentPage>;
+  }
+  if (topic.type === "GALLERY") permanentRedirect(`/gallery/${topic.slug}`);
+  const articles = await loadAllArticles();
+  const fields = ["categories", "communities", "regions", "tags"] as const;
+  const stories = topic.version === 1 && !fields.some((field) => topic[field].length) && topics.some((row) => row.slug === slug)
+    ? topicStories(topic, articles ?? [])
+    : (articles ?? []).filter((article) => article.isPublished && fields.some((field) => article[field]?.some(
+        (value) => topic[field].some((tag) => String(tag.id) === String(value.id)),
+      )));
 
   return (
     <div className="page-wrap py-4">
       <Breadcrumb items={[{ label: "मुखपृष्ठ", href: "/" }, { label: topic.label }]} />
       <h1 className="mb-4 font-heading text-headline-lead">{topic.label}</h1>
-      {stories.length ? (
+      {topic.intro && <p className="mb-4 whitespace-pre-line">{topic.intro}</p>}
+      {!articles ? <ContentState failed /> : stories.length ? (
         <StoryList articles={stories} level={2} />
       ) : (
-      <EmptyState title="यहाँ अभी कुछ प्रकाशित नहीं है" text={topic.emptyText ?? "इस विषय का पेज अभी तैयार हो रहा है।"}>
+      <EmptyState title="यहाँ अभी कुछ प्रकाशित नहीं है" text={topic.emptyText || "इस विषय का पेज अभी तैयार हो रहा है।"}>
         <Link href="/articles" className={buttonClass("primary")}>
           ताजा खबरें
         </Link>

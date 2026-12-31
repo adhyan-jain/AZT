@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canOpenAdmin, decide, firstAdminSection } from "./admin-access.ts";
+import { adminMenu, canOpenAdmin, decide, firstAdminSection } from "./admin-access.ts";
 import { sessionAccess } from "./auth-access.ts";
 
 const staff = (...permissions: string[]) => ({ staff: true, permissions });
@@ -89,4 +89,28 @@ test("requires story rights for the bin and revision history", () => {
   assert.ok(canOpenAdmin("/admin/articles/12/revisions", "VIEWER", staff("revision.view")));
   assert.equal(canOpenAdmin("/admin/articles/12/revisions", "VIEWER", staff("draft.create")), false);
   assert.ok(canOpenAdmin("/admin/editions/8", "VIEWER", staff("edition.assign")));
+});
+
+test("site desks require site.manage even for staff who can upload story pictures", () => {
+  for (const path of ["site", "pages", "collections", "galleries", "media", "timeline"]) {
+    const url = `/admin/${path}`;
+    assert.deepEqual(decide(200, { ...session(), access: staff("site.manage") }, url), { kind: "allow" });
+    assert.deepEqual(decide(200, { ...session(), access: staff("media.upload") }, url), { kind: "forbidden" });
+    assert.deepEqual(decide(200, session(), url), { kind: "missing" });
+    assert.ok(canOpenAdmin(url, "ADMIN", sessionAccess("ADMIN")));
+  }
+});
+
+test("groups the menu and keeps each link scoped while leaving the bin in the story list", () => {
+  const full = adminMenu("ADMIN", sessionAccess("ADMIN"));
+  assert.deepEqual(full.map(({ heading }) => heading), ["खबरें", "अंक", "वेबसाइट", "लोग"]);
+  assert.ok(full.every(({ links }) => !links.some((href) => href.startsWith("/admin/articles/bin"))));
+  assert.deepEqual(adminMenu("VIEWER", staff("draft.edit", "edition.assign", "user.manage")), [
+    { heading: "खबरें", links: ["/admin/articles"] },
+    { heading: "अंक", links: ["/admin/editions"] },
+    { heading: "लोग", links: ["/admin/users"] },
+  ]);
+  assert.deepEqual(adminMenu("VIEWER", staff("site.manage")), [
+    { heading: "वेबसाइट", links: ["/admin/site", "/admin/pages", "/admin/collections", "/admin/media", "/admin/galleries", "/admin/timeline"] },
+  ]);
 });

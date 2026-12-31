@@ -14,7 +14,7 @@ const csp = [
   "font-src 'self' data: blob:",
   `img-src 'self' data: blob: ${storage}`,
   `connect-src 'self' ${google} ${storage}`,
-  `frame-src 'self' ${google} ${storage}`,
+  `frame-src 'self' ${google} ${storage} https://www.youtube-nocookie.com`,
   "worker-src 'self' blob:",
   "frame-ancestors 'none'",
   "object-src 'none'",

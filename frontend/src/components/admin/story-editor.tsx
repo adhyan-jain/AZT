@@ -24,7 +24,7 @@ import { useUnsaved } from "@/lib/use-unsaved";
 import { allows, storyActions, type StoryAction } from "@/lib/workflow";
 import type { AdminArticle, Draft, Id, Revision } from "@/types/api";
 
-const blank: Draft = { title: "", excerpt: "", content: "", author: "", featuredImage: "", imageAlt: "", imageCredit: "", imageCaption: "", regionIds: [], communityIds: [], categoryIds: [] };
+const blank: Draft = { title: "", excerpt: "", content: "", author: "", featuredImage: "", imageAlt: "", imageCredit: "", imageCaption: "", regionIds: [], communityIds: [], categoryIds: [], tagIds: [] };
 
 const toDraft = (r: Revision): Draft => {
   const d = Object.fromEntries(Object.keys(blank).map((k) => [k, r[k as keyof Draft] ?? blank[k as keyof Draft]])) as Draft;
@@ -56,7 +56,7 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
   const [busy, setBusy] = useState(false);
   // Remounts the editor when the text is replaced by a server copy.
   const [generation, setGeneration] = useState(0);
-  const [options, setOptions] = useState<Record<"regions" | "communities" | "categories", TaxonomyOption[]>>({ regions: [], communities: [], categories: [] });
+  const [options, setOptions] = useState<Record<"regions" | "communities" | "categories" | "tags", TaxonomyOption[]>>({ regions: [], communities: [], categories: [], tags: [] });
 
   // Mutable save bookkeeping: the latest text, what has been sent, and the version it was based on.
   const s = useRef({ id: articleId as Id | undefined, version: 0, draft: blank, edits: 0, saved: 0, conflict: false, inflight: null as Promise<boolean> | null, timer: 0 });
@@ -90,6 +90,10 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
         () => {},
       );
     }
+    api.get<{ data: TaxonomyOption[] }>("/api/admin/story-tags", { stay: true }).then(
+      (r) => setOptions((o) => ({ ...o, tags: r.data })),
+      () => {},
+    );
     const state = s.current;
     return () => clearTimeout(state.timer);
   }, [load]);
@@ -273,14 +277,14 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
     setBusy(false);
   }
 
-  const tags = (label: string, kind: "regions" | "communities" | "categories", key: "regionIds" | "communityIds" | "categoryIds") => (
+  const tags = (label: string, kind: "regions" | "communities" | "categories" | "tags", key: "regionIds" | "communityIds" | "categoryIds" | "tagIds") => (
     <TagPicker
       label={label}
       options={options[kind]}
       selectedIds={draft[key].map(String)}
       onSelectedChange={(ids) => change({ [key]: ids.map(Number) })}
       onOptionsChange={(next) => setOptions((o) => ({ ...o, [kind]: next }))}
-      endpoint={`/api/${kind}`}
+      endpoint={kind === "tags" ? undefined : `/api/${kind}`}
     />
   );
 
@@ -380,6 +384,7 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
           {tags("समाज", "communities", "communityIds")}
           {tags("इलाका", "regions", "regionIds")}
           {tags("विषय", "categories", "categoryIds")}
+          {options.tags.length > 0 && tags("टैग", "tags", "tagIds")}
 
           </fieldset>
           {meta && can("article.classify") && (!live || can("publication.correct")) && (

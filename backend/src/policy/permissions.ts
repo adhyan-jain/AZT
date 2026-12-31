@@ -37,6 +37,7 @@ export const PERMISSIONS = {
   "analytics.aggregate.read": ["View aggregated reports", "समेकित रिपोर्ट देखना"],
   "user.manage": ["Manage users", "उपयोगकर्ता प्रबंधन"],
   "role.manage": ["Manage roles", "भूमिका प्रबंधन"],
+  "site.manage": ["Manage website content", "वेबसाइट की सामग्री सँभालना"],
   "settings.manage": ["Manage settings", "सेटिंग प्रबंधन"],
   "audit.read": ["Read the audit log", "ऑडिट लॉग पढ़ना"],
   "override.apply": ["Apply overrides", "अपवाद लागू करना"],

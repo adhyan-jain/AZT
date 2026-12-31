@@ -12,6 +12,8 @@ import { errorStatus, fetchArticle, getImageUrl } from "@/lib/api";
 import { loadArticles } from "@/lib/content";
 import { formatDate, issueRange } from "@/lib/issues";
 import { correction, site } from "@/lib/nav";
+import { loadSite } from "@/lib/site-api";
+import { mediaUrl } from "@/lib/site-content";
 import { articleHtml } from "@/lib/sanitize";
 import { moreStories, withdrawnText, withdrawnTitle } from "@/lib/withdrawn-story";
 import { Article } from "@/types";
@@ -33,11 +35,12 @@ async function loadArticle(slug: string): Promise<Article | "withdrawn" | "missi
 
 export async function generateMetadata({ params }: ArticlePageProps): Promise<Metadata> {
   const { slug } = await params;
-  const article = await loadArticle(slug);
+  const [article, { seo }] = await Promise.all([loadArticle(slug), loadSite()]);
   // Nothing about a withdrawn story goes into the page head.
   if (article === "withdrawn") return { title: withdrawnTitle, robots: { index: false } };
   if (typeof article === "string") return { title: "खबर नहीं मिली" };
 
+  const images = article.featuredImage ? [getImageUrl(article.featuredImage)] : seo?.picture ? [mediaUrl(seo.picture)] : undefined;
   return {
     title: article.title,
     description: article.excerpt,
@@ -45,6 +48,7 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
     openGraph: {
       title: article.title,
       description: article.excerpt,
+      images,
       type: "article",
       publishedTime: article.createdAt,
       modifiedTime: article.updatedAt,
@@ -53,6 +57,7 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
     },
     twitter: {
       card: "summary_large_image",
+      images,
       title: article.title,
       description: article.excerpt,
     },
@@ -61,7 +66,7 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
 
 export default async function ArticlePage({ params }: ArticlePageProps) {
   const { slug } = await params;
-  const article = await loadArticle(slug);
+  const [article, { seo }] = await Promise.all([loadArticle(slug), loadSite()]);
 
   if (article === "missing") notFound();
   if (article === "failed") {
@@ -146,7 +151,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
 
           <div className="my-4 flex flex-wrap items-center gap-3 border-y border-border-dark py-2">
             <TextSizer />
-            <ShareActions title={article.title} url={`${site.url}/articles/${article.slug}`} />
+            <ShareActions title={article.title} shareText={seo?.shareText} url={`${site.url}/articles/${article.slug}`} />
             {printHref && (
               <Link href={printHref} className={buttonClass("secondary")}>
                 <Newspaper aria-hidden className="size-5" />

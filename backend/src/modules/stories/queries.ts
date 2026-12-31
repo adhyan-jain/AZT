@@ -1,3 +1,4 @@
+import { filterMedia } from "@/modules/media/queries";
 import { z } from "zod";
 import type { Request } from "express";
 import type { ArticleRevision, Prisma } from "@/generated/prisma/client";
@@ -14,6 +15,7 @@ const DEFAULT_LIMIT = 12;
 
 const include = {
   edition: true,
+  tags: true,
   regions: { include: { region: true } },
   communities: { include: { community: true } },
   categories: { include: { category: true } },
@@ -63,15 +65,28 @@ function serialize(article: Prisma.ArticleGetPayload<{ include: typeof include }
 
 const MAX_LIMIT = 100;
 const count = z.coerce.number().int().min(0).optional();
-const pagingQuery = z.object({ page: count, limit: count, skip: count, take: count });
+const pagingQuery = z.object({ page: count, limit: count, skip: count, take: count, ids: z.string().max(3000).regex(/^\d+(,\d+)*$/).optional(), collection: z.string().max(180).optional() });
 
 export async function listArticles(req: Request) {
   const staff = req.query.includeUnpublished === "true" ? req.auth?.actor : undefined;
-  const where = staff
+  const access = staff
     ? { deletedAt: null, OR: [publicStoryWhere, storyAccessWhere(staff)] }
     : publicStoryWhere;
-
   const asked = pagingQuery.parse(req.query);
+  const ids = asked.ids?.split(",").slice(0, 200).map((value) => z.coerce.number().int().min(1).max(2147483647).parse(value));
+  const collection: Prisma.CollectionWhereInput | undefined = asked.collection
+    ? { slug: asked.collection, hidden: false, type: { not: "GALLERY" } }
+    : undefined;
+  const where: Prisma.ArticleWhereInput = {
+    AND: [access],
+    ...(ids ? { id: { in: ids } } : {}),
+    ...(collection ? { OR: [
+      { categories: { some: { category: { collections: { some: collection } } } } },
+      { communities: { some: { community: { collections: { some: collection } } } } },
+      { regions: { some: { region: { collections: { some: collection } } } } },
+      { tags: { some: { collections: { some: collection } } } },
+    ] } : {}),
+  };
   const page = asked.page || 1;
   const limit = Math.min(asked.limit || DEFAULT_LIMIT, MAX_LIMIT);
   const skip = asked.skip ?? (page - 1) * limit;
@@ -87,7 +102,7 @@ export async function listArticles(req: Request) {
     }),
     prisma.article.count({ where }),
   ]);
-  const articles = rows.map((row) => serialize(row, false));
+  const articles = await filterMedia(rows.map((row) => serialize(row, false)), (row) => row.isPublished);
   return { data: articles, articles, total, page, limit: take };
 }
 
@@ -119,7 +134,8 @@ export async function getArticle(req: Request) {
     where: { id: article.id, AND: [storyAccessWhere(actor)] },
   });
   if (!article.isPublished && !staff) throw storyNotFound();
-  return { data: serialize(article, staff) };
+  const view = serialize(article, staff);
+  return { data: staff ? view : (await filterMedia([view]))[0] };
 }
 
 const STAFF_ACTIONS: Permission[] = [

@@ -1193,3 +1193,15 @@ Facts, confirmations and credentials only the owner can supply. Recommendation f
 15. **Decide the design for admin screens with no frame** (dashboard, events, competitions, pages, advertising, analytics, operations, proof desk desktop and mobile). Recommend extending the ZIP in the same language and recording each gap (R1-26, R1-29).
 16. **Define the "time saved" metric** for analytics (R4-222).
 17. **Confirm the reference snapshot.** The brief names master `4219266169ce7950db29d51559a21e219d30c295`; the checkout is on `revamp/cms-pipeline` with `4219266` as HEAD (R1-16).
+
+## S5 implementation record
+
+| Requirements | Implementation and verification |
+|---|---|
+| R3-01–14, R3-16–25, R4-120–124, R4-128–132 | Site document revisions, home block resolver, public shell, and `/admin/site`. The migration seeds the existing reader layout and navigation. Covered by `home-blocks.test.ts` and the schema, activation, scheduling and link-check cases in `site-content.test.ts`. |
+| R3-29–46, R3-51–57, R3-61, R3-64–65 | Seeded topic and gallery collections, collection associations, existing topic URLs, story tags and collection editing. Staff access is covered by the route inventory and admin access tests. |
+| R3-47, R3-67–78, R4-125–127 | Static-page revisions, achievement evidence and team confirmation. The migration leaves page content for staff and adds no historical claims. Covered by the revision and confirmation cases in `site-content.test.ts`. |
+| R4-106–119, R4-182–184 | Media library, galleries, videos and editable sharing defaults. Covered by media revocation, gallery visibility and YouTube allowlist cases in `site-content.test.ts`. |
+| R3-15, advertising module | Dropped by the owner. S5 keeps the existing destination URL. |
+
+The named home, topic group, krantikari, gallery, achievements, team and gallery-empty frames were absent from this checkout's `design-ref/`. The implementation uses existing components. Postgres integration tests are for reviewer execution.

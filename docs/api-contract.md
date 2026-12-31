@@ -243,3 +243,47 @@ Registration counts all attempts and allows 30 per IP per 15-minute window. Look
 | POST /admin/events/:id/photos, PATCH or DELETE /admin/events/:id/photos/:photoId | event.manage | Writes take event `expectedVersion`. Create and edit also take `assetId,caption,credit,altText,order,entryIds`. |
 
 Capacity counts accepted and attended entries, including per-band limits. Registration starts in pending review or, when the relevant capacity is full and enabled, on the waitlist. Seats are never assigned automatically. Date changes on a published event use reschedule, and cannot move an active registrant into a different age band. Results and photos are cleared independently. Public details and media are read with no-store and recheck each participant's consent, including guardian consent where needed. Public photo URLs use `GET /events/:slug/media/:assetId`.
+
+## Editable site content (S5)
+
+Website settings use the global `site.manage` permission. ADMIN and the assignable `site_editor` preset (वेबसाइट संपादक) have it. The preset also has `media.upload`. All desk routes require a live staff session with MFA satisfied. Commands recheck session and permission inside the transaction, including on idempotent replay. The website permission grants access to private drafts and evidence. The public API never sends revision authors, evidence or storage keys.
+
+| Method and path | Access | Contract |
+|---|---|---|
+| GET /site | Public | Live `home, menus, footer, notice, social, seo, publication`, with `asOf` (Unix milliseconds) and `homeIsDefault`. Missing settings are omitted, and an inactive notice is null. |
+| GET /site/pages/:key | Public | `{slug,title,body,seo}` for a live page within its publication window. Missing, draft and expired pages return 404. |
+| GET /site/collections, /site/collections/:key | Public | Visible collections with their category, community, region and tag associations, in display order. |
+| GET /site/galleries, /site/galleries/:key | Public | Published galleries in visible collections. List accepts `collection` and `limit`. Detail adds ordered `items`. Gallery images include `url, caption, credit, alt, focalX, focalY`. |
+| GET /site/videos | Public | Published video cards. Each contains `slug,title,youtubeId,source,poster,subtitles`. Supports `limit`. |
+| GET /site/timeline, /site/team | Public | Confirmed entries. Timeline accepts `limit`. Picture and photo use the gallery image shape. |
+| GET /admin/site/documents/:key, /admin/site/pages/:key | site.manage | `{version,revisions}`. Revisions include `id,version,payload,state,activateAt,deactivateAt,authorId,createdAt,scheduleError`. History is newest first, up to 50 revisions. A new key starts at version 0. |
+| PUT /admin/site/documents/:key, /admin/site/pages/:key | site.manage | `{expectedVersion,payload}` saves a new draft and returns `{version,revision}`. A new draft cancels pending activation for the same key. |
+| POST /admin/site/{documents,pages}/:key/preview | site.manage | `{payload}` returns the validated, sanitised payload without saving it. |
+| POST /admin/site/{documents,pages}/:key/{activate,rollback} | site.manage | `{expectedVersion,revisionId,activateAt?,deactivateAt?}`. Activate takes an unscheduled draft. Rollback takes a historical copy. Both create a new revision and return `{version,revision}`. |
+| GET /admin/site/pages, /admin/site/options | site.manage | Page slug search with `q`, or taxonomy and collection choices for the desk. |
+| GET /admin/site/{collections,galleries,videos,timeline,team,tags} | site.manage | Search with `q` and page with `page`. Returns `{data,page,hasMore}`, 30 records at a time. |
+| PUT /admin/site/{collections,galleries,videos,timeline,team,tags}/:key | site.manage | Save a record using the fields below. Use `expectedVersion: 0` to create and the current version to edit. Timeline and team use key `0` to create, then the numeric ID. Tags are keyed by slug and accept only `{name}`. |
+| GET /admin/story-tags | site.manage, draft.create or draft.edit | Tag choices `[{id,name,slug}]` for the story editor. Story create and draft saves accept `tagIds`. Public story lists accept `ids` (comma-separated IDs) and `collection` (a visible topic slug), and return tags from the live story. |
+| GET, POST /admin/site/links | site.manage | GET returns `{status,result}`, where the latest completed result is `{id,createdAt,checked,broken:[{source,href}]}`. POST takes `{}` and returns 202 after queuing a check. It resolves site routes and current slugs without making HTTP requests. |
+
+The document schemas reject extra or nested fields. Home accepts `{blocks}`. Blocks have `type,title,hidden,pinnedIds,expiresAt,limit,fallback,collectionSlug,feed`. Feed is `communities` or `regions` for legacy topic feeds. An explicit visible collection can also supply a topic feed. Fallback is `latest` or `hide`. Latest fallback repeats a story only when a block would otherwise be empty and no unseen story remains. Menus accept `{groups:[{label,fullOnly?,items:[{label,href}]}]}`. Footer adds `description`. Menu and footer links are site paths. Social links use `{links:[{label,href}]}` with HTTPS URLs. Notice uses `{text,start,end}`. SEO uses `{title,description,shareText,picture}`. Publication uses `{title,description,details}`. A page uses `{title,body,seo}`; `body` and publication `details` use the story HTML allowlist.
+
+Activation archives the preceding live copy. A delayed activation stays private until the `site.activate` job checks the author's current grant and the revision's content and dependencies again. An expired or blocked request leaves the preceding live copy alone. Public reads check the current live revision IDs and the time window on every request. Parsed document payloads are cached on the server for 30 seconds by immutable revision ID. A newly live ID takes effect on the next read. About, privacy, correction policy and publication details start as empty drafts.
+
+- Collections accept `label,type,intro,order,hidden,emptyText,categoryIds,communityIds,regionIds,tagIds`. Types are TOPIC, KRANTIKARI and GALLERY.
+- Galleries accept `title,collectionSlug,coverName,state,items:[{assetName,caption}]`. Videos accept `title,youtube,state,fileName,posterName,subtitlesName`. Their states are DRAFT, PUBLISHED and HIDDEN. MP4 video requires a poster and accepts optional VTT captions. A YouTube URL is reduced to its ID. The player opens a `www.youtube-nocookie.com` frame only on reader action.
+- Timeline accepts `date,title,text,pictureName,evidenceName,evidenceText,confirmed`. Date is an ISO day or four-digit year. Confirmation requires evidence text. Team accepts `name,role,from,to,photoName,bio,order,confirmed`. Dates are optional ISO days or years. Both records retain who confirmed them and when.
+
+### Media library
+
+| Method and path | Permission | Contract |
+|---|---|---|
+| GET /admin/media | site.manage | `q,kind,state,page`. State is `active,archived,expired,revoked,all`. Returns `{data,total,page}`. |
+| GET /admin/media/:name/usage | site.manage | Story, document revision, gallery, video, achievement and team references. Stories outside the caller's access are represented by `hiddenStoryCount` only. |
+| POST /admin/media | site.manage and media.upload | Multipart `file,format`. Formats are `image,video,subtitles,evidence`. Images use the existing WebP pipeline, video is MP4, subtitles are WebVTT and evidence is a private PDF. Returns 201 with `{url,data}`. |
+| POST /admin/media/:name/replace | site.manage and media.upload | Same multipart fields plus `expectedVersion`. Keeps the reader URL and stores a new file version of the same kind. |
+| PATCH /admin/media/:name | site.manage | `{expectedVersion,alt,caption,credit,rights,rightsExpiresAt,focalX,focalY,tagIds}`. Focal coordinates are fractions in the range 0–1. |
+| POST /admin/media/:name/{archive,restore,revoke} | site.manage | `{expectedVersion}`. Archiving is reversible. Revocation is permanent. |
+| GET /media/:name | Public when used by live content, otherwise authorised staff or an authorised story editor | Checks access and rights on every delivery. Revoked assets return 404 and their references are removed from public response projections. MP4 supports single-byte-range requests. No public response caches the file stream. |
+
+Existing story image uploads keep their existing response shape. Site reads, previews, library uploads and link-check requests have separate rate-limit buckets. The library accepts 15 MiB images, 1 MiB captions and up to 60 MiB MP4 or evidence PDFs.

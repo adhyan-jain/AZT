@@ -26,7 +26,7 @@ export const fetchDirectoryReleases = () => read("/directory");
 export const fetchArticle = (slug: string) => read(`/articles/${segment(slug)}`);
 export const fetchSearch = (query: string) => read(`/search?${query}`);
 
-export async function fetchArticles(params?: { editionId?: string; regionId?: string; communityId?: string; featured?: boolean; limit?: number; page?: number }) {
+export async function fetchArticles(params?: { editionId?: string; regionId?: string; communityId?: string; featured?: boolean; limit?: number; page?: number; ids?: string; collection?: string }) {
   const searchParams = new URLSearchParams();
   for (const [key, value] of Object.entries(params ?? {})) if (value) searchParams.set(key, String(value));
   return read(`/articles?${searchParams.toString()}`);
@@ -180,36 +180,29 @@ export async function uploadFile(
   if (options?.folder) params.set("folder", options.folder);
   if (options?.batchId) params.set("batchId", options.batchId);
   const query = params.toString() ? `?${params.toString()}` : "";
-  if (!csrf) await refreshCsrf();
+  const body = await sendUpload<{ url: string }>(`/api/upload/${kind}${query}`, formData, options?.onProgress);
+  if (!body.url) throw new ApiError("फ़ाइल का पता नहीं मिला।", 500);
+  return body.url;
+}
 
-  const send = () => new Promise<string>((resolve, reject) => {
+export async function sendUpload<T>(path: string, form: FormData, onProgress?: (percent: number) => void): Promise<T> {
+  if (!csrf) await refreshCsrf();
+  const send = () => new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", `/api/upload/${kind}${query}`);
+    xhr.open("POST", path);
     if (csrf) xhr.setRequestHeader("X-CSRF-Token", csrf);
 
     xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable && options?.onProgress) {
-        options.onProgress(Math.round((event.loaded / event.total) * 100));
-      }
+      if (event.lengthComputable) onProgress?.(Math.round((event.loaded / event.total) * 100));
     };
 
     xhr.onload = () => {
-      let body: { url?: string } | null = null;
-      try {
-        body = JSON.parse(xhr.responseText);
-      } catch {
-        // non-JSON response, fall through to status check below
-      }
-      if (xhr.status >= 200 && xhr.status < 300 && body?.url) {
-        resolve(body.url);
-      } else {
-        reject(toError(xhr.status, body));
-      }
+      const body = parse(xhr.responseText);
+      if (xhr.status >= 200 && xhr.status < 300 && body) resolve(body as T);
+      else reject(toError(xhr.status, body));
     };
-
     xhr.onerror = () => reject(new ApiError("अपलोड रुक गया। इंटरनेट देखकर फिर कोशिश करें।", 0));
-
-    xhr.send(formData);
+    xhr.send(form);
   });
 
   try {

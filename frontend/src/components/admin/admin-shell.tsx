@@ -1,53 +1,62 @@
 "use client";
 
-import { ArchiveRestore, CalendarDays, Eye, FileUp, History, Images, Inbox, LayoutList, Menu as MenuIcon, Newspaper, PenLine, ScanSearch, Send, Users } from "lucide-react";
+import { ArchiveRestore, CalendarDays, Eye, FileUp, History, Images, Inbox, LayoutList, Menu as MenuIcon, Newspaper, PenLine, ScanSearch, Send, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { OfflineState } from "@/components/admin/page-parts";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
-import { canOpenAdmin } from "@/lib/admin-access";
+import { adminMenu, canOpenAdmin, type AdminMenuHref } from "@/lib/admin-access";
 import { useAuth } from "@/lib/auth";
 import { site } from "@/lib/nav";
 import { cn } from "@/lib/cn";
 
-/** `short` puts an item in the phone's bottom bar. */
-const items = [
-  { href: "/admin/articles", label: "संपादकीय कतार", short: "कतार", icon: LayoutList },
-  { href: "/admin/articles/bin", label: "खबरों का कूड़ेदान", icon: ArchiveRestore },
-  { href: "/admin/inbox", label: "पाठक संदेश", icon: Inbox },
-  { href: "/admin/articles/new", label: "नई खबर", short: "नई खबर", icon: PenLine },
-  { href: "/admin/media", label: "मीडिया", short: "मीडिया", icon: Images },
-  { href: "/admin/editions/new", label: "अंक अपलोड", icon: FileUp },
-  { href: "/admin/checks", label: "पन्नों की जाँच", short: "जाँच", icon: ScanSearch },
-  { href: "/admin/editions", label: "प्रकाशन", short: "प्रकाशन", icon: Send },
-  { href: "/admin/changes", label: "बदलाव", icon: History },
-  { href: "/admin/directory", label: "निर्देशिका", icon: Newspaper },
-  { href: "/admin/events", label: "कार्यक्रम", icon: CalendarDays },
-  { href: "/admin/users", label: "लोग और अनुमति", icon: Users },
-  { href: "/admin/restore", label: "वापस पाएँ", icon: ArchiveRestore },
-];
+const items: Record<AdminMenuHref, { label: string; short?: string; icon: LucideIcon }> = {
+  "/admin/articles": { label: "खबरों की सूची", short: "खबरें", icon: LayoutList },
+  "/admin/inbox": { label: "पाठक संदेश", icon: Inbox },
+  "/admin/articles/new": { label: "नई खबर", short: "नई खबर", icon: PenLine },
+  "/admin/media": { label: "मीडिया", short: "मीडिया", icon: Images },
+  "/admin/site": { label: "वेबसाइट सेटिंग", icon: LayoutList },
+  "/admin/pages": { label: "स्थायी पेज", icon: Newspaper },
+  "/admin/collections": { label: "विषय संग्रह", icon: LayoutList },
+  "/admin/galleries": { label: "गैलरी और वीडियो", icon: Images },
+  "/admin/timeline": { label: "उपलब्धियाँ और टीम", icon: Users },
+  "/admin/editions/new": { label: "अंक अपलोड", icon: FileUp },
+  "/admin/checks": { label: "पन्नों की जाँच", short: "जाँच", icon: ScanSearch },
+  "/admin/editions": { label: "अंकों की सूची", short: "प्रकाशन", icon: Send },
+  "/admin/changes": { label: "बदलाव", icon: History },
+  "/admin/directory": { label: "निर्देशिका", icon: Newspaper },
+  "/admin/events": { label: "कार्यक्रम", icon: CalendarDays },
+  "/admin/users": { label: "लोग और अनुमति", icon: Users },
+  "/admin/restore": { label: "वापस पाएँ", icon: ArchiveRestore },
+};
 
 function Links({ path, onPick }: { path: string; onPick?: () => void }) {
   const { user, access, logout } = useAuth();
   return (
     <>
-      <ul>
-        {items.filter(({ href }) => user && canOpenAdmin(href, user.role, access)).map(({ href, label, icon: Icon }) => (
-          <li key={href}>
-            <Link
-              href={href}
-              prefetch={false}
-              onClick={onPick}
-              aria-current={path === href ? "page" : undefined}
-              className={cn("flex min-h-12 items-center gap-3 px-5 font-medium", path === href ? "bg-newspaper-red font-bold" : "hover:bg-white/10")}
-            >
-              <Icon aria-hidden className="size-5.5 shrink-0" strokeWidth={1.8} />
-              {label}
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {user && adminMenu(user.role, access).map(({ heading, links }) => (
+        <section key={heading} className="mb-3">
+          <h2 className="px-5 py-2 text-meta font-semibold text-gold">{heading}</h2>
+          <ul>
+            {links.map((href) => {
+              const { label, icon: Icon } = items[href];
+              return <li key={href}>
+                <Link
+                  href={href}
+                  prefetch={false}
+                  onClick={onPick}
+                  aria-current={path === href ? "page" : undefined}
+                  className={cn("flex min-h-12 items-center gap-3 px-5 font-medium", path === href ? "bg-newspaper-red font-bold" : "hover:bg-white/10")}
+                >
+                  <Icon aria-hidden className="size-5.5 shrink-0" strokeWidth={1.8} />
+                  {label}
+                </Link>
+              </li>;
+            })}
+          </ul>
+        </section>
+      ))}
       <div className="mt-4 border-t border-white/20 px-5 py-3">
         <p className="text-meta font-semibold text-gold">लॉगिन</p>
         <p className="break-all">{user?.name || user?.email}</p>
@@ -66,7 +75,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const { user, access } = useAuth();
-  const shortcuts = items.filter(({ href, short }) => short && user && canOpenAdmin(href, user.role, access));
+  const shortcuts = Object.entries(items).filter(([href, { short }]) => short && user && canOpenAdmin(href, user.role, access));
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[14.5rem_1fr]">
@@ -105,7 +114,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
 
       {shortcuts.length > 0 && <nav aria-label="मुख्य काम" className="on-dark fixed inset-x-0 bottom-0 z-30 bg-charcoal pb-[env(safe-area-inset-bottom)] text-white md:hidden">
         <ul className="flex">
-          {shortcuts.map(({ href, short, icon: Icon }) => (
+          {shortcuts.map(([href, { short, icon: Icon }]) => (
               <li key={href} className="min-w-0 flex-1">
                 <Link
                   href={href}

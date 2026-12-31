@@ -1,0 +1,29 @@
+import type { Metadata } from "next";
+import { ContentBody, ContentPage, ContentState } from "@/components/azt/site-content";
+import { loadSite, loadSitePage } from "@/lib/site-api";
+import { mediaUrl } from "@/lib/site-content";
+
+const titles: Record<string, string> = { about: "हमारे बारे में", privacy: "गोपनीयता नीति", "correction-policy": "सुधार नीति", "publication-details": "प्रकाशन विवरण" };
+type Props = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const [page, site] = await Promise.all([loadSitePage(slug), loadSite()]);
+  if (!page) return { title: titles[slug] ?? "पेज", robots: { index: false } };
+  const title = page.seo.title || page.title;
+  const description = page.seo.description || site.seo?.description;
+  const image = page.seo.picture || site.seo?.picture;
+  return { title, description, alternates: { canonical: slug === "about" ? "/about" : `/pages/${slug}` },
+    openGraph: { title, description, images: image ? [mediaUrl(image)] : undefined } };
+}
+
+export default async function Page({ params }: Props) {
+  const { slug } = await params;
+  const [page, site] = await Promise.all([loadSitePage(slug), slug === "publication-details" ? loadSite() : null]);
+  const publication = site?.publication;
+  return <ContentPage title={page?.title || publication?.title || titles[slug] || "पेज"}>
+    {page ? <ContentBody body={page.body} /> : publication
+      ? <><p className="mb-4">{publication.description}</p><ContentBody body={publication.details} /></>
+      : <ContentState failed={page === null} />}
+  </ContentPage>;
+}

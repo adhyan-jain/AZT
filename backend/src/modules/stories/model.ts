@@ -60,6 +60,7 @@ export const CONTENT_KEYS = [
   "regionIds",
   "communityIds",
   "categoryIds",
+  "tagIds",
 ] as const;
 
 export type Content = Pick<ArticleRevision, (typeof CONTENT_KEYS)[number]>;
@@ -77,14 +78,18 @@ export function contentOf(source: Partial<Content>): Content {
     regionIds: [...new Set(source.regionIds ?? [])].sort((a, b) => a - b),
     communityIds: [...new Set(source.communityIds ?? [])].sort((a, b) => a - b),
     categoryIds: [...new Set(source.categoryIds ?? [])].sort((a, b) => a - b),
+    tagIds: [...new Set(source.tagIds ?? [])].sort((a, b) => a - b),
   };
 }
 
 export function contentHash(source: Content) {
   const content = contentOf(source);
-  // Keep existing approvals valid when a revision has no caption.
-  const keys = content.imageCaption === null ? CONTENT_KEYS.filter((k) => k !== "imageCaption") : CONTENT_KEYS;
-  return sha256(JSON.stringify(keys.map((k) => content[k])));
+  // Preserve approvals made before captions and tags were added.
+  const keys = CONTENT_KEYS.filter((key) =>
+    (key !== "imageCaption" || content.imageCaption !== null) &&
+    (key !== "tagIds" || content.tagIds.length > 0),
+  );
+  return sha256(JSON.stringify(keys.map((key) => content[key])));
 }
 
 // Same allowlist as frontend/src/lib/sanitize.ts.
@@ -174,8 +179,8 @@ export async function assertNoBlockers(db: Tx, articleId: number, revision: Cont
 
 /** Copies a revision's text and tags into the columns readers and lists see. */
 export async function mirror(tx: Tx, articleId: number, revision: Content) {
-  const { regionIds, communityIds, categoryIds, ...fields } = contentOf(revision);
-  await tx.article.update({ where: { id: articleId }, data: { ...fields, searchText: plainText(fields.content) } });
+  const { regionIds, communityIds, categoryIds, tagIds, ...fields } = contentOf(revision);
+  await tx.article.update({ where: { id: articleId }, data: { ...fields, searchText: plainText(fields.content), tags: { set: tagIds.map((id) => ({ id })) } } });
 
   // A tag may have been deleted since the revision was written.
   const [regions, communities, categories] = await Promise.all([
