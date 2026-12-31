@@ -31,7 +31,7 @@ const jsonLd = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="hi" className={`${noto.variable} ${tiro.variable}`}>
+    <html lang="hi" data-scroll-behavior="smooth" className={`${noto.variable} ${tiro.variable}`}>
       <body className="min-h-dvh antialiased">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
         <AuthProvider>

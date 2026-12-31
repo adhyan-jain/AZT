@@ -131,3 +131,12 @@ test("guards the operations, analytics, audit, checks and restore desks", () => 
   assert.ok(canOpenAdmin("/admin/operations", "ADMIN", sessionAccess("ADMIN")));
   assert.equal(canOpenAdmin("/admin/operations", "VIEWER", staff("ops.manage")), false);
 });
+
+test("opens listing and subject desks only to settings staff", () => {
+  for (const path of ["/admin/listings", "/admin/subjects"]) {
+    assert.deepEqual(decide(200, { ...session(), access: staff("settings.manage") }, path), { kind: "allow" });
+    assert.deepEqual(decide(200, { ...session(), access: staff("draft.edit") }, path), { kind: "forbidden" });
+    assert.deepEqual(decide(200, session(), path), { kind: "missing" });
+    assert.ok(canOpenAdmin(path, "ADMIN", sessionAccess("ADMIN")));
+  }
+});

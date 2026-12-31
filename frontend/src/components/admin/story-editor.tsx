@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Assignments, { type AssignmentWrite } from "@/components/admin/assignments";
 import StoryMaintenance from "@/components/admin/story-maintenance";
+import SubjectPicker from "@/components/admin/subject-picker";
 import StoryReview from "@/components/admin/story-review";
 import ActionDialog, { type Ask } from "@/components/admin/action-dialog";
 import PageLinks from "@/components/admin/page-links";
@@ -24,7 +25,7 @@ import { useUnsaved } from "@/lib/use-unsaved";
 import { allows, storyActions, type StoryAction } from "@/lib/workflow";
 import type { AdminArticle, Draft, Id, Revision } from "@/types/api";
 
-const blank: Draft = { title: "", excerpt: "", content: "", author: "", featuredImage: "", imageAlt: "", imageCredit: "", imageCaption: "", regionIds: [], communityIds: [], categoryIds: [], tagIds: [] };
+const blank: Draft = { title: "", excerpt: "", content: "", author: "", featuredImage: "", imageAlt: "", imageCredit: "", imageCaption: "", regionIds: [], communityIds: [], categoryIds: [], tagIds: [], subjectIds: [] };
 
 const toDraft = (r: Revision): Draft => {
   const d = Object.fromEntries(Object.keys(blank).map((k) => [k, r[k as keyof Draft] ?? blank[k as keyof Draft]])) as Draft;
@@ -385,6 +386,7 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
           {tags("इलाका", "regions", "regionIds")}
           {tags("विषय", "categories", "categoryIds")}
           {options.tags.length > 0 && tags("टैग", "tags", "tagIds")}
+          <SubjectPicker key={`subjects-${generation}`} selected={draft.subjectIds} initial={meta?.subjectOptions ?? []} change={(subjectIds) => change({ subjectIds })} />
 
           </fieldset>
           {meta && can("article.classify") && (!live || can("publication.correct")) && (

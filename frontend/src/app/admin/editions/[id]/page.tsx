@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import ActionDialog, { type Ask } from "@/components/admin/action-dialog";
 import Assignments from "@/components/admin/assignments";
 import ExtractionRuns from "@/components/admin/extraction-runs";
+import PageText from "@/components/admin/page-text";
 import FileUpload from "@/components/admin/file-upload";
 import { ErrorState, LoadingState, NoAccess, Notice, PageHeader } from "@/components/admin/page-parts";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -28,6 +29,7 @@ export default function AdminEditionPage() {
   /** The file the clearance box was ticked for; a new file needs a new tick. */
   const [cleared, setCleared] = useState<Id | null>(null);
   const [busy, setBusy] = useState(false);
+  const [textPage, setTextPage] = useState<{ fileId: Id; page: number } | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
 
   const load = useCallback(
@@ -179,10 +181,23 @@ export default function AdminEditionPage() {
                         </Button>
                       )
                     )}
+                    {ready && p.state === "READY" && can("approval.grant") && <Button variant="text" onClick={() => setTextPage({ fileId: ready.id, page: p.pageNumber })}>
+                      पाठ जाँचें
+                    </Button>}
                   </li>
                 );
               })}
             </ul>
+            {isNew && liveFileId != null && can("approval.grant") && <form className="my-3 flex flex-wrap items-end gap-2" onSubmit={(event) => {
+              event.preventDefault();
+              const page = Number(new FormData(event.currentTarget).get("publicPage"));
+              if (page > 0) setTextPage({ fileId: liveFileId, page });
+            }}>
+              <Field label="वेबसाइट पर खुले अंक का पन्ना">{(p) => <Input {...p} name="publicPage" type="number" inputMode="numeric" required min={1} />}</Field>
+              <Button type="submit" variant="secondary">पाठ जाँचें</Button>
+            </form>}
+            {textPage && can("approval.grant") && <PageText key={`${textPage.fileId}-${textPage.page}`} page={textPage.page}
+              path={`/api/admin/issue-text/${edition.id}/${textPage.fileId}/${textPage.page}`} close={() => setTextPage(null)} onSave={load} />}
             <a href={`${assets}/pdf`} target="_blank" rel="noreferrer" className={`${buttonClass("secondary")} mt-3`}>
               यही पूरी PDF खोलें
             </a>

@@ -26,6 +26,16 @@ export const fetchDirectoryReleases = () => read("/directory");
 export const fetchArticle = (slug: string) => read(`/articles/${segment(slug)}`);
 export const fetchSearch = (query: string) => read(`/search?${query}`);
 
+export const fetchListings = (query: string) => read(`/directory/listings?${query}`);
+export const fetchListing = (slug: string) => read(`/directory/listings/${segment(slug)}`);
+export const fetchSubjects = (query: string) => read(`/subjects?${query}`);
+export async function fetchSubject(kind: string, slug: string, page: string) {
+  const res = await fetch(`${API_BASE}/subjects/${kind}/${segment(slug)}?${new URLSearchParams({ page })}`, { cache: "no-store", redirect: "manual" });
+  if (res.status === 308) return { redirect: res.headers.get("location") };
+  if (!res.ok) throw new ApiError(`Request failed (${res.status})`, res.status);
+  return res.json();
+}
+
 export async function fetchArticles(params?: { editionId?: string; regionId?: string; communityId?: string; featured?: boolean; limit?: number; page?: number; ids?: string; collection?: string }) {
   const searchParams = new URLSearchParams();
   for (const [key, value] of Object.entries(params ?? {})) if (value) searchParams.set(key, String(value));

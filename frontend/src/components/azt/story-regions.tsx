@@ -49,7 +49,7 @@ export default function StoryRegions({
             aria-label={r.label}
             onClick={() => onSelect?.(r.id)}
             style={{ left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%` }}
-            className={cn("absolute", selected ? "border-4 border-newspaper-red" : kinds[r.kind])}
+            className={cn("absolute min-h-11 min-w-11", selected ? "border-4 border-newspaper-red" : kinds[r.kind])}
           >
             {r.kind === "story" && r.order !== undefined && (
               <span className={cn("absolute top-0 left-0 flex size-6 items-center justify-center text-meta font-bold text-white", selected ? "bg-newspaper-red" : "bg-region")}>

@@ -1,3 +1,5 @@
+import Highlight from "@/components/azt/highlight";
+import { readHighlights } from "@/lib/search-highlight";
 import type { Metadata } from "next";
 import { notFound, unstable_rethrow } from "next/navigation";
 import { Breadcrumb, SectionTitle, TextLink } from "@/components/azt/heading";
@@ -11,7 +13,7 @@ import { publicEvent } from "@/lib/events-api";
 import { site } from "@/lib/nav";
 import { articleHtml } from "@/lib/sanitize";
 
-type Props = { params: Promise<{ slug: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ highlight?: string }> };
 
 async function getEvent(slug: string) {
   try {
@@ -33,8 +35,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function EventPage({ params }: Props) {
+export default async function EventPage({ params, searchParams }: Props) {
   const event = await getEvent((await params).slug);
+  const terms = readHighlights((await searchParams).highlight);
   if (!event) return <div className="page-wrap py-6"><LoadError message="यह कार्यक्रम अभी नहीं खुल सका।" /></div>;
   const href = eventHref(event.slug);
   const time = (value: string) => event.allDay ? localEventDate(value) : value;
@@ -62,8 +65,8 @@ export default async function EventPage({ params }: Props) {
       <Breadcrumb items={[{ label: "मुखपृष्ठ", href: "/" }, { label: "कार्यक्रम", href: "/events" }, { label: event.title }]} />
       <header className="border-b-2 border-charcoal pb-3">
         <p className="font-semibold text-muted">{eventKinds[event.kind]}</p>
-        <h1 className="font-heading text-headline-story">{event.title}</h1>
-        <p className="mt-2 max-w-prose">{event.summary}</p>
+        <h1 className="font-heading text-headline-story"><Highlight text={event.title} terms={terms} /></h1>
+        <p className="mt-2 max-w-prose"><Highlight text={event.summary} terms={terms} /></p>
       </header>
       {(note || event.publicNote) && <Notice tone={note ? "warning" : "info"}>{[note, event.publicNote].filter(Boolean).join(" ")}</Notice>}
       <div className="grid gap-5 md:grid-cols-2">
@@ -73,7 +76,7 @@ export default async function EventPage({ params }: Props) {
             {event.endsAt && <> से <time dateTime={time(event.endsAt)}>{showEventDate(event.endsAt, event.allDay)}</time></>}
             {event.allDay && " · पूरा दिन"}
           </dd></div>
-          <div><dt className="font-bold">स्थान</dt><dd>{event.venue}<br />{event.address}</dd></div>
+          <div><dt className="font-bold">स्थान</dt><dd><Highlight text={event.venue} terms={terms} /><br />{event.address}</dd></div>
           <div><dt className="font-bold">आयोजक</dt><dd>{event.organiser}</dd></div>
           {event.contact && <div><dt className="font-bold">आयोजक से संपर्क</dt><dd className="whitespace-pre-line break-words">{event.contact}</dd></div>}
           <div className="flex flex-wrap gap-2">

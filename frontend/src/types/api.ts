@@ -1,3 +1,4 @@
+import type { SubjectOption } from "../lib/subjects";
 /**
  * Shapes for docs/api-contract.md. The contract names the fields but not the
  * exact JSON, so anything here the backend has not implemented yet is an assumption.
@@ -74,6 +75,7 @@ export type Draft = {
   communityIds: Id[];
   categoryIds: Id[];
   tagIds: Id[];
+  subjectIds: Id[];
 };
 
 export type Revision = Partial<Draft> & {
@@ -90,6 +92,7 @@ export type Revision = Partial<Draft> & {
 export type PageLink = { editionFileId: Id; pageNumber: number; regions?: { x: number; y: number; w: number; h: number }[] };
 
 export type AdminArticle = {
+  subjectOptions?: SubjectOption[];
   id: Id;
   slug: string;
   version: number;
@@ -121,12 +124,12 @@ export type QueueRow = {
 };
 
 export type SearchResult = {
-  type: "story" | "issue" | "page";
+  type: "story" | "issue" | "page" | "person" | "organisation" | "event" | "directory" | "place" | "topic" | "community";
   title: string;
   snippet: string;
   matches?: ([number, number] | { start: number; end: number })[];
   url: string;
-  date?: string;
+  date?: string | null;
   editionLabel?: string;
   pageNumber?: number;
 };

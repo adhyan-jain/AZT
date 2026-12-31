@@ -1,3 +1,4 @@
+import { currentSubject, subjectPath } from "@/modules/taxonomy/subjects.queries";
 import { filterMedia } from "@/modules/media/queries";
 import { z } from "zod";
 import type { Request } from "express";
@@ -134,7 +135,14 @@ export async function getArticle(req: Request) {
     where: { id: article.id, AND: [storyAccessWhere(actor)] },
   });
   if (!article.isPublished && !staff) throw storyNotFound();
-  const view = serialize(article, staff);
+  const subjects = staff ? [] : await prisma.subject.findMany({
+    where: { ...currentSubject, OR: [
+      { articles: { some: { id: article.id, ...publicStoryWhere } } },
+      { mergedFrom: { some: { articles: { some: { id: article.id, ...publicStoryWhere } } } } },
+    ] },
+    select: { name: true, kind: true, slug: true }, orderBy: [{ order: "asc" }, { name: "asc" }],
+  });
+  const view = { ...serialize(article, staff), subjects: subjects.map(({ name, kind, slug }) => ({ name, path: subjectPath(kind, slug) })) };
   return { data: staff ? view : (await filterMedia([view]))[0] };
 }
 
@@ -261,9 +269,10 @@ export async function adminGetArticle(actor: UserActor, id: number) {
   const live = article.liveRevisionId
     ? await prisma.articleRevision.findUnique({ where: { id: article.liveRevisionId } })
     : null;
-  const [working, liveView] = await Promise.all([
+  const [working, liveView, subjectOptions] = await Promise.all([
     revision ? revisionViews([revision]) : [],
     live ? revisionViews([live]) : [],
+    prisma.subject.findMany({ where: { id: { in: revision?.subjectIds ?? [] } }, select: { id: true, kind: true, name: true, slug: true } }),
   ]);
   const { pageLinks, workingRevision, searchText, ...rest } = article;
   return {
@@ -274,6 +283,7 @@ export async function adminGetArticle(actor: UserActor, id: number) {
       select: { id: true, revisionId: true, kind: true, state: true, field: true, quote: true, text: true,
         replacement: true, blocking: true, createdAt: true, author: { select: { name: true } } },
     }),
+    subjectOptions,
     working: working[0] ?? null,
     live: liveView[0] ?? null,
     pages: pageLinks.map(({ editionFileId, pageNumber, regions, verified }) => ({

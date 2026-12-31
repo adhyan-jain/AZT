@@ -94,27 +94,32 @@ router.get(
       throw new ApiError("NOT_FOUND");
     }
 
-    const extension = name.slice(name.lastIndexOf(".") + 1) as keyof typeof mediaTypes;
-    const range = extension === "mp4" && /^bytes=(?:\d+-\d*|-\d+)$/.test(req.header("range") ?? "") ? req.header("range") : undefined;
-    const object = await s3Client.send(new GetObjectCommand({ Bucket, Key: `media/${asset?.objectName ?? name}`, Range: range })).catch((error: Error) => {
-      if (error.name === "NoSuchKey" || error.name === "NotFound") throw new ApiError("NOT_FOUND");
-      if (error.name === "InvalidRange") return null;
-      throw error;
-    });
-    if (!object) return void res.status(416).end();
-    res.set({ "Content-Type": mediaTypes[extension], "Content-Length": String(object.ContentLength), "X-Content-Type-Options": "nosniff" });
-    if (extension === "mp4") res.set("Accept-Ranges", "bytes");
-    if (extension === "pdf") res.set("Content-Disposition", "attachment");
-    if (object.ContentRange) res.status(206).set("Content-Range", object.ContentRange);
-    if (req.method === "HEAD") {
-      (object.Body as Readable).destroy();
-      return void res.end();
-    }
-    await pipeline(object.Body as Readable, res).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ERR_STREAM_PREMATURE_CLOSE") throw error;
-    });
+    await sendStoredMedia(req, res, name, asset?.objectName ?? name);
   }),
 );
+
+export async function sendStoredMedia(req: Request, res: Response, name: string, objectName: string) {
+  res.set("Cache-Control", "private, no-store");
+  const extension = name.slice(name.lastIndexOf(".") + 1) as keyof typeof mediaTypes;
+  const range = extension === "mp4" && /^bytes=(?:\d+-\d*|-\d+)$/.test(req.header("range") ?? "") ? req.header("range") : undefined;
+  const object = await s3Client.send(new GetObjectCommand({ Bucket, Key: `media/${objectName}`, Range: range })).catch((error: Error) => {
+    if (error.name === "NoSuchKey" || error.name === "NotFound") throw new ApiError("NOT_FOUND");
+    if (error.name === "InvalidRange") return null;
+    throw error;
+  });
+  if (!object) return void res.status(416).end();
+  res.set({ "Content-Type": mediaTypes[extension], "Content-Length": String(object.ContentLength), "X-Content-Type-Options": "nosniff" });
+  if (extension === "mp4") res.set("Accept-Ranges", "bytes");
+  if (extension === "pdf") res.set("Content-Disposition", "attachment");
+  if (object.ContentRange) res.status(206).set("Content-Range", object.ContentRange);
+  if (req.method === "HEAD") {
+    (object.Body as Readable).destroy();
+    return void res.end();
+  }
+  await pipeline(object.Body as Readable, res).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ERR_STREAM_PREMATURE_CLOSE") throw error;
+  });
+}
 
 export const adminMediaRouter = Router();
 adminMediaRouter.use(authenticate, requireStaff, (req, res, next) => {

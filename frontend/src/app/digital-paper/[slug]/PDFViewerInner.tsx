@@ -5,6 +5,8 @@ import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 import PageThumbnails from "@/components/azt/page-thumbnails";
+import type { PageStory } from "./EpaperViewerClient";
+import { useCanvasWidth, usePageTurn, useSpread, type Gestures } from "./reader-view";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
 
@@ -21,13 +23,21 @@ const documentOptions = {
 // react-pdf's <Thumbnail> wraps the page in a link, which cannot sit inside the page button.
 const thumbnail = (p: number) => <Page pageNumber={p} width={60} renderTextLayer={false} renderAnnotationLayer={false} />;
 
-interface PDFViewerInnerProps {
+export interface PDFViewerInnerProps {
   fileUrl: string;
   /** Used only by the image reader. */
   slug?: string;
   count?: number;
   pageNumber: number;
   zoom: number;
+  rotation: number;
+  fit: boolean;
+  spread: boolean;
+  animate: boolean;
+  low: boolean;
+  gesture: Gestures;
+  stories: PageStory[];
+  openStory: (slug: string) => void;
   aside: ReactNode;
   onSelectPage: (page: number) => void;
   onLoadSuccess: (numPages: number) => void;
@@ -38,7 +48,7 @@ interface PDFViewerInnerProps {
 export default function PDFViewerInner({
   fileUrl,
   pageNumber,
-  zoom,
+  zoom, rotation, fit, spread, animate, gesture,
   aside,
   onSelectPage,
   onLoadSuccess,
@@ -56,7 +66,11 @@ export default function PDFViewerInner({
   // Only nearby pages get thumbnails: each one costs a download of that page.
   const from = Math.max(1, Math.min(pageNumber - 3, numPages - 6));
   const nearby = Array.from({ length: Math.min(7, numPages) }, (_, i) => from + i);
-  const fit = typeof window === "undefined" ? 800 : Math.min(700, window.innerWidth - 24);
+  const { canvas, available } = useCanvasWidth();
+  usePageTurn(canvas, pageNumber, animate);
+  const double = useSpread(spread) && pageNumber < numPages;
+  const width = Math.max(1, double ? (available - 8) / 2 : available);
+  const size = (fit ? width : Math.min(700, width)) * zoom;
 
   return (
     <Document
@@ -94,17 +108,27 @@ export default function PDFViewerInner({
         </div>
       </div>
       <div
+        ref={canvas}
+        {...gesture}
+        style={{ touchAction: zoom > 1 ? "pan-x pan-y" : "pan-y" }}
         tabIndex={0}
         role="region"
         aria-label={`पृष्ठ ${pageNumber}`}
-        className="order-1 flex min-h-[60dvh] min-w-0 lg:min-h-0 flex-1 overflow-auto bg-charcoal-light p-3 lg:order-none"
+        className="order-1 flex touch-pan-y min-h-[60dvh] min-w-0 lg:min-h-0 flex-1 overflow-auto bg-charcoal-light p-3 lg:order-none"
       >
-        <div className="m-auto h-fit">
-          <Page pageNumber={pageNumber} width={fit * zoom} renderTextLayer renderAnnotationLayer
-            onRenderSuccess={() => onPageReady(pageNumber)} />
+        <div className="m-auto flex h-fit gap-2">
+          {(double ? [pageNumber, pageNumber + 1] : [pageNumber]).map((number) =>
+            <RotatablePage key={number} number={number} size={size} rotation={rotation} onReady={() => onPageReady(pageNumber)} />,
+          )}
         </div>
       </div>
       <div className="order-3 flex lg:order-none">{aside}</div>
     </Document>
   );
+}
+
+function RotatablePage({ number, size, rotation, onReady }: { number: number; size: number; rotation: number; onReady: () => void }) {
+  const [original, setOriginal] = useState(0);
+  return <Page pageNumber={number} width={size} rotate={(original + rotation) % 360}
+    onLoadSuccess={(page) => setOriginal(page.rotate)} onRenderSuccess={onReady} renderTextLayer renderAnnotationLayer />;
 }

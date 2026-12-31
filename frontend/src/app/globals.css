@@ -110,6 +110,20 @@
 }
 
 @layer components {
+  /* A flex summary loses the browser's own open/close triangle */
+  summary:is(.flex, .inline-flex)::before {
+    content: "";
+    flex: none;
+    width: 0.45rem;
+    height: 0.45rem;
+    margin-inline: 0.2rem 0.6rem;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(-45deg);
+  }
+  details[open] > summary:is(.flex, .inline-flex)::before {
+    transform: rotate(45deg);
+  }
   .page-wrap {
     width: 100%;
     max-width: 75rem;

@@ -1,9 +1,10 @@
 import sanitizeHtml from "sanitize-html";
+import { highlightSegments } from "./search-highlight.ts";
 
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** Stored article body to safe HTML. Text typed without tags becomes paragraphs at blank lines. */
-export function articleHtml(content: string) {
+export function articleHtml(content: string, highlights: string[] = []) {
   const html = /<\/?[a-z][^>]*>/i.test(content)
     ? content
     : content
@@ -18,6 +19,8 @@ export function articleHtml(content: string) {
     allowedSchemes: ["http", "https", "mailto", "tel"],
     allowedSchemesByTag: { img: ["http", "https"] },
     allowProtocolRelative: false,
+    textFilter: highlights.length ? (text) => highlightSegments(text, highlights.map(escape))
+      .map((part) => part.hit ? `<mark>${part.text}</mark>` : part.text).join("") : undefined,
     transformTags: { h1: "h2", a: sanitizeHtml.simpleTransform("a", { rel: "noopener noreferrer nofollow" }) },
   });
 }

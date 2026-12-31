@@ -11,10 +11,11 @@ import { issueLinks, site } from "@/lib/nav";
 import type { Article, Edition } from "@/types";
 import EpaperViewerClient from "./EpaperViewerClient";
 
-type Props = { params: Promise<{ slug: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+type IssueStory = Article & { pageLinks?: { pageNumber: number; regions: unknown }[] };
 
 /** `null` = not found; "failed" = the API could not be reached. */
-async function loadEdition(slug: string): Promise<(Edition & { articles?: Article[] }) | null | "failed"> {
+async function loadEdition(slug: string): Promise<(Edition & { articles?: IssueStory[] }) | null | "failed"> {
   try {
     return (await fetchEdition(slug)).data ?? null;
   } catch (err) {
@@ -40,12 +41,16 @@ function Message({ children }: { children: React.ReactNode }) {
   return <main className="page-wrap py-10">{children}</main>;
 }
 
-export default async function EpaperPage({ params }: Props) {
+export default async function EpaperPage({ params, searchParams }: Props) {
   const { slug } = await params;
 
   if (slug === "current") {
     const issue = await loadCurrentIssue();
-    if (issue) redirect(`/digital-paper/${issue.edition.slug}`);
+    if (issue) {
+      const query = new URLSearchParams();
+      for (const [key, value] of Object.entries(await searchParams)) if (typeof value === "string") query.set(key, value);
+      redirect(`/digital-paper/${encodeURIComponent(issue.edition.slug)}${query.size ? `?${query}` : ""}`);
+    }
     return (
       <Message>
         {issue === undefined ? (
@@ -86,7 +91,7 @@ export default async function EpaperPage({ params }: Props) {
   // The edition endpoint also returns drafts; never send those to the browser.
   const stories = articles
     .filter((a) => a.isPublished !== false)
-    .map(({ id, slug, title, pdfPageNumber }) => ({ id, slug, title, pdfPageNumber }));
+    .map(({ id, slug, title, pdfPageNumber, pageLinks }) => ({ id, slug, title, pdfPageNumber, pageLinks }));
 
-  return <EpaperViewerClient edition={issue} stories={stories} />;
+  return <EpaperViewerClient key={issue.slug} edition={issue} stories={stories} />;
 }

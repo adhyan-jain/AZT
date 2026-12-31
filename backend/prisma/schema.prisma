@@ -140,6 +140,7 @@ model Article {
   oldSlugs StorySlug[]
   extractedStories ExtractedStory[]
   tags Tag[]
+  subjects Subject[]
 
   @@index([title(ops: raw("gin_trgm_ops"))], type: Gin)
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin)
@@ -182,6 +183,7 @@ model ArticleRevision {
   communityIds   Int[]
   categoryIds    Int[]
   tagIds         Int[] @default([])
+  subjectIds     Int[] @default([])
   contentHash    String
   createdById    Int?
   createdAt      DateTime      @default(now())
@@ -531,6 +533,7 @@ model EditionPage {
   rotation    Int         @default(0)
   printLabel  String?
   textContent String?
+  publicText  String?
   textQuality String?
   state       PageState   @default(PENDING)
   createdAt   DateTime    @default(now())
@@ -1132,6 +1135,7 @@ model MediaAsset {
   videos          VideoItem[] @relation("VideoFile")
   posters         VideoItem[] @relation("VideoPoster")
   subtitles       VideoItem[] @relation("VideoSubtitles")
+  directoryFields DirectoryField[]
 }
 
 enum MediaKind {
@@ -1296,4 +1300,132 @@ model WorkerStatus {
 model ExtractionUsage {
   date  DateTime @id @db.Date
   pages Int      @default(0)
+}
+
+enum SubjectKind {
+  PERSON
+  ORGANISATION
+  PLACE
+  TOPIC
+  COMMUNITY
+}
+
+enum PlaceKind {
+  DELHI_ZONE
+  LOCALITY
+  NCR_TOWN
+}
+
+model Subject {
+  id           Int          @id @default(autoincrement())
+  kind         SubjectKind
+  legacyId     Int?
+  slug         String
+  name         String
+  aliases      String[]     @default([])
+  aliasTerms   String[]     @default([])
+  nameEn       String       @default("")
+  descriptionEn String      @default("")
+  description  String       @default("")
+  order        Int          @default(0)
+  hidden       Boolean      @default(false)
+  placeKind    PlaceKind?
+  parentId     Int?
+  parent       Subject?     @relation("SubjectParent", fields: [parentId], references: [id], onDelete: SetNull)
+  children     Subject[]    @relation("SubjectParent")
+  mergedIntoId Int?
+  mergedInto   Subject?     @relation("SubjectMerged", fields: [mergedIntoId], references: [id], onDelete: Restrict)
+  mergedFrom   Subject[]    @relation("SubjectMerged")
+  version      Int          @default(1)
+  slugs        SubjectSlug[]
+  articles     Article[]
+  merges       SubjectMerge[] @relation("SubjectMergeSource")
+  mergesInto   SubjectMerge[] @relation("SubjectMergeTarget")
+  affiliations SubjectAffiliation[] @relation("AffiliationPerson")
+  affiliatedPeople SubjectAffiliation[] @relation("AffiliationOrganisation")
+
+  @@unique([kind, slug])
+  @@unique([kind, legacyId])
+}
+
+model SubjectSlug {
+  kind      SubjectKind
+  slug      String
+  subjectId Int
+  subject   Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@id([kind, slug])
+}
+
+model SubjectMerge {
+  id         Int       @id @default(autoincrement())
+  sourceId   Int
+  source     Subject   @relation("SubjectMergeSource", fields: [sourceId], references: [id])
+  targetId   Int
+  target     Subject   @relation("SubjectMergeTarget", fields: [targetId], references: [id])
+  createdAt  DateTime  @default(now())
+  undoneAt   DateTime?
+}
+
+model SubjectAffiliation {
+  personId       Int
+  person         Subject  @relation("AffiliationPerson", fields: [personId], references: [id], onDelete: Restrict)
+  organisationId Int
+  organisation   Subject  @relation("AffiliationOrganisation", fields: [organisationId], references: [id], onDelete: Restrict)
+  role           String
+  startsOn       DateTime @db.Date
+  endsOn         DateTime? @db.Date
+  evidence       String
+
+  @@id([personId, organisationId, role, startsOn])
+}
+
+enum ListingKind {
+  PERSON
+  ORGANISATION
+  BUSINESS
+}
+
+enum ListingState {
+  DRAFT
+  REVIEW
+  LIVE
+  EXPIRED
+  WITHDRAWN
+}
+
+enum ListingField {
+  NAME
+  DESCRIPTION
+  COMMUNITY
+  LOCALITY
+  WEBSITE
+  PHOTO
+}
+
+model DirectoryListing {
+  id              Int              @id @default(autoincrement())
+  slug            String           @unique
+  kind            ListingKind
+  state           ListingState     @default(DRAFT)
+  consentPurpose  String?
+  consentEvidence String?
+  consentAt       DateTime?
+  expiresAt       DateTime?
+  revokedAt       DateTime?
+  publishedAt     DateTime?
+  version         Int              @default(1)
+  fields          DirectoryField[]
+}
+
+model DirectoryField {
+  listingId Int
+  listing   DirectoryListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  field     ListingField
+  value     String
+  approved  Boolean         @default(false)
+  assetName String?
+  asset     MediaAsset?     @relation(fields: [assetName], references: [name], onDelete: SetNull)
+
+  @@id([listingId, field])
 }

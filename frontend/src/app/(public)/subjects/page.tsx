@@ -1,0 +1,36 @@
+import Link from "next/link";
+import { EmptyState } from "@/components/azt/messages";
+import { LoadError } from "@/components/azt/retry";
+import { buttonClass } from "@/components/ui/button";
+import { controlClass } from "@/components/ui/fields";
+import { fetchSubjects } from "@/lib/api";
+import { janakpuriSearch, subjectHref, subjectKinds, type SubjectKind, type SubjectOption } from "@/lib/subjects";
+
+export const metadata = { title: "खबरों के विषय" };
+
+export default async function SubjectsPage({ searchParams }: { searchParams: Promise<{ kind?: string; q?: string; page?: string }> }) {
+  const query = await searchParams;
+  const kind = Object.hasOwn(subjectKinds, query.kind ?? "") ? query.kind as SubjectKind : "PERSON";
+  const q = typeof query.q === "string" ? query.q.slice(0, 150) : "";
+  const page = Math.min(1000, Math.max(1, Number.parseInt(query.page ?? "", 10) || 1));
+  const href = (next: number) => `/subjects?${new URLSearchParams({ kind, q, page: String(next) })}`;
+  const found: { data: SubjectOption[]; hasMore: boolean } | null = await fetchSubjects(new URLSearchParams({ kind, q, page: String(page) }).toString()).catch(() => null);
+  return <div className="page-wrap space-y-4 py-6">
+    <h1 className="font-heading text-headline-lead">{subjectKinds[kind].label}</h1>
+    <nav className="flex flex-wrap gap-2" aria-label="खबरों के विषय">
+      {Object.entries(subjectKinds).map(([key, item]) => <Link key={key} aria-current={kind === key ? "page" : undefined} href={`/subjects?kind=${key}`} className={buttonClass(kind === key ? "primary" : "secondary")}>{item.label}</Link>)}
+    </nav>
+    {kind === "PLACE" && <Link href={janakpuriSearch} className={buttonClass("secondary")}>जनकपुरी</Link>}
+    <form action="/subjects" className="flex flex-wrap items-end gap-2">
+      <input type="hidden" name="kind" value={kind} />
+      <label className="flex max-w-full flex-col gap-1">नाम<input className={controlClass} type="search" name="q" defaultValue={q} maxLength={150} /></label>
+      <button className={buttonClass()} type="submit">खोजें</button>
+    </form>
+    {!found ? <LoadError message="सूची नहीं खुली।" /> : !found.data.length ? <EmptyState title="अभी कोई नाम नहीं मिला" /> :
+      <ul className="divide-y divide-border">{found.data.map((item) => <li key={item.id}><Link className={buttonClass("link")} href={subjectHref(item)}>{item.name}</Link></li>)}</ul>}
+    <div className="flex flex-wrap gap-2">
+      {page > 1 && <Link href={href(page - 1)} className={buttonClass("secondary")}>पिछली सूची</Link>}
+      {found?.hasMore && <Link href={href(page + 1)} className={buttonClass("secondary")}>और नाम</Link>}
+    </div>
+  </div>;
+}

@@ -29,14 +29,19 @@ const staffSummary = {
   assignedTo: { select: { name: true } },
 } satisfies Prisma.SubmissionSelect;
 
+export function submissionKindScope(actor: UserActor, kind: SubmissionKind): Prisma.SubmissionWhereInput | undefined {
+  const item = { kind, state: "RECEIVED" as const };
+  if (mayView(actor, { ...item, assignedToId: null })) return { kind };
+  if (mayView(actor, { ...item, assignedToId: actor.id })) return { kind, assignedToId: actor.id };
+}
+
 export async function list(actor: UserActor, raw: unknown) {
   const { q, kind, state, assignee, page, limit } = listInput.parse(raw);
   const scope: Prisma.SubmissionWhereInput[] = [];
   for (const kind of ["NEWS", "ADVERTISING"] as const) {
     const filter = kind === "NEWS" ? { not: "ADVERTISING" as const } : kind;
-    const item = { kind, state: "RECEIVED" as const };
-    if (mayView(actor, { ...item, assignedToId: null })) scope.push({ kind: filter });
-    else if (mayView(actor, { ...item, assignedToId: actor.id })) scope.push({ kind: filter, assignedToId: actor.id });
+    const access = submissionKindScope(actor, kind);
+    if (access) scope.push({ ...access, kind: filter });
   }
   if (!scope.length) throw new ApiError("FORBIDDEN");
   const where: Prisma.SubmissionWhereInput = {

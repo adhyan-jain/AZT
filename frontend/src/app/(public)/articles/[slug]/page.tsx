@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Newspaper } from "lucide-react";
 import Link from "next/link";
 import { notFound, permanentRedirect, unstable_rethrow } from "next/navigation";
+import Highlight from "@/components/azt/highlight";
+import { readHighlights, resultHref } from "@/lib/search-highlight";
 import { Breadcrumb, SectionTitle } from "@/components/azt/heading";
 import { EmptyState } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
@@ -22,6 +24,7 @@ import ShareActions from "./ShareActions";
 
 interface ArticlePageProps {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ highlight?: string; paper?: string }>;
 }
 
 async function loadArticle(slug: string): Promise<Article | "withdrawn" | "missing" | "failed"> {
@@ -65,7 +68,7 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
   };
 }
 
-export default async function ArticlePage({ params }: ArticlePageProps) {
+export default async function ArticlePage({ params, searchParams }: ArticlePageProps) {
   const { slug } = await params;
   const [article, { seo }] = await Promise.all([loadArticle(slug), loadSite()]);
 
@@ -89,7 +92,11 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
     );
   }
 
-  if (article.slug !== decodeURIComponent(slug)) permanentRedirect(`/articles/${encodeURIComponent(article.slug)}`);
+  const query = await searchParams;
+  const highlights = readHighlights(query.highlight);
+  if (article.slug !== decodeURIComponent(slug)) permanentRedirect(resultHref(`/articles/${encodeURIComponent(article.slug)}`, highlights));
+  const returnToPaper = typeof query.paper === "string" && query.paper.startsWith("/digital-paper/") && !query.paper.includes("\\")
+    ? query.paper : undefined;
   const linked = article.pages?.[0];
   const printHref = linked
     ? `/digital-paper/${linked.editionSlug}?page=${linked.pageNumber}`
@@ -129,10 +136,10 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
       <div className="grid gap-8 lg:grid-cols-[minmax(0,42.5rem)_1fr]">
         <article className="min-w-0 break-words">
           <header>
-            <h1 className="font-heading text-headline-story md:text-headline-lead">{article.title}</h1>
-            {article.excerpt && <p className="mt-2 text-deck text-charcoal-light">{article.excerpt}</p>}
+            <h1 className="font-heading text-headline-story md:text-headline-lead"><Highlight text={article.title} terms={highlights} /></h1>
+            {article.excerpt && <p className="mt-2 text-deck text-charcoal-light"><Highlight text={article.excerpt} terms={highlights} /></p>}
             <p className="mt-3 text-meta">
-              {article.author && <span className="mr-3 font-semibold">{article.author}</span>}
+              {article.author && <span className="mr-3 font-semibold"><Highlight text={article.author} terms={highlights} /></span>}
               <time dateTime={article.createdAt}>{formatDate(article.createdAt)}</time>
               {updated && <span className="ml-3 text-muted">बदलाव: {formatDate(article.updatedAt)}</span>}
             </p>
@@ -154,10 +161,10 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
             <TextSizer />
             <AnalyticsView storyId={Number(article.id)} />
             <ShareActions storyId={Number(article.id)} title={article.title} shareText={seo?.shareText} url={`${site.url}/articles/${article.slug}`} />
-            {printHref && (
-              <Link href={printHref} className={buttonClass("secondary")}>
+            {(returnToPaper || printHref) && (
+              <Link href={returnToPaper || printHref || "/archive"} className={buttonClass("secondary")}>
                 <Newspaper aria-hidden className="size-5" />
-                छपा पन्ना
+                {returnToPaper ? "पन्ने पर लौटें" : "छपा पन्ना"}
               </Link>
             )}
           </div>
@@ -173,8 +180,11 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
             </figure>
           )}
 
-          <div className="article-content" dangerouslySetInnerHTML={{ __html: articleHtml(article.content ?? "") }} />
+          <div className="article-content" dangerouslySetInnerHTML={{ __html: articleHtml(article.content ?? "", highlights) }} />
 
+          {!!article.subjects?.length && <nav aria-label="इस खबर के विषय" className="mt-4 flex flex-wrap gap-2">
+            {article.subjects.map((subject) => <Link key={subject.path} href={subject.path} className={buttonClass("secondary")}>{subject.name}</Link>)}
+          </nav>}
           <p className="mt-6 border-t border-border-dark pt-2">
             इस खबर में कोई गलती दिखी?{" "}
             <Link href={`${correction.href}?article=${encodeURIComponent(article.slug)}`} className="inline-flex min-h-11 items-center font-semibold text-newspaper-red underline underline-offset-4">

@@ -12,7 +12,7 @@ import type { AssignmentWrite } from "./assignments";
 export const revisionFields: Record<keyof Draft, string> = {
   title: "शीर्षक", excerpt: "सारांश", content: "खबर का पाठ", author: "लेखक",
   featuredImage: "मुख्य तस्वीर", imageAlt: "तस्वीर का विवरण", imageCaption: "तस्वीर का कैप्शन",
-  imageCredit: "तस्वीर किसकी है", regionIds: "इलाके", communityIds: "समाज", categoryIds: "विषय", tagIds: "टैग",
+  imageCredit: "तस्वीर किसकी है", regionIds: "इलाके", communityIds: "समाज", categoryIds: "विषय", tagIds: "टैग", subjectIds: "जुड़े नाम",
 };
 const textFields = Object.entries(revisionFields).filter(([value]) => value !== "featuredImage" && !value.endsWith("Ids"))
   .map(([value, label]) => ({ value, label }));

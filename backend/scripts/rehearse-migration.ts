@@ -110,6 +110,8 @@ async function rehearse(serverUrl: string, run: number) {
     // Close pooled connections so no cached plan survives the schema change.
     await db.$disconnect();
     prisma(url.href, ["migrate", "deploy"]);
+    // The directory migration adds this one locality; nothing else in a legacy table may differ.
+    assert.equal((await db.region.deleteMany({ where: { slug: "janakpuri" } })).count, 1);
     const after = await snapshot(db, columns);
     assert.deepEqual(after, before);
 

@@ -9,9 +9,10 @@ export interface Edition {
   description: string;
   createdAt: string;
   /** Issues published through the upload pipeline have pages instead of a pdfUrl. */
+  special?: boolean;
   publication?: "UNRELEASED" | "LIVE" | "WITHDRAWN";
   pageCount?: number;
-  pages?: { pageNumber: number }[];
+  pages?: { pageNumber: number; printLabel?: string | null }[];
 }
 
 export interface Article {
@@ -40,6 +41,7 @@ export interface Article {
   communities?: Community[];
   categories?: Category[];
   tags?: Category[];
+  subjects?: { name: string; path: string }[];
 }
 
 export interface AdminProfile {

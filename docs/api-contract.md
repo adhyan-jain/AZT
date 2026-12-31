@@ -107,6 +107,26 @@ Edition reads and private file previews require scoped `revision.view`, `edition
 ## Directory uploads
 `POST /upload/pdf?folder=directory` (settings.manage, multipart field `file`) returns `{url}`. Only `folder=directory`; the bytes must start with `%PDF-`; anything else is 400 VALIDATION. These PDFs are still public objects, unlike issue files. Issue PDFs go through `POST /editions/:id/files`.
 
+## Opt-in directory and subjects
+
+| Method and path | Access | Notes |
+|---|---|---|
+| GET /directory/listings?q=&page= | Public | `{data,hasMore}`. Each result has `slug`, `kind`, approved `fields` and optional `photo`. |
+| GET /directory/listings/:slug, /directory/listings/:slug/photo | Public | Checks state, consent dates and revocation on every request. The photo also needs current media rights. Private and expired listings return 404. |
+| GET /admin/listings?q=&page= | settings.manage | Staff view with consent record, version and available actions. |
+| PUT /admin/listings/:slug | settings.manage | Save a draft with `slug`, `kind`, `fields: [{field,value,approved,assetName?}]`, and `consent: {purpose,evidence,at,expiresAt}\|null`. Use `expectedVersion: 0` to create. |
+| POST /admin/listings/:slug/state/:state | settings.manage | `{expectedVersion,reason?}`. DRAFT → REVIEW → LIVE. REVIEW can return to DRAFT. WITHDRAWN requires a reason. Returning from WITHDRAWN or EXPIRED opens a draft and clears its previous consent. |
+| GET /admin/listings/:slug/requests | settings.manage and submission.manage | Open LISTING submissions referencing this slug, within the staff member's inbox access. |
+| GET /subjects?kind=&q=&page=, /subjects/:kind/:slug?page= | Public | People, organisations, places, topics and communities with live stories. Previous and merged slugs return 308 to the current page. |
+| GET /admin/subjects/options?kind=&q=&page= | draft.create, draft.edit, article.classify or settings.manage | Active names for story editing and merge selection. |
+| GET /admin/subjects?kind=&q=&page= | settings.manage | Staff view, including hidden names, affiliations and directly linked story counts within access. |
+| GET /admin/subjects/export?kind=&q=&page= | settings.manage or analytics.aggregate.read | CSV with up to 1,000 rows per page. Analyst exports use published stories within the analyst's scope. |
+| POST /admin/subjects, PUT /admin/subjects/:id | settings.manage | Save name, slug, aliases, optional English name and introduction, place type, parent, visibility and order. A person can have dated affiliations with private evidence. Use `expectedVersion: 0` to create. |
+| GET /admin/subjects/:id/merge/:targetId | settings.manage | Merge impact within staff access, with both versions. |
+| POST /admin/subjects/:id/merge, POST /admin/subjects/merges/:id/undo | settings.manage | Merge takes `{targetId,expectedVersion,targetVersion}`. Undo takes `{expectedVersion}` for the source. Original story links stay available for undo. |
+
+Story creation and draft saves accept `subjectIds`. The names linked to the live revision appear on the public story.
+
 ## Stories
 | Method and path | Permission | Notes |
 |---|---|---|
@@ -150,7 +170,9 @@ Annotation fields are `title,excerpt,content,author,imageAlt,imageCredit,imageCa
 The public list reads the released copy, including legacy rows marked published without revision pointers. Captions follow the live revision and change on release of a correction. Withdrawal returns HTTP 410 on the website and API without the title or text. HTML is sanitised on write and again on render. A page link to an unreleased issue is omitted from public responses. Other approval blockers cover missing title, missing body, missing alt text and unverified page links, with `code,message,messageHi`.
 
 ## Search
-`GET /search?q=&type=story|issue|page&from=&to=&category=&community=&region=&sort=relevance|latest&cursor=` returns `{data:[{type, title, snippet, matches, url, date, editionLabel?, pageNumber?}], nextCursor}`. `matches` is `[[start, end]]` into `snippet`. `category`, `community` and `region` are slugs and limit results to stories.
+`GET /search` accepts `q`, `type` (story, issue, page, person, organisation, place, topic, community, event or directory), `from`, `to`, `year` (YYYY), `month` (YYYY-MM), `person`, `organisation`, `category`, `community`, `place`, `region`, `sort` and `cursor`. Names in the filters use slugs. `issue` limits results to pages or, with `type=story`, to stories from one issue slug. The response is `{data:[{type,title,snippet,matches,url,date,editionLabel?,pageNumber?}],highlights,nextCursor}`. `matches` is `[[start,end]]` into `snippet`. `highlights` contains spellings for marking source text.
+
+`GET /issue-text/:slug/:page` returns `{data:{text,printLabel}}` for a cleared page of the live file. A missing clearance returns 404. Staff use `GET /admin/issue-text/:id/:fileId/:page` to compare extracted and cleared text and `PUT` with `{expectedVersion,publicText,printLabel}` to save clearance. A null `publicText` withdraws the clearance. Both staff routes require scoped `approval.grant` and issue access. Search and the HTML reader use the cleared text.
 Live articles and page text of LIVE editions only, checked at query time by join, not by a copied flag. NFC-normalised Hindi, `pg_trgm`, every word must match, and a small alias table (`SearchAlias`) for name spellings (अग्रवाल, Agarwal, Aggarwal). Snippets are plain text with match ranges, not HTML.
 
 ## Jobs and the Python worker

@@ -14,14 +14,15 @@ const routes = [
   { ...advertise, text: "पूरा पृष्ठ, आधा, चौथाई या पट्टी" },
 ];
 
-export default async function ContactPage({ searchParams }: { searchParams: Promise<{ kind?: string | string[] }> }) {
-  const listing = (await searchParams).kind === "listing";
+export default async function ContactPage({ searchParams }: { searchParams: Promise<{ kind?: string | string[]; reference?: string }> }) {
+  const { kind, reference } = await searchParams;
+  const listing = kind === "listing";
   const email = process.env.AZT_CONTACT_EMAIL;
   const phone = process.env.AZT_CONTACT_PHONE;
   const whatsapp = process.env.AZT_CONTACT_WHATSAPP;
   if (listing) return <div className="mx-auto max-w-[44rem] px-4 py-7">
     <FormHeading title={copy.LISTING.heading} intro={copy.LISTING.intro} />
-    <SubmissionForm mode="LISTING" />
+    <SubmissionForm mode="LISTING" listingReference={typeof reference === "string" ? reference.slice(0, 150) : undefined} />
   </div>;
 
   return <div className="mx-auto max-w-[56rem] px-4 py-7">

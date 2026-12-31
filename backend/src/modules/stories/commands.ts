@@ -109,10 +109,11 @@ async function assertTags(tx: Tx, content: Content) {
     tx.community.count({ where: { id: { in: content.communityIds } } }),
     tx.category.count({ where: { id: { in: content.categoryIds } } }),
     tx.tag.count({ where: { id: { in: content.tagIds } } }),
+    tx.subject.count({ where: { id: { in: content.subjectIds } } }),
   ]);
-  const wanted = [content.regionIds, content.communityIds, content.categoryIds, content.tagIds];
+  const wanted = [content.regionIds, content.communityIds, content.categoryIds, content.tagIds, content.subjectIds];
   if (counts.some((n, i) => n !== wanted[i].length)) {
-    throw new ApiError("VALIDATION", "Unknown region, community, category or tag", "इलाका, समाज, विषय या टैग नहीं मिला");
+    throw new ApiError("VALIDATION", "Unknown region, community, category or tag", "चुना हुआ नाम, इलाका, समाज, विषय या टैग नहीं मिला");
   }
 }
 

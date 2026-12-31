@@ -8,6 +8,8 @@ const sections: Record<string, readonly string[]> = {
   "/admin/events": ["event.manage"],
   "/admin/users": ["user.manage"],
   "/admin/directory": ["settings.manage"],
+  "/admin/listings": ["settings.manage"],
+  "/admin/subjects": ["settings.manage"],
   "/admin/media": ["site.manage"],
   "/admin/site": ["site.manage"],
   "/admin/pages": ["site.manage"],
@@ -34,7 +36,7 @@ const menu = [
   { heading: "खबरें", links: ["/admin/articles", "/admin/articles/new", "/admin/inbox", "/admin/changes", "/admin/restore"] },
   { heading: "अंक", links: ["/admin/editions", "/admin/editions/new", "/admin/checks"] },
   { heading: "वेबसाइट", links: ["/admin/site", "/admin/pages", "/admin/collections", "/admin/media", "/admin/galleries", "/admin/timeline", "/admin/events"] },
-  { heading: "लोग", links: ["/admin/directory", "/admin/users"] },
+  { heading: "लोग", links: ["/admin/directory", "/admin/listings", "/admin/subjects", "/admin/users"] },
   { heading: "सिस्टम", links: ["/admin/operations", "/admin/analytics"] },
 ] as const;
 

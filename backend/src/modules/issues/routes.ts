@@ -41,7 +41,13 @@ editionsRouter.get(
       : publicStoryWhere;
     const [pages, articles] = await Promise.all([
       queries.issuePages(edition.liveFileId),
-      prisma.article.findMany({ where: { editionId: edition.id, ...filter } }),
+      prisma.article.findMany({
+        where: { editionId: edition.id, ...filter },
+        include: { pageLinks: {
+          where: { verified: true, editionFileId: edition.liveFileId ?? -1 },
+          select: { pageNumber: true, regions: true }, orderBy: { pageNumber: "asc" },
+        } },
+      }),
     ]);
     res.json({ data: { ...queries.publicIssue(edition, pages.length), pages, articles: articles.map(withoutInternals) } });
   }),

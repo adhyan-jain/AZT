@@ -12,7 +12,7 @@ const variants = {
   dark: "bg-charcoal text-white hover:bg-charcoal-light",
   danger: "border border-newspaper-red bg-paper text-newspaper-red hover:bg-red-tint",
   text: "text-newspaper-red hover:bg-red-tint",
-  link: "px-0 text-newspaper-red underline underline-offset-4 hover:text-newspaper-red-dark",
+  link: "px-0! text-newspaper-red underline underline-offset-4 hover:text-newspaper-red-dark",
 };
 
 export type ButtonVariant = keyof typeof variants;

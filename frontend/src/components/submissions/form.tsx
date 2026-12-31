@@ -28,8 +28,8 @@ export function FormHeading({ title, intro }: { title: string; intro?: string })
   </header>;
 }
 
-export default function SubmissionForm({ mode, article }: { mode: FormKind; article?: LinkedArticle }) {
-  const [values, setValues] = useState<Draft>({});
+export default function SubmissionForm({ mode, article, listingReference }: { mode: FormKind; article?: LinkedArticle; listingReference?: string }) {
+  const [values, setValues] = useState<Draft>(listingReference ? { listingReference } : {});
   const [files, setFiles] = useState<Partial<Record<FileField, File[]>>>({});
   const [errors, setErrors] = useState<FormErrors>({});
   const [failure, setFailure] = useState("");
@@ -40,7 +40,7 @@ export default function SubmissionForm({ mode, article }: { mode: FormKind; arti
   const startedAt = useRef(0);
   const summary = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLFormElement>(null);
-  const key = `azt:submission:${mode}:${article?.slug ?? ""}`;
+  const key = `azt:submission:${mode}:${article?.slug ?? listingReference ?? ""}`;
   const labels = copy[mode];
   const kind = mode === "NEWS" && values.kind === "EVENT" ? "EVENT" : mode;
 
@@ -48,12 +48,12 @@ export default function SubmissionForm({ mode, article }: { mode: FormKind; arti
     const frame = requestAnimationFrame(() => {
       startedAt.current = Date.now();
       try {
-        setValues(savedDraft(JSON.parse(sessionStorage.getItem(key) ?? "{}") ?? {}));
+        setValues({ ...(listingReference ? { listingReference } : {}), ...savedDraft(JSON.parse(sessionStorage.getItem(key) ?? "{}") ?? {}) });
       } catch {}
       setReady(true);
     });
     return () => cancelAnimationFrame(frame);
-  }, [key]);
+  }, [key, listingReference]);
 
   useEffect(() => {
     if (receipt || failure || Object.keys(errors).length) summary.current?.focus();

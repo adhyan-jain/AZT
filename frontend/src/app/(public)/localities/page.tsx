@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
 export default function LocalitiesRedirect() {
-  redirect("/articles");
+  redirect("/subjects?kind=PLACE");
 }

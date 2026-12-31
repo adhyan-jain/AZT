@@ -5,7 +5,8 @@ import Link from "next/link";
 import { EmptyState } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
 import { buttonClass } from "@/components/ui/button";
-import { fetchCategories, fetchCommunities, fetchRegions, fetchSearch } from "@/lib/api";
+import { fetchCategories, fetchCommunities, fetchRegions, fetchSearch, fetchSubjects } from "@/lib/api";
+import { resultHref } from "@/lib/search-highlight";
 import { formatDate } from "@/lib/issues";
 import { segments } from "@/lib/workflow";
 import type { SearchResult } from "@/types/api";
@@ -14,7 +15,7 @@ import SearchForm, { type Option, type Query } from "./SearchForm";
 
 export const metadata: Metadata = { title: "खोजें", robots: { index: false } };
 
-const keys = ["q", "type", "from", "to", "category", "community", "region", "sort", "cursor"] as const;
+const keys = ["q", "type", "from", "to", "category", "community", "region", "place", "person", "organisation", "year", "month", "sort", "cursor"] as const;
 
 async function options(load: () => Promise<{ data?: Option[] }>): Promise<Option[]> {
   try {
@@ -34,8 +35,14 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   }
   const asked = Object.keys(query).some((k) => k !== "sort" && k !== "cursor");
 
-  const [categories, communities, regions] = await Promise.all([options(fetchCategories), options(fetchCommunities), options(fetchRegions)]);
-  let found: { data: SearchResult[]; nextCursor?: string | null } | null = null;
+  const subjects = (kind: string) => options(() => fetchSubjects(`kind=${kind}`));
+  const [categories, communities, regions, people, organisations, places, topics, societies] = await Promise.all([
+    options(fetchCategories), options(fetchCommunities), options(fetchRegions), subjects("PERSON"), subjects("ORGANISATION"),
+    subjects("PLACE"), subjects("TOPIC"), subjects("COMMUNITY"),
+  ]);
+  const combine = (...groups: Option[][]) => [...new Map(groups.flat().map((item) => [item.slug, item])).values()];
+  const placesList = combine(regions, [{ id: "janakpuri", name: "जनकपुरी", slug: "janakpuri" }], places);
+  let found: { data: SearchResult[]; nextCursor?: string | null; highlights?: string[] } | null = null;
   if (asked) {
     try {
       found = await fetchSearch(new URLSearchParams(query).toString());
@@ -47,14 +54,15 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   return (
     <div className="page-wrap py-4">
       <h1 className="font-heading text-headline-story md:text-headline-lead">खोजें</h1>
-      <SearchForm query={query} categories={categories} communities={communities} regions={regions} />
+      <SearchForm key={new URLSearchParams(query).toString()} query={query} categories={combine(categories, topics)} communities={combine(communities, societies)}
+        regions={placesList} people={people} organisations={organisations} />
 
       {!asked ? (
         <p className="text-muted">नाम, समाज, मोहल्ला या किसी खबर का शब्द लिखें।</p>
       ) : !found ? (
         <LoadError message="खोज अभी नहीं हो सकी।" />
       ) : found.data.length === 0 ? (
-        <EmptyState title="कुछ नहीं मिला" text="दूसरा शब्द लिखें या छाँटना हटाएँ।">
+        <EmptyState title="कुछ नहीं मिला" text="दूसरा शब्द लिखें या फ़िल्टर हटाएँ।">
           {query.q && !query.cursor && <AnalyticsView term={query.q} />}
           <Link href="/search" className={buttonClass("secondary")}>
             सब हटाएँ
@@ -67,7 +75,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
               <li key={`${r.url}-${i}`} className="break-words py-3">
                 <p className="text-meta text-muted">{[kinds[r.type], r.editionLabel, r.pageNumber && `पृष्ठ ${r.pageNumber}`, r.date && formatDate(r.date)].filter(Boolean).join(" · ")}</p>
                 <h2 className="font-heading text-headline-list">
-                  <Link href={r.url.startsWith("/") ? r.url : "/search"} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">
+                  <Link href={resultHref(r.url, found.highlights ?? [])} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">
                     {r.title}
                   </Link>
                 </h2>

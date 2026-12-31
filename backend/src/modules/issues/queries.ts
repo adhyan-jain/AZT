@@ -54,7 +54,7 @@ export async function issuePages(fileId: number | null) {
   return prisma.editionPage.findMany({
     where: { fileId },
     orderBy: { pageNumber: "asc" },
-    select: { pageNumber: true, widthPt: true, heightPt: true, rotation: true, state: true },
+    select: { pageNumber: true, widthPt: true, heightPt: true, rotation: true, state: true, printLabel: true },
   });
 }
 

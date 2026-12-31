@@ -1,9 +1,14 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { useEffect, useId, useState } from "react";
+import { Button, buttonClass } from "@/components/ui/button";
 import { controlClass, Field, Input } from "@/components/ui/fields";
+import { fetchSearch, fetchSubjects } from "@/lib/api";
+import type { SubjectKind } from "@/lib/subjects";
+import type { SearchResult } from "@/types/api";
 
-export type Query = Partial<Record<"q" | "type" | "from" | "to" | "category" | "community" | "region" | "sort" | "cursor", string>>;
+export type Query = Partial<Record<"q" | "type" | "from" | "to" | "category" | "community" | "region" | "place" | "person" | "organisation" | "month" | "year" | "sort" | "cursor", string>>;
 export type Option = { id: string | number; name: string; slug: string };
 
 import { kinds } from "./kinds";
@@ -24,27 +29,90 @@ function Pick({ name, label, value, choices }: { name: string; label: string; va
   );
 }
 
+function NameFilter({ name, label, kind, value, options }: {
+  name: string; label: string; kind: SubjectKind; value?: string; options: Option[];
+}) {
+  const [input, setInput] = useState(value ?? "");
+  const [additional, setAdditional] = useState<Option[]>([]);
+  const list = useId();
+  useEffect(() => {
+    if (!input.trim() || options.some((item) => item.slug === input)) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      fetchSubjects(new URLSearchParams({ kind, q: input.trim() }).toString()).then(
+        ({ data }: { data: Option[] }) => { if (active) setAdditional(data); },
+        () => {},
+      );
+    }, 250);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [input, kind, options]);
+  const suggestions = new Map([...options, ...additional].map((item) => [item.slug, item]));
+  return <Field label={label}>{(p) => <>
+    <Input {...p} name={name} list={list} maxLength={150} value={input} onChange={(event) => setInput(event.target.value)} />
+    <datalist id={list}>{[...suggestions.values()].map((item) => <option value={item.slug} key={item.slug}>{item.name}</option>)}</datalist>
+  </>}</Field>;
+}
+
 /** A plain GET form, so the filters live in the URL. */
-export default function SearchForm({ query, categories, communities, regions }: { query: Query; categories: Option[]; communities: Option[]; regions: Option[] }) {
+export default function SearchForm({ query, categories, communities, regions, people, organisations }: {
+  query: Query; categories: Option[]; communities: Option[]; regions: Option[]; people: Option[]; organisations: Option[];
+}) {
+  const [q, setQ] = useState(query.q ?? "");
+  const [suggestions, setSuggestions] = useState<{ q: string; titles: string[] }>();
+  const list = useId();
+  useEffect(() => {
+    const input = q.trim();
+    if (input.length < 2 || input === query.q) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams({ ...query, q: input });
+      params.delete("cursor");
+      fetchSearch(params.toString()).then(
+        (result: { data: SearchResult[] }) => {
+          if (active) setSuggestions({ q, titles: [...new Set(result.data.map((item) => item.title))].slice(0, 6) });
+        },
+        () => {},
+      );
+    }, 300);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [q, query]);
   const choices = (all: string, list: Option[]): [string, string][] => [["", all], ...list.map((o): [string, string] => [o.slug, o.name])];
+  const janakpuri = new URLSearchParams({ ...query, q, place: "janakpuri" });
+  janakpuri.delete("region");
+  janakpuri.delete("cursor");
 
   return (
     <form action="/search" className="my-4 flex flex-col gap-3 border-y border-border-dark py-4">
       <div className="flex items-end gap-3">
         <div className="min-w-0 flex-1">
-          <Field label="शब्द">{(p) => <Input {...p} type="search" name="q" defaultValue={query.q} />}</Field>
+          <Field label="शब्द">{(p) => <Input {...p} type="search" name="q" value={q} onChange={(event) => setQ(event.target.value)} maxLength={200} list={list} />}</Field>
         </div>
         <Button type="submit">खोजें</Button>
+        <datalist id={list}>{suggestions?.q === q && suggestions.titles.map((title) => <option key={title} value={title} />)}</datalist>
       </div>
-      <details open={Object.keys(query).some((k) => k !== "q" && k !== "cursor")}>
-        <summary className="flex min-h-11 cursor-pointer items-center font-semibold">और छाँटें</summary>
+      <nav className="flex flex-wrap gap-2" aria-label="नतीजों का प्रकार">
+        {[["", "सभी"], ...Object.entries(kinds)].map(([type, label]) => {
+          const params = new URLSearchParams({ ...query, q, type });
+          params.delete("cursor");
+          return <Link key={type} href={`/search?${params}`} aria-current={(query.type ?? "") === type ? "page" : undefined}
+            className={buttonClass((query.type ?? "") === type ? "primary" : "secondary")}>{label}</Link>;
+        })}
+      </nav>
+      <input type="hidden" name="type" value={query.type ?? ""} />
+      <details open={Object.keys(query).some((k) => k !== "q" && k !== "cursor" && k !== "type")}>
+        <summary className="flex min-h-11 cursor-pointer items-center font-semibold">और फ़िल्टर</summary>
         <div className="grid gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-4">
-          <Pick name="type" label="क्या" value={query.type} choices={[["", "सब कुछ"], ...Object.entries(kinds)]} />
+          <Field label="साल">{(p) => <Input {...p} type="text" inputMode="numeric" pattern="[0-9]{4}" name="year" defaultValue={query.year} maxLength={4} />}</Field>
+          <Field label="महीना">{(p) => <Input {...p} type="month" name="month" defaultValue={query.month} />}</Field>
           <Field label="कब से">{(p) => <Input {...p} type="date" name="from" defaultValue={query.from} />}</Field>
           <Field label="कब तक">{(p) => <Input {...p} type="date" name="to" defaultValue={query.to} />}</Field>
           <Pick name="sort" label="क्रम" value={query.sort} choices={[["", "सबसे मिलते-जुलते"], ["latest", "सबसे नए"]]} />
-          <Pick name="community" label="समाज" value={query.community} choices={choices("सभी समाज", communities)} />
-          <Pick name="region" label="इलाका" value={query.region} choices={choices("सभी इलाके", regions)} />
+          <NameFilter name="community" label="समाज" kind="COMMUNITY" value={query.community} options={communities} />
+          <NameFilter name="place" label="इलाका" kind="PLACE" value={query.place ?? query.region} options={regions} />
+          <NameFilter name="person" label="व्यक्ति" kind="PERSON" value={query.person} options={people} />
+          <NameFilter name="organisation" label="संस्था" kind="ORGANISATION" value={query.organisation} options={organisations} />
+          <Link href={`/search?${janakpuri}`} className={buttonClass("secondary", "self-end")}>जनकपुरी</Link>
+          <Link href="/subjects" className={buttonClass("secondary", "self-end")}>नामों की सूची</Link>
           <Pick name="category" label="विषय" value={query.category} choices={choices("सभी विषय", categories)} />
         </div>
       </details>

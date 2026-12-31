@@ -63,6 +63,7 @@ export const CONTENT_KEYS = [
   "communityIds",
   "categoryIds",
   "tagIds",
+  "subjectIds",
 ] as const;
 
 export type Content = Pick<ArticleRevision, (typeof CONTENT_KEYS)[number]>;
@@ -81,6 +82,7 @@ export function contentOf(source: Partial<Content>): Content {
     communityIds: [...new Set(source.communityIds ?? [])].sort((a, b) => a - b),
     categoryIds: [...new Set(source.categoryIds ?? [])].sort((a, b) => a - b),
     tagIds: [...new Set(source.tagIds ?? [])].sort((a, b) => a - b),
+    subjectIds: [...new Set(source.subjectIds ?? [])].sort((a, b) => a - b),
   };
 }
 
@@ -89,7 +91,8 @@ export function contentHash(source: Content) {
   // Preserve approvals made before captions and tags were added.
   const keys = CONTENT_KEYS.filter((key) =>
     (key !== "imageCaption" || content.imageCaption !== null) &&
-    (key !== "tagIds" || content.tagIds.length > 0),
+    (key !== "tagIds" || content.tagIds.length > 0) &&
+    (key !== "subjectIds" || content.subjectIds.length > 0),
   );
   return sha256(JSON.stringify(keys.map((key) => content[key])));
 }
@@ -183,8 +186,16 @@ export async function assertNoBlockers(db: Tx, articleId: number, revision: Cont
 
 /** Copies a revision's text and tags into the columns readers and lists see. */
 export async function mirror(tx: Tx, articleId: number, revision: Content) {
-  const { regionIds, communityIds, categoryIds, tagIds, ...fields } = contentOf(revision);
-  await tx.article.update({ where: { id: articleId }, data: { ...fields, searchText: plainText(fields.content), tags: { set: tagIds.map((id) => ({ id })) } } });
+  const { regionIds, communityIds, categoryIds, tagIds, subjectIds, ...fields } = contentOf(revision);
+  const subjects = await tx.subject.findMany({ where: { OR: [
+    { id: { in: subjectIds } },
+    { kind: "PLACE", legacyId: { in: regionIds } },
+    { kind: "TOPIC", legacyId: { in: categoryIds } },
+    { kind: "COMMUNITY", legacyId: { in: communityIds } },
+  ] }, select: { id: true } });
+  await tx.article.update({ where: { id: articleId }, data: {
+    ...fields, searchText: plainText(fields.content), tags: { set: tagIds.map((id) => ({ id })) }, subjects: { set: subjects },
+  } });
 
   // A tag may have been deleted since the revision was written.
   const [regions, communities, categories] = await Promise.all([

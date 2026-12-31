@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { admin, app, prisma, resetDb } from "./helpers";
+import { clearedPages } from "@/modules/search/page-text.queries";
+import { admin, app, prisma, resetDb, signedIn } from "./helpers";
 
 beforeEach(resetDb);
 
@@ -18,7 +19,7 @@ async function issue(slug: string, publication: "UNRELEASED" | "LIVE" | "WITHDRA
     data: { title: `अंक ${slug}`, slug, publication, startDate: new Date("2026-12-13T00:00:00+05:30") },
   });
   const file = await prisma.editionFile.create({ data: { editionId: edition.id, state: "READY", name: "a.pdf", size: 1 } });
-  await prisma.editionPage.create({ data: { fileId: file.id, pageNumber: 3, state: "READY", textContent: text } });
+  await prisma.editionPage.create({ data: { fileId: file.id, pageNumber: 3, state: "READY", textContent: text, publicText: text } });
   await prisma.edition.update({ where: { id: edition.id }, data: { liveFileId: file.id } });
   return edition;
 }
@@ -82,4 +83,71 @@ describe("search", () => {
     expect([first.data.length, second.data.length, second.nextCursor]).toEqual([20, 3, null]);
     expect(new Set([...first.data, ...second.data].map((r) => r.url)).size).toBe(23);
   });
+});
+
+it("never returns raw extracted text and removes cleared text when an issue or page is withdrawn", async () => {
+  const boss = await admin();
+  const editor = await signedIn();
+  await prisma.roleGrant.create({ data: { userId: editor.user.id, permission: "edition.manage" } });
+  const other = await signedIn();
+  await prisma.roleGrant.create({ data: { userId: other.user.id, permission: "draft.edit" } });
+  const edition = await issue("proof", "LIVE", "पुराना पाठ");
+  const file = await prisma.editionFile.findFirstOrThrow({ where: { editionId: edition.id } });
+  const page = await prisma.editionPage.findUniqueOrThrow({ where: { fileId_pageNumber: { fileId: file.id, pageNumber: 3 } } });
+  await prisma.editionPage.update({ where: { id: page.id }, data: { textContent: "प्रेस का निजी पता", publicText: null } });
+  const staffPath = `/api/admin/issue-text/${edition.id}/${file.id}/3`;
+  const publicPath = "/api/issue-text/proof/3";
+  const lookup = () => app().get(publicPath);
+  const clear = { expectedVersion: edition.version, publicText: "पुस्तकालय में दीप", printLabel: "क" };
+
+  expect((await lookup()).status).toBe(404);
+  expect((await find({ q: "निजी", issue: "proof" })).data).toEqual([]);
+  expect((await app().get(staffPath).set(other.bearer)).status).toBe(404);
+  expect((await app().get(staffPath).set(editor.bearer)).status).toBe(403);
+  expect((await app().put(staffPath).set(editor.bearer).send(clear)).status).toBe(403);
+  expect((await app().get(staffPath).set(boss.bearer)).body.data.textContent).toBe("प्रेस का निजी पता");
+  const write = await app().put(staffPath).set(boss.bearer).send(clear);
+  expect(write.status).toBe(200);
+  expect((await lookup()).body.data).toEqual({ text: "पुस्तकालय में दीप", printLabel: "क" });
+  expect((await find({ q: "पुस्तकालय", issue: "proof", month: "2026-12" })).data.map((row) => row.url)).toEqual(["/digital-paper/proof?page=3"]);
+  expect((await find({ q: "पुस्तकालय", issue: "proof", month: "2026-11" })).data).toEqual([]);
+  expect((await find({ q: "निजी", issue: "proof" })).data).toEqual([]);
+
+  await prisma.edition.update({ where: { id: edition.id }, data: { publication: "WITHDRAWN" } });
+  expect((await lookup()).status).toBe(404);
+  expect((await find({ q: "पुस्तकालय" })).data).toEqual([]);
+  await prisma.edition.update({ where: { id: edition.id }, data: { publication: "LIVE" } });
+  expect((await app().put(staffPath).set(boss.bearer).send({ ...clear, publicText: null, expectedVersion: write.body.data.version })).status).toBe(200);
+  expect((await lookup()).status).toBe(404);
+  expect((await find({ q: "पुस्तकालय" })).data).toEqual([]);
+});
+
+it("measures the cleared-page query on generated issues and pages", async () => {
+  await prisma.$executeRaw`
+    INSERT INTO "Edition" (title, slug, publication, "startDate")
+    SELECT 'नमूना अंक', 'plan-' || n, 'LIVE', TIMESTAMP '2026-01-01' + n * INTERVAL '1 day'
+    FROM generate_series(1, 200) AS n`;
+  await prisma.$executeRaw`
+    INSERT INTO "EditionFile" ("editionId", name, size, state, "updatedAt")
+    SELECT id, 'sample.pdf', 1, 'READY', CURRENT_TIMESTAMP FROM "Edition" WHERE slug LIKE 'plan-%'`;
+  await prisma.$executeRaw`
+    UPDATE "Edition" e SET "liveFileId" = f.id FROM "EditionFile" f WHERE f."editionId" = e.id AND e.slug LIKE 'plan-%'`;
+  await prisma.$executeRaw`
+    INSERT INTO "EditionPage" ("fileId", "pageNumber", "publicText", "textContent", state)
+    SELECT e."liveFileId", n, CASE WHEN n % 8 = 0 THEN 'पुस्तकालय' WHEN n % 2 = 0 THEN 'पाठ' END, 'कच्चा पाठ', 'READY'
+    FROM "Edition" e CROSS JOIN generate_series(1, 24) AS n WHERE e.slug LIKE 'plan-%'`;
+  const plan = await prisma.$queryRaw<{ "QUERY PLAN": [{
+    "Planning Time": number; "Execution Time": number;
+    Plan: { "Actual Rows": number; "Shared Hit Blocks": number; "Shared Read Blocks": number };
+  }] }[]>`
+    EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
+    SELECT e.id, e.title, e.slug, COALESCE(e."startDate", e."createdAt") AS date, p."pageNumber", p."publicText" AS body
+    ${clearedPages} AND p."publicText" ILIKE ANY(${["%पुस्तकालय%"]})
+    ORDER BY date DESC, e.id, p."pageNumber" LIMIT 21`;
+  const result = plan[0]["QUERY PLAN"][0];
+  console.info("Cleared-page search (200 issues, 4800 pages, 2400 cleared, 600 matches)", {
+    planningMs: result["Planning Time"], executionMs: result["Execution Time"],
+    rows: result.Plan["Actual Rows"], hitBlocks: result.Plan["Shared Hit Blocks"], readBlocks: result.Plan["Shared Read Blocks"],
+  });
+  expect(result.Plan["Actual Rows"]).toBe(21);
 });

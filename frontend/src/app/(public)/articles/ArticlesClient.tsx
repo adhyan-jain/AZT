@@ -1,6 +1,7 @@
 "use client";
 
 import { Search, SlidersHorizontal } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Breadcrumb, SectionTitle } from "@/components/azt/heading";
@@ -10,6 +11,7 @@ import StoryItem from "@/components/azt/story-item";
 import NewsFiltersModal, { type NewsDatePreset, type NewsFilterState, presetLabels } from "@/components/NewsFiltersModal";
 import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
+import { janakpuriSearch } from "@/lib/subjects";
 import { Input } from "@/components/ui/fields";
 import { fetchArticles, fetchCategories, fetchCommunities, fetchRegions } from "@/lib/api";
 import { fuzzySearch } from "@/lib/fuzzySearch";
@@ -270,7 +272,7 @@ export default function ArticlesClient() {
       <div className="mt-3 flex flex-col gap-2">
         {chipRows.map(
           (row) =>
-            row.items.length > 0 && (
+            (row.items.length > 0 || row.key === "regionIds") && (
               <div key={row.key} role="group" aria-label={row.label} className="flex flex-wrap items-center gap-2">
                 <span className="w-14 text-meta font-semibold text-muted">{row.label}</span>
                 {row.items.map((item) => (
@@ -278,6 +280,9 @@ export default function ArticlesClient() {
                     {item.name}
                   </FilterChip>
                 ))}
+                {row.key === "regionIds" && !row.items.some((item) => item.slug === "janakpuri") && (
+                  <Link className="inline-flex min-h-11 items-center px-3 underline" href={janakpuriSearch}>जनकपुरी</Link>
+                )}
               </div>
             ),
         )}
