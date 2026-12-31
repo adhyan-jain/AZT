@@ -114,7 +114,7 @@ export const annotationInput = z.strictObject({
   expectedVersion, revisionId: id, field: annotationFields, quote: nfc(5000).pipe(z.string().min(1)).optional(),
   kind: z.enum(["COMMENT", "SUGGESTION"]), text: note, replacement: nfc(5000).optional(), blocking: z.boolean().optional(),
 }).refine((v) => v.kind === "SUGGESTION" ? v.replacement !== undefined : v.replacement === undefined && !v.blocking);
-export const decisionInput = z.strictObject({ expectedVersion, state: z.enum(["ACCEPTED", "REJECTED", "RESOLVED"]) });
+export const decisionInput = z.strictObject({ expectedVersion, state: z.enum(["ACCEPTED", "REJECTED", "RESOLVED", "OBSOLETE"]) });
 
 export const bulkInput = z.strictObject({
   items: z.array(z.strictObject({ id, expectedVersion })).min(1).max(30),

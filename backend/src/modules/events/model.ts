@@ -85,8 +85,20 @@ export const visibleEntries: Prisma.EventEntryWhereInput = {
   redactedAt: null, duplicateOfId: null, state: { in: [...occupiedStates] },
   OR: [{ isMinor: false }, { guardianConsentAt: { not: null }, guardianConsentVersion: { not: null } }],
 };
-export const resultConsent: Prisma.EventEntryWhereInput = { ...visibleEntries, publishResultConsentAt: { not: null } };
-export const photoConsent: Prisma.EventEntryWhereInput = { ...visibleEntries, publishPhotoConsentAt: { not: null } };
+const unexpiredPublicationConsent = (now: Date): Prisma.EventEntryWhereInput => ({
+  OR: [
+    { publicationConsentVersion: { not: null }, publicationConsentExpiresAt: { gt: now } },
+    { isMinor: false, publicationConsentVersion: null, publicationConsentExpiresAt: null },
+  ],
+});
+export const resultConsent = (now = clock.now()): Prisma.EventEntryWhereInput => ({
+  ...visibleEntries, publishResultConsentAt: { not: null, lte: now }, resultConsentRevokedAt: null,
+  AND: [unexpiredPublicationConsent(now)],
+});
+export const photoConsent = (now = clock.now()): Prisma.EventEntryWhereInput => ({
+  ...visibleEntries, publishPhotoConsentAt: { not: null, lte: now }, photoConsentRevokedAt: null,
+  AND: [unexpiredPublicationConsent(now)],
+});
 export const hasResult: Prisma.EventEntryWhereInput = { OR: [{ resultRank: { not: null } }, { resultText: { not: null } }] };
 
 export function registrationBlock(event: Event, now = clock.now()) {
@@ -136,7 +148,9 @@ export const minorOnDate = (entry: Pick<EventEntry, "dateOfBirth" | "isMinor">, 
 
 export const receiptSelect = {
   id: true, eventId: true, redactedAt: true, codeHash: true, state: true, publishResultConsentAt: true,
-  publishPhotoConsentAt: true, event: { select: { title: true, slug: true } },
+  publishPhotoConsentAt: true, isMinor: true, publicationConsentExpiresAt: true,
+  publicationConsentVersion: true,
+  resultConsentRevokedAt: true, photoConsentRevokedAt: true, event: { select: { title: true, slug: true } },
 } satisfies Prisma.EventEntrySelect;
 
 export async function authenticateEntry(tx: Tx, input: { reference: string; code: string; website?: string }) {
@@ -153,14 +167,30 @@ export async function authenticateEntry(tx: Tx, input: { reference: string; code
   return entry;
 }
 
-export const receipt = (entry: Prisma.EventEntryGetPayload<{ select: typeof receiptSelect }>) => ({
-  event: entry.event,
-  state: entry.state,
-  publishResultConsent: entry.publishResultConsentAt !== null,
-  publishPhotoConsent: entry.publishPhotoConsentAt !== null,
-  canWithdraw: ENTRY_TRANSITIONS[entry.state].includes("WITHDRAWN"),
-});
+export function receipt(entry: Prisma.EventEntryGetPayload<{ select: typeof receiptSelect }>) {
+  const current = entry.publicationConsentExpiresAt && entry.publicationConsentVersion
+    ? entry.publicationConsentExpiresAt > clock.now()
+    : !entry.isMinor && !entry.publicationConsentVersion && !entry.publicationConsentExpiresAt;
+  return {
+    event: entry.event,
+    state: entry.state,
+    publishResultConsent: current && entry.publishResultConsentAt !== null && !entry.resultConsentRevokedAt,
+    publishPhotoConsent: current && entry.publishPhotoConsentAt !== null && !entry.photoConsentRevokedAt,
+    canWithdraw: ENTRY_TRANSITIONS[entry.state].includes("WITHDRAWN"),
+  };
+}
 
 export const assetUrl = (slug: string, assetId: string) => `/api/events/${encodeURIComponent(slug)}/media/${assetId}`;
 export const staffAssetUrl = (id: number, assetId: string) => `/api/admin/events/${id}/media/${assetId}`;
 export const assetKey = (id: string) => `events/${id}.webp`;
+
+export function redactedEntry(entry: EventEntry, now: Date) {
+  const to = ENTRY_TRANSITIONS[entry.state].includes("WITHDRAWN") ? "WITHDRAWN" : entry.state;
+  return {
+    state: to, participantName: "", identityName: "", reference: `redacted-${entry.id}`, codeHash: "0".repeat(64),
+    locality: "", dateOfBirth: null, ageBandId: null, isMinor: false, phone: null, email: null, guardianName: null,
+    guardianPhone: null, guardianConsentAt: null, guardianConsentVersion: null, publishResultConsentAt: null,
+    publishPhotoConsentAt: null, resultConsentRevokedAt: entry.resultConsentRevokedAt ?? now,
+    photoConsentRevokedAt: entry.photoConsentRevokedAt ?? now, note: null, resultRank: null, resultText: null, resultCleared: false, redactedAt: now,
+  };
+}

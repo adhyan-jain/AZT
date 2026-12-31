@@ -33,7 +33,7 @@ export type Assignment = {
   id: number; userId: number; role?: StoryAssignmentRole; dueAt?: string | null; note?: string | null;
   user: StaffOption & { status: string };
 };
-export type AnnotationState = "OPEN" | "ACCEPTED" | "REJECTED" | "RESOLVED";
+export type AnnotationState = "OPEN" | "ACCEPTED" | "REJECTED" | "RESOLVED" | "OBSOLETE";
 export type Annotation = {
   id: number; revisionId: Id; kind: "COMMENT" | "SUGGESTION"; state: AnnotationState; field: string;
   quote?: string | null; text: string; replacement?: string | null; blocking: boolean; author: { name?: string | null };
@@ -54,13 +54,17 @@ export type AdminEdition = {
   fileId?: Id | null;
   /** What readers get now; null unless the issue is live. */
   liveFileId?: Id | null;
+  liveCoverPage?: number | null;
   blockers?: Blocker[];
   allowedActions?: AllowedActions;
   assignments?: Assignment[];
   needsOwner?: boolean;
   deniedActions?: Record<string, string>;
-  approval?: { fileId?: Id | null; valid?: boolean } | null;
+  takedown?: { pages: number; clips: number; searchPages: number; legacyCopies: number } | null;
+  approval?: { fileId?: Id | null; valid?: boolean; stories?: IssueStory[] | null; storyCount?: number } | null;
 };
+
+export type IssueStory = { id: Id; revisionId: Id; expectedVersion: number };
 
 export type RevisionState = "DRAFT" | "IN_REVIEW" | "CHANGES_REQUESTED" | "APPROVED" | "REJECTED" | "SCHEDULED" | "RELEASED" | "SUPERSEDED";
 

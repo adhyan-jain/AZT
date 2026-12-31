@@ -35,6 +35,7 @@ These routes require an active staff session with MFA satisfied. Permissions in 
 | POST /users/invitations | user.manage | `{email,roleKey,scopeType,scopeId?,reason}`. Returns 201 `{data: {id,token,expiresAt}}`. Expires after seven days and revokes earlier pending invitations to the same address. Copy the token from this response. Replaying the idempotency key returns 409. |
 | DELETE /users/invitations/:id | user.manage | Revokes a pending invitation and returns `{ok: true}`. |
 | POST /users/:id/reset-mfa | user.manage | `{reason}`. Removes TOTP and recovery codes and revokes all sessions. Returns `{ok: true}`. |
+| POST /users/:id/recovery | ADMIN with recent authentication | `{reason}` → 201 `{data:{token,expiresAt}}`. The new 30-minute link replaces the previous link for an active password account. Copy it when issued. An idempotency replay returns 409. |
 | POST /users/:id/revoke-sessions | user.manage | `{reason}`. Revokes all sessions. Returns `{ok: true}`. |
 | GET /users/:id/access-history?cursor= | user.manage | `{data: [{id,occurredAt,action,actorEmail,reason,diff}], nextCursor}`. User audit events, newest first, 50 per page. The cursor is opaque and null after the last page. |
 | GET /users/:id/work-transfer | user.manage and assignment rights on all affected work | `{data:{stories,editions,people:[{id,name}]}}`. Counts open work and lists active replacements eligible for every assignment. |
@@ -47,6 +48,8 @@ Delegated managers cannot modify ADMINs or their own grants. To delegate a prese
 - `GET /auth/invitations/:token` returns `{data: {email,roleLabelHi,expiresAt,hasAccount}}`. The route allows 50 lookups per IP in 15 minutes. Unknown, used, revoked and expired invitations return 404.
 - `POST /auth/invitations/accept` takes `{token,name?,password?}` and returns the login response and session cookie. New accounts need a password of at least 12 characters and at most 72 UTF-8 bytes. They start ACTIVE as VIEWER, receive the invitation's grant and retain an unverified email.
 - Existing password accounts authenticate with their current password. Existing Google-only accounts accept using a signed-in session for the invited address. A suspended or deactivated account cannot accept. Each invitation can be used once and the inviter must still hold authority to delegate the role, including global user.manage and role.manage if the inviter is not an active ADMIN.
+
+`POST /auth/recovery` accepts `{token,password}` from the password recovery page. The page reads the token from the URL fragment. An expired, consumed or superseded link returns 404. A successful replacement revokes the account's sessions and preserves its MFA enrollment.
 
 ### Settings writes
 
@@ -63,7 +66,7 @@ Delegated managers cannot modify ADMINs or their own grants. To delegate a prese
 | Candidate | NEEDS_REVIEW -> VERIFIED -> DRAFT_CREATED or LINKED; NEEDS_REVIEW or VERIFIED -> EXCLUDED, SPLIT or MERGED; EXCLUDED or VERIFIED -> NEEDS_REVIEW (reopen, reason) |
 
 ## Files and pages
-Private bucket keys: `editions/{editionId}/files/{fileId}/source.pdf`, `.../pages/{n}/preview.jpg`, `.../pages/{n}/thumb.jpg`. Keys and signed URLs never appear in public responses. The API streams every asset after checking access on each request, so withdrawal is immediate. Range requests work for PDFs. Public assets: `Cache-Control: public, max-age=60, must-revalidate` with ETag (a browser or proxy may keep a copy for up to 60 s after withdrawal). Staff-only assets: `private, no-store`.
+Private bucket keys include `editions/{editionId}/files/{fileId}/source.pdf`, `.../pages/{n}/preview.jpg` and `.../pages/{n}/thumb.jpg`. Keys and signed URLs stay private. The API checks access on every asset request, including conditional and range requests. Public assets use `Cache-Control: no-store` with an ETag. Staff assets use `private, no-store`.
 
 | Method and path | Permission | Notes |
 |---|---|---|
@@ -79,9 +82,11 @@ Private bucket keys: `editions/{editionId}/files/{fileId}/source.pdf`, `.../page
 | POST /edition-files/:id/complete | file.manage | checks size, checksum and type signature, moves to CHECKING and enqueues `edition.prepare` |
 | POST /edition-files/:id/cancel, /retry | file.manage | |
 | GET /edition-files/:id/pdf, /pages/:n/preview, /pages/:n/thumb | scoped edition access | staff preview of a validated PDF, including a replacement for a LIVE issue; `private, no-store`; Range for the PDF |
+| POST /edition-files/:id/preview-link | scoped edition access | `{kind:"pdf"}` or `{kind:"preview" \| "thumb",page}` → `{data:{url,expiresAt}}`. Valid for five minutes and bound to the requesting session and exact asset. |
+| GET /edition-files/:id/preview-link | scoped edition access | Open the returned URL in the same signed-in session. Expired tickets and inaccessible files return 404. |
 | POST /editions/:id/cover | file.manage | `{pageNumber, expectedVersion}`; defaults to page 1; the page must exist in the file awaiting approval (`fileId` above), and that file must be READY |
 | POST /editions/:id/approve | approval.grant | `{fileId, sha256, clearedWholeFile: true, expectedVersion}`; the approval binds to file hash, dates and cover; changing any of them voids it |
-| POST /editions/:id/release | publication.publish | needs a valid approval; sets LIVE and `releasedAt`. On a LIVE issue it releases a newly approved file or cover as a correction (also needs publication.correct) |
+| POST /editions/:id/release | publication.publish | Needs a valid approval and sets LIVE with `releasedAt`. A correction also requires publication.correct. The approve and release requests can both include `stories:[{id,revisionId,expectedVersion}]`. Approval binds the selected copies and hashes. Release requires the exact selection and publishes the PDF and those stories in one transaction. |
 | POST /editions/:id/withdraw | publication.withdraw | `{reason}`; PDF, pages, page text and search results stop at once |
 | GET /editions, /editions/:slug, /editions/current | public | LIVE only; never file keys, notes or approval data |
 | GET /editions/:slug/pages/:n/preview, /thumb, /editions/:slug/pdf, /editions/:slug/cover | public if LIVE, else revision.view | streamed |
@@ -168,6 +173,8 @@ Queue filters are `q` (working title, author, body or summary), `state`, `mine=t
 Annotation fields are `title,excerpt,content,author,imageAlt,imageCredit,imageCaption`. Acceptance uses the normal versioned draft save. A missing or ambiguous quote, changed whole field, or superseded base revision returns 409. An open blocking suggestion stops approval with an `OPEN_SUGGESTIONS` blocker containing `count`. Review notes and assignments are staff-only.
 
 The public list reads the released copy, including legacy rows marked published without revision pointers. Captions follow the live revision and change on release of a correction. Withdrawal returns HTTP 410 on the website and API without the title or text. HTML is sanitised on write and again on render. A page link to an unreleased issue is omitted from public responses. Other approval blockers cover missing title, missing body, missing alt text and unverified page links, with `code,message,messageHi`.
+
+Story withdrawal also blocks linked public print files and their page images, clips and cleared search text. The issue record can stay in the archive with `printAvailable:false`. A corrected upload can replace the blocked file after approval. The staff story impact route and issue detail show counts before removal. Copies previously downloaded or served from legacy object URLs require separate follow-up.
 
 ## Search
 `GET /search` accepts `q`, `type` (story, issue, page, person, organisation, place, topic, community, event or directory), `from`, `to`, `year` (YYYY), `month` (YYYY-MM), `person`, `organisation`, `category`, `community`, `place`, `region`, `sort` and `cursor`. Names in the filters use slugs. `issue` limits results to pages or, with `type=story`, to stories from one issue slug. The response is `{data:[{type,title,snippet,matches,url,date,editionLabel?,pageNumber?}],highlights,nextCursor}`. `matches` is `[[start,end]]` into `snippet`. `highlights` contains spellings for marking source text.
@@ -338,6 +345,7 @@ All routes below `/admin` require a live staff session and satisfied MFA. Dashbo
 | GET /admin/restore | Per tab | `kind=story\|issue\|event\|media`, `page`. Returns scoped `{data,next}` with impact, dates, current version, desk link and a direct action when available. Stories require `revision.view` and editing, purge or publication rights. Issues require issue access and publication rights. Events use `event.manage`, media uses `site.manage`. |
 | POST /articles/:id/release | publication.publish | The existing route also accepts `{restore:true,expectedVersion}` for a withdrawn story. It republishes the previously released and approved revision after checking its content and release blockers. A legacy story without such a revision needs approval in the story desk. |
 | GET /admin/operations | ops.manage | Settings, day usage, typed flag keys, worker heartbeats, cache size and sample time, database-recorded storage bytes and counts of unknown sizes by prefix, backup status, and an empty provider list. Database sizes can omit legacy files and generated issue derivatives. |
+| GET /admin/operations/retention | ops.manage | Dry run. Returns `{data:{submissions,entries,minors}}` with eligible counts at the time of the request. |
 | GET /admin/operations/jobs | ops.manage | `state,kind,before`. Returns `{data,before,counts}`. Includes safe error summaries and age in seconds, excludes payloads and private paths. |
 | POST /admin/operations/jobs/:id/:action | ops.manage | `retry` or `cancel`, body `{confirmation}` with the job ID as text. Only dead jobs can change state through this route. A retry requeues the same job and clears its attempts. |
 | GET /admin/operations/orphans | ops.manage | `after` cursor. Returns `{data:[{name,createdAt}],after}`. Lists old unreferenced media records, followed by media objects without a record. A storage page may be empty with another cursor. |

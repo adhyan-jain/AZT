@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RevisionState } from "@/generated/prisma/client";
 import { runDueJobs } from "@/jobs/runner";
@@ -286,12 +287,29 @@ describe("scheduled release", () => {
     const s = await scheduled(boss);
     const cancelled = await scheduled(boss);
     await act(boss, cancelled.id, "unschedule");
+    expect((await row(cancelled.id)).workingRevision?.state).toBe("APPROVED");
     await runAt(1);
     expect((await row(s.id)).publication).toBe("UNRELEASED");
     await runAt(3);
     expect((await row(s.id)).publication).toBe("LIVE");
     expect((await row(cancelled.id)).publication).toBe("UNRELEASED");
     expect(await prisma.auditEvent.count({ where: { action: "article.release", resourceId: String(s.id), actorId: null } })).toBe(1);
+  });
+
+  it("blocks execution when only the requester's scheduling grant was revoked", async () => {
+    const boss = await admin();
+    const publisher = await signedIn();
+    const grant = await prisma.roleGrant.create({ data: { userId: publisher.user.id, permission: "publication.schedule" } });
+    await prisma.roleGrant.create({ data: { userId: publisher.user.id, permission: "publication.publish" } });
+    await prisma.roleGrant.create({ data: { userId: publisher.user.id, permission: "revision.view" } });
+    const item = await scheduled(boss, publisher);
+    await prisma.roleGrant.update({ where: { id: grant.id }, data: { revokedAt: clock.now() } });
+    await runAt(3);
+    expect(await row(item.id)).toMatchObject({ publication: "UNRELEASED", workingRevision: { state: "APPROVED" } });
+    expect(await prisma.job.findFirst({ where: { type: "article.release" } })).toMatchObject({ status: "CANCELLED" });
+    expect(await prisma.outboxEvent.count({
+      where: { type: "article.schedule.blocked", aggregateId: String(item.id) },
+    })).toBe(1);
   });
 
   it("checks permission, text and blockers again when the time comes", async () => {
@@ -314,6 +332,41 @@ describe("scheduled release", () => {
       expect(after.workingRevision!.reviewReason).toMatch(reason);
     }
   });
+
+  it("blocks a scheduled release when an attached image's rights expire", async () => {
+    const boss = await admin();
+    const name = `${randomUUID()}.webp`;
+    const featuredImage = `/api/media/${name}`;
+    await prisma.mediaAsset.create({ data: { name, objectName: name, rightsExpiresAt: new Date(inHours(2)) } });
+    const s = await story(boss, { featuredImage, imageAlt: "पुस्तकालय" });
+    await act(boss, s.id, "submit");
+    await act(boss, s.id, "approve");
+    await act(boss, s.id, "schedule", { publishAt: inHours(1) });
+    await runAt(3);
+    expect(await row(s.id)).toMatchObject({ publication: "UNRELEASED", workingRevision: { state: "APPROVED" } });
+  });
+});
+
+it("hides a private issue and its pages from a story editor outside the issue scope", async () => {
+  const boss = await admin();
+  const editor = await signedIn();
+  const category = await prisma.category.create({ data: { name: "परीक्षण विषय", slug: "scoped-page-test" } });
+  await prisma.roleGrant.createMany({ data: [
+    { userId: editor.user.id, permission: "draft.create" },
+    { userId: editor.user.id, permission: "article.classify" },
+    { userId: editor.user.id, permission: "revision.view", scopeType: "CATEGORY", scopeId: String(category.id) },
+  ] });
+  const hidden = await printedIssue("UNRELEASED");
+  const s = await story(boss, { categoryIds: [category.id] });
+  const link = () => put(editor, `/api/articles/${s.id}/pages`, {
+    expectedVersion: s.version, links: [{ editionFileId: hidden.file.id, pageNumber: 1 }],
+  });
+  expect((await link()).status).toBe(404);
+  expect((await post(editor, "/api/articles", { ...TEXT, editionId: hidden.edition.id })).status).toBe(404);
+  await prisma.roleGrant.create({ data: {
+    userId: editor.user.id, permission: "file.manage", scopeType: "EDITION", scopeId: String(hidden.edition.id),
+  } });
+  expect((await link()).status).toBe(200);
 });
 
 describe("what readers can reach", () => {

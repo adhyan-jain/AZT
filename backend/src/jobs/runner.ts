@@ -1,3 +1,4 @@
+import { log } from "@/lib/logger";
 import prisma from "@/utils/prisma";
 import { closeDeadImports } from "./imports";
 import { releaseDueArticles } from "@/modules/stories/schedule";
@@ -55,9 +56,8 @@ export function startJobRunner() {
   const tick = async () => {
     try {
       await runDueJobs(true);
-    } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error("job runner:", error);
+    } catch {
+      log("error", "jobs.poll.failed");
     }
     setTimeout(tick, POLL_MS).unref();
   };

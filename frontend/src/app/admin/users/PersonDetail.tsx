@@ -16,6 +16,7 @@ type Props = {
   catalog: Catalog;
   self: boolean;
   manageRole: boolean;
+  onRecovery?: () => void;
   onChange: (change: Change) => void;
   onSaved: (message: string) => Promise<void>;
   version: number;
@@ -33,7 +34,7 @@ const transitions: Record<Status, (keyof typeof transitionLabels)[]> = {
   DEACTIVATED: ["ACTIVE"],
 };
 
-export default function PersonDetail({ person, catalog, self, manageRole, onChange, onSaved, version }: Props) {
+export default function PersonDetail({ person, catalog, self, manageRole, onRecovery, onChange, onSaved, version }: Props) {
   const [editingRole, setEditingRole] = useState(false);
   const [roleBusy, setRoleBusy] = useState(false);
   const member = person.name || person.email;
@@ -87,6 +88,10 @@ export default function PersonDetail({ person, catalog, self, manageRole, onChan
             हर जगह लॉगआउट करें
           </Button>
         </div>
+        {onRecovery && !self && person.status === "ACTIVE" && <details>
+          <summary className="flex min-h-11 cursor-pointer items-center">और विकल्प</summary>
+          <Button variant="secondary" onClick={onRecovery}>पासवर्ड बदलने का लिंक बनाएँ</Button>
+        </details>}
       </section>
 
       <section aria-labelledby="grants" className="space-y-3 border-t border-border-dark pt-5">

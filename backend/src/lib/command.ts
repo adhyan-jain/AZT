@@ -46,6 +46,18 @@ export async function writeAudit(db: Tx, actorId: number | null, correlationId: 
   return event;
 }
 
+export async function writeChange(db: Tx, actorId: number | null, correlationId: string, audit: AuditEntry) {
+  await writeAudit(db, actorId, correlationId, audit);
+  await db.outboxEvent.create({
+    data: {
+      type: audit.action,
+      aggregateType: audit.resourceType,
+      aggregateId: String(audit.resourceId ?? ""),
+      payload: { actorId, correlationId },
+    },
+  });
+}
+
 /**
  * One write: idempotency check, the work, its audit row and outbox row, all in
  * one transaction. `authorize` runs before work or returning a stored response.
@@ -86,17 +98,7 @@ export async function runCommand<T, A = undefined>(
       return stored.response as T;
     }
     const { result, audit, auditActorId = actorId } = await work(tx, authorized);
-    if (audit) {
-      await writeAudit(tx, auditActorId, ctx.correlationId, audit);
-      await tx.outboxEvent.create({
-        data: {
-          type: audit.action,
-          aggregateType: audit.resourceType,
-          aggregateId: String(audit.resourceId ?? ""),
-          payload: { actorId: auditActorId, correlationId: ctx.correlationId },
-        },
-      });
-    }
+    if (audit) await writeChange(tx, auditActorId, ctx.correlationId, audit);
     if (id && !command.once) {
       await tx.idempotencyKey.update({
         where: { actorId_command_key: id },

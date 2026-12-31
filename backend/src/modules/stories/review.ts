@@ -1,6 +1,8 @@
 import { clock } from "@/lib/clock";
 import type { CommandContext } from "@/lib/command";
 import { ApiError } from "@/lib/errors";
+import { ANNOTATION_TRANSITIONS } from "@/lib/machines/story";
+import { assertTransition } from "@/lib/machines/transition";
 import type { SessionInfo } from "@/modules/auth/session";
 import { applyDraft, need, storyCommand } from "./commands";
 import { annotationInput, decisionInput, draftInput } from "./schemas";
@@ -41,7 +43,8 @@ export function decideAnnotation(session: SessionInfo, id: number, annotationId:
   }, async (tx, article, actor) => {
     const annotation = await tx.revisionAnnotation.findFirst({ where: { id: annotationId, revision: { articleId: id } } });
     if (!annotation) throw missing();
-    if (annotation.state !== "OPEN" || (annotation.kind === "COMMENT" && input.state !== "RESOLVED")) {
+    assertTransition(ANNOTATION_TRANSITIONS, annotation.state, input.state);
+    if (annotation.kind === "COMMENT" && input.state !== "RESOLVED") {
       throw new ApiError("ILLEGAL_TRANSITION");
     }
     if (input.state === "ACCEPTED") {

@@ -73,7 +73,7 @@ function TaxonomyFields({ event }: { event?: StaffEvent }) {
   }, [retry]);
 
   if (error) return <Notice tone="error" action={
-    <Button variant="secondary" onClick={() => { setError(false); setRetry((n) => n + 1); }}>फिर कोशिश करें</Button>
+    <Button variant="secondary" onClick={() => { setError(false); setRetry((n) => n + 1); }}>दोबारा कोशिश करें</Button>
   }>समुदाय और क्षेत्र लोड नहीं हो सके।</Notice>;
   if (!options) return <p role="status">समुदाय और क्षेत्र लोड हो रहे हैं…</p>;
 

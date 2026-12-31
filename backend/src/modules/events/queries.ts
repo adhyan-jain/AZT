@@ -1,3 +1,4 @@
+import { publicStoryWhere } from "@/modules/stories/model";
 import type { Prisma } from "@/generated/prisma/client";
 import { assertCan } from "@/lib/authorise";
 import { clock } from "@/lib/clock";
@@ -59,19 +60,19 @@ export async function eventBySlug(slug: string) {
   return event;
 }
 
-const approvedPhoto: Prisma.EventPhotoWhereInput = {
-  cleared: true, entries: { every: photoConsent },
-};
+const approvedPhoto = (): Prisma.EventPhotoWhereInput => ({
+  cleared: true, entries: { every: photoConsent() },
+});
 
 export async function detailPublic(slug: string) {
   const event = await prisma.event.findFirst({
     where: { ...publicEvent, slug },
     include: {
       ...eventRelations,
-      story: { select: { slug: true, title: true, isPublished: true } },
+      story: { where: publicStoryWhere, select: { slug: true, title: true } },
       entries: {
         where: {
-          AND: [hasResult, resultConsent],
+          AND: [hasResult, resultConsent()],
           resultCleared: true,
           event: { ...publicEvent, resultsApprovedAt: { not: null } },
         },
@@ -79,7 +80,7 @@ export async function detailPublic(slug: string) {
         select: { participantName: true, ageBand: { select: { label: true } }, resultRank: true, locality: true },
       },
       photos: {
-        where: { ...approvedPhoto, event: { ...publicEvent, galleryApprovedAt: { not: null } } },
+        where: { ...approvedPhoto(), event: { ...publicEvent, galleryApprovedAt: { not: null } } },
         orderBy: [{ order: "asc" }, { id: "asc" }],
         select: { assetId: true, caption: true, credit: true, altText: true },
       },
@@ -102,7 +103,7 @@ export async function detailPublic(slug: string) {
     },
     communities: event.communities.map(({ name, slug }) => ({ name, slug })),
     regions: event.regions.map(({ name, slug }) => ({ name, slug })),
-    story: event.story?.isPublished ? { slug: event.story.slug, title: event.story.title } : null,
+    story: event.story,
     ageBands: event.ageBands.map(({ id, label, minAge, maxAge, capacity }) => ({
       label, minAge, maxAge, ...(capacity === null ? {} : { seatsLeft: Math.max(0, capacity - (used.byBand.get(id) ?? 0)) }),
     })),
@@ -173,7 +174,7 @@ export async function publicMedia(slug: string, assetId: string) {
       id: assetId, event: { ...publicEvent, slug },
       OR: [
         { kind: "COVER", coverOf: { ...publicEvent, slug } },
-        { kind: "GALLERY", photo: { ...approvedPhoto, event: { ...publicEvent, slug, galleryApprovedAt: { not: null } } } },
+        { kind: "GALLERY", photo: { ...approvedPhoto(), event: { ...publicEvent, slug, galleryApprovedAt: { not: null } } } },
       ],
     },
     select: { id: true },

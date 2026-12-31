@@ -1,13 +1,13 @@
 import { cache } from "react";
 import { unstable_rethrow } from "next/navigation";
+import { fetchBackend } from "./backend-fetch";
 import { ApiError, errorStatus } from "./api";
 import type { SiteContent, StaticPage } from "./site-content";
 
 export const pathPart = (value: string) => encodeURIComponent(decodeURIComponent(value));
 
 export async function readSite<T>(path = ""): Promise<T> {
-  const base = typeof window === "undefined" ? process.env.BACKEND_URL || "http://localhost:4000" : "";
-  const response = await fetch(`${base}/api/site${path}`, { cache: "no-store" });
+  const response = await fetchBackend(`/api/site${path}`, { cache: "no-store" });
   if (!response.ok) throw new ApiError("सामग्री लोड नहीं हो सकी।", response.status);
   return (await response.json()).data;
 }

@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { ZodError } from "zod";
 import { Prisma } from "@/generated/prisma/client";
+import { log } from "@/lib/logger";
 import { ApiError } from "@/lib/errors";
 
 export function notFound(req: Request, res: Response, next: NextFunction) {
@@ -25,12 +26,10 @@ function toApiError(err: any): ApiError {
 }
 
 export function errorHandler(err: any, req: Request, res: Response, next: NextFunction) {
-  if (res.headersSent) return next(err);
+  if (res.headersSent) return next(new ApiError("INTERNAL"));
   const apiError = toApiError(err);
   if (apiError.code === "INTERNAL") {
-    // The message can quote submitted values, so only the kind of error and where it happened are kept.
-    const frames = String(err?.stack ?? "").split("\n").filter((line) => /^\s+at /.test(line)).slice(0, 8);
-    console.error([`API request failed: ${req.method} ${req.baseUrl}${req.route?.path ?? ""} ${err?.name ?? "Error"} ${err?.code ?? ""}`, ...frames].join("\n"));
+    log("error", "api.request.failed", { method: req.method, route: req.baseUrl + (req.route?.path ?? ""), code: apiError.code });
   }
   res.status(apiError.status).json(apiError.toBody());
 }

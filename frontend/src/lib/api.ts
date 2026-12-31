@@ -1,18 +1,15 @@
+import { fetchBackend } from "./backend-fetch.ts";
 import { loginPath } from "./next-path";
-
-// The browser stays same-origin (next.config.ts rewrites /api); server components call the backend directly.
-const API_ROOT = typeof window === "undefined" ? process.env.BACKEND_URL || "http://localhost:4000" : "";
-const API_BASE = `${API_ROOT}/api`;
 
 /** Anything that can be withdrawn is read with no-store, so it disappears at once. */
 async function read(path: string) {
-  const res = await fetch(`${API_BASE}${path}`, { cache: "no-store" });
+  const res = await fetchBackend(`/api${path}`, { cache: "no-store" });
   if (!res.ok) throw new ApiError(`Request failed (${res.status})`, res.status);
   return res.json();
 }
 
 async function taxonomy(path: string) {
-  const res = await fetch(`${API_BASE}${path}`, { next: { revalidate: 60 } });
+  const res = await fetchBackend(`/api${path}`, { next: { revalidate: 60 } });
   if (!res.ok) throw new ApiError(`Request failed (${res.status})`, res.status);
   return res.json();
 }
@@ -30,7 +27,7 @@ export const fetchListings = (query: string) => read(`/directory/listings?${quer
 export const fetchListing = (slug: string) => read(`/directory/listings/${segment(slug)}`);
 export const fetchSubjects = (query: string) => read(`/subjects?${query}`);
 export async function fetchSubject(kind: string, slug: string, page: string) {
-  const res = await fetch(`${API_BASE}/subjects/${kind}/${segment(slug)}?${new URLSearchParams({ page })}`, { cache: "no-store", redirect: "manual" });
+  const res = await fetchBackend(`/api/subjects/${kind}/${segment(slug)}?${new URLSearchParams({ page })}`, { cache: "no-store", redirect: "manual" });
   if (res.status === 308) return { redirect: res.headers.get("location") };
   if (!res.ok) throw new ApiError(`Request failed (${res.status})`, res.status);
   return res.json();
@@ -56,6 +53,7 @@ export const getPdfUrl = getImageUrl;
 
 // --- Authenticated client: httpOnly session cookie plus a CSRF header on writes ---
 
+export const sessionExpiredEvent = "azt-session-expired";
 let csrf = "";
 export const setCsrf = (token: string) => {
   csrf = token;
@@ -123,6 +121,7 @@ async function refreshCsrf() {
 }
 
 export type RequestOptions = {
+  idempotencyKey?: string;
   signal?: AbortSignal;
   anonymous?: boolean;
   /** Keep the page on an MFA error, for work that must not be lost. */
@@ -134,6 +133,7 @@ async function apiRequest<T>(method: string, path: string, data?: unknown, optio
   if (write && !options.anonymous && !csrf && !/^\/api\/auth\/(login|register|google|invitations\/accept)$/.test(path)) await refreshCsrf();
   const raw = data instanceof FormData || data instanceof Blob;
   const headers: Record<string, string> = {};
+  if (write && options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
   if (write && !options.anonymous && csrf) headers["X-CSRF-Token"] = csrf;
   if (data instanceof Blob) headers["Content-Type"] = "application/octet-stream";
   else if (write && !raw) headers["Content-Type"] = "application/json";
@@ -150,6 +150,9 @@ async function apiRequest<T>(method: string, path: string, data?: unknown, optio
   if (res.ok) return body as T;
 
   const error = toError(res.status, body);
+  if (!options.anonymous && res.status === 401 && !path.startsWith("/api/auth/")) {
+    window.dispatchEvent(new Event(sessionExpiredEvent));
+  }
   const details = error.details as { requires?: string } | undefined;
   if (details?.requires === "reauth") {
     if (retry !== "reauth" && path !== "/api/auth/reauth") {
@@ -157,7 +160,8 @@ async function apiRequest<T>(method: string, path: string, data?: unknown, optio
       if (pending) return pending;
     }
   } else if (needsMfa(error)) {
-    if (!options.stay) window.location.assign(loginPath("/login/mfa", window.location.pathname + window.location.search));
+    if (window.location.pathname.startsWith("/admin")) window.dispatchEvent(new Event(sessionExpiredEvent));
+    else if (!options.stay) window.location.assign(loginPath("/login/mfa", window.location.pathname + window.location.search));
   } else if (write && !options.anonymous && res.status === 403 && retry === "none") {
     // Another tab may have signed in again, which changes the token.
     const old = csrf;

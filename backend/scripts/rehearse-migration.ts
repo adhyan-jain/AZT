@@ -7,14 +7,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { assertLocalEnv } from "../src/lib/envGuard";
+import { localPostgres, restoreBackup } from "./local-postgres";
 import { allowedActions } from "../src/policy";
 
 /** First migration that is not part of the legacy schema. */
 const FIRST_NEW = "20261231000000_identity_operations";
+const HARDENING = "20261231210000_hardening";
 const root = path.resolve(__dirname, "..");
 const migrations = path.join(root, "prisma", "migrations");
 const schema = path.join(root, "prisma", "schema.prisma");
@@ -27,11 +28,11 @@ const prisma = (url: string, args: string[]) =>
   }).toString();
 
 /** A throwaway prisma folder holding only the legacy migrations. */
-function legacySchema(): { dir: string; schema: string } {
-  const dir = mkdtempSync(path.join(tmpdir(), "azt-legacy-"));
+function schemaBefore(migration: string): { dir: string; schema: string } {
+  const dir = mkdtempSync(path.join(root, "prisma", ".azt-legacy-"));
   cpSync(schema, path.join(dir, "schema.prisma"));
   for (const name of readdirSync(migrations)) {
-    if (name < FIRST_NEW || name === "migration_lock.toml") {
+    if (name < migration || name === "migration_lock.toml") {
       cpSync(path.join(migrations, name), path.join(dir, "migrations", name), { recursive: true });
     }
   }
@@ -51,7 +52,7 @@ const SEED = [
     ('परीक्षण अंक दो', 'परीक्षण-अंक-2', NULL, NULL, NULL, NULL, NULL, ${at})`,
   `INSERT INTO "Article" (title, slug, excerpt, content, "pdfPageNumber", "isPublished", "isHighlighted", standalone, author, score, "editionId", "createdAt", "updatedAt") VALUES
     ('गाँव में नया पुस्तकालय', 'ganv-pustakalay', 'सार', E'पहली पंक्ति\\nदूसरी पंक्ति — क्षत्रिय, श्रृंखला', 3, true, true, false, 'काल्पनिक लेखक', 7, (SELECT min(id) FROM "Edition"), ${at}, ${at}),
-    ('अधूरा मसौदा', 'अधूरा-मसौदा', NULL, NULL, NULL, false, false, false, NULL, 0, (SELECT max(id) FROM "Edition"), ${at}, ${at}),
+    ('अधूरा मसौदा', 'अधूरा-मसौदा', NULL, NULL, 9, false, false, false, NULL, 0, (SELECT max(id) FROM "Edition"), ${at}, ${at}),
     ('स्वतंत्र लेख', 'swatantra-lekh', '', 'विषय', NULL, true, false, true, NULL, -1, NULL, ${at}, ${at})`,
   `INSERT INTO "Region" (name, slug) VALUES ('उत्तर क्षेत्र', 'uttar'), ('दक्षिण क्षेत्र', 'dakshin')`,
   `INSERT INTO "Community" (name, slug) VALUES ('काल्पनिक समाज', 'samaj')`,
@@ -98,7 +99,8 @@ async function rehearse(serverUrl: string, run: number) {
   url.pathname = `/${name}`;
   const server = new PrismaClient({ datasourceUrl: serverUrl });
   await server.$executeRawUnsafe(`CREATE DATABASE ${name}`);
-  const legacy = legacySchema();
+  const legacy = schemaBefore(FIRST_NEW);
+  const beforeHardening = schemaBefore(HARDENING);
   const db = new PrismaClient({ datasourceUrl: url.href });
   try {
     prisma(url.href, ["migrate", "deploy", "--schema", legacy.schema]);
@@ -106,8 +108,29 @@ async function rehearse(serverUrl: string, run: number) {
     const columns = await legacyColumns(db);
     assert.ok(!columns.User.includes("status"), "legacy database already has new columns");
     const before = await snapshot(db, columns);
+    const dump = path.join(legacy.dir, "before.dump");
+    const restoreName = `azt_restore_rehearsal_${process.pid}_${run}`;
+    localPostgres()("pg_dump", ["--format=custom", "--file", dump], name);
+    restoreBackup(dump, restoreName);
+    const restoredUrl = new URL(serverUrl);
+    restoredUrl.pathname = `/${restoreName}`;
+    const restored = new PrismaClient({ datasourceUrl: restoredUrl.href });
+    try {
+      assert.deepEqual(await snapshot(restored, columns), before);
+    } finally {
+      await restored.$disconnect();
+      localPostgres()("dropdb", [restoreName]);
+    }
 
     // Close pooled connections so no cached plan survives the schema change.
+    await db.$disconnect();
+    prisma(url.href, ["migrate", "deploy", "--schema", beforeHardening.schema]);
+    const edition = await db.$queryRaw<{ id: number }[]>`SELECT id FROM "Edition" WHERE slug = 'parikshan-ank-1'`;
+    const [file] = await db.$queryRaw<{ id: number }[]>`
+      INSERT INTO "EditionFile" ("editionId", name, size, state, "updatedAt")
+      VALUES (${edition[0].id}, 'fixture.pdf', 500, 'READY', ${new Date("2026-07-01")}) RETURNING id`;
+    await db.$executeRaw`INSERT INTO "EditionPage" ("fileId", "pageNumber", state) VALUES (${file.id}, 3, 'READY')`;
+    await db.$executeRaw`UPDATE "Edition" SET "liveFileId" = ${file.id} WHERE id = ${edition[0].id}`;
     await db.$disconnect();
     prisma(url.href, ["migrate", "deploy"]);
     // The directory migration adds this one locality; nothing else in a legacy table may differ.
@@ -132,7 +155,7 @@ async function rehearse(serverUrl: string, run: number) {
     }
     assert.ok(editions.some((e) => e.publication === "LIVE"), "seed has no legacy issue with a PDF");
 
-    const articles = await db.article.findMany({ include: { revisions: true } });
+    const articles = await db.article.findMany({ include: { revisions: true, pageLinks: true } });
     for (const article of articles) {
       assert.equal(article.revisions.length, 1, `article ${article.id}`);
       const [revision] = article.revisions;
@@ -143,6 +166,22 @@ async function rehearse(serverUrl: string, run: number) {
       assert.equal(revision.content, article.content);
     }
     assert.ok(articles.some((a) => a.publication === "LIVE") && articles.some((a) => a.publication !== "LIVE"));
+
+    const backfilled = articles.find(({ slug }) => slug === "ganv-pustakalay")!;
+    assert.equal(backfilled.pageLinks.length, 1);
+    assert.equal(backfilled.pageLinks[0].editionFileId, file.id);
+    assert.equal(backfilled.pageLinks[0].pageNumber, 3);
+    assert.equal(backfilled.pageLinks[0].verified, false);
+    const reverseMapping = articles.map(({ id, slug, pdfPageNumber, editionId, workingRevisionId, pageLinks }) => ({
+      articleId: id, slug, legacyEditionId: editionId, legacyPageNumber: pdfPageNumber, revisionId: workingRevisionId,
+      sources: pageLinks.map(({ editionFileId, pageNumber }) => ({ editionFileId, pageNumber })),
+    }));
+    const missingSources = await db.article.findMany({
+      where: { pdfPageNumber: { gt: 0 }, pageLinks: { none: {} } },
+      select: { id: true, editionId: true, pdfPageNumber: true },
+    });
+    assert.deepEqual(missingSources.map(({ pdfPageNumber }) => pdfPageNumber), [9]);
+    console.log(JSON.stringify({ run, reverseMapping, missingSources }));
 
     // The migrated database must match schema.prisma exactly.
     prisma(url.href, ["migrate", "diff", "--from-url", url.href, "--to-schema-datamodel", schema, "--exit-code"]);
@@ -157,11 +196,13 @@ async function rehearse(serverUrl: string, run: number) {
     await server.$executeRawUnsafe(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
     await server.$disconnect();
     rmSync(legacy.dir, { recursive: true, force: true });
+    rmSync(beforeHardening.dir, { recursive: true, force: true });
   }
 }
 
 async function main() {
   assertLocalEnv(process.env);
+  process.umask(0o077);
   const serverUrl = process.env.DATABASE_URL!;
   const first = await rehearse(serverUrl, 1);
   const second = await rehearse(serverUrl, 2);
@@ -169,7 +210,7 @@ async function main() {
   console.log("Migration rehearsal passed twice: legacy rows, ids, slugs and checksums unchanged.");
 }
 
-main().catch((err) => {
-  console.error(err.stdout?.toString() ?? "", err.stderr?.toString() || err);
+main().catch(() => {
+  console.error("Migration or restore rehearsal failed.");
   process.exit(1);
 });

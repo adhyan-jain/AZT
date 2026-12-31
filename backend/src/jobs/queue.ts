@@ -66,10 +66,12 @@ export async function heartbeat(db: Db, id: number, workerId: string): Promise<b
   return count === 1;
 }
 
-export async function complete(db: Db, id: number, workerId: string): Promise<boolean> {
+export async function complete(db: Db, id: number, workerId: string, cancelledReason?: string): Promise<boolean> {
+  const now = clock.now();
   const { count } = await db.job.updateMany({
-    where: held(id, workerId),
-    data: { status: "SUCCEEDED", leaseUntil: null, finishedAt: clock.now() },
+    where: { ...held(id, workerId), leaseUntil: { gt: now } },
+    data: { status: cancelledReason ? "CANCELLED" : "SUCCEEDED", leasedBy: null, leaseUntil: null,
+      finishedAt: now, lastError: cancelledReason ?? null },
   });
   return count === 1;
 }

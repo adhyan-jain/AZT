@@ -1,3 +1,5 @@
+import { log } from "@/lib/logger";
+import { jobHealth } from "./queries";
 import { z } from "zod";
 import type { Job } from "@/generated/prisma/client";
 import { clock } from "@/lib/clock";
@@ -10,6 +12,7 @@ import prisma from "@/utils/prisma";
 import { authorizeJob } from "./commands";
 import { lockOrphan, oldObject, removeObject } from "./orphans";
 import { mediaName } from "./schemas";
+import { privacyRetention, retainPrivateData } from "./retention";
 import { editorialDate } from "./settings";
 
 const purge = "operations.media.purge";
@@ -39,7 +42,9 @@ export function purgeMedia(job: Job, worker: string, storage = { inspect: oldObj
       if (asset) await tx.mediaAsset.update({ where: { name }, data: { purgedAt: clock.now(), revokedAt: clock.now(), version: { increment: 1 } } });
       removed = !!asset || etags.some(Boolean);
     }
-    if (!await complete(tx, job.id, worker)) throw new ApiError("CONFLICT");
+    if (!await complete(tx, job.id, worker, allowed ? undefined : "काम माँगने वाले की अनुमति अब नहीं है।")) {
+      throw new ApiError("CONFLICT");
+    }
     return { result: removed, audit: { action: removed ? purge : `${purge}.skipped`, resourceType: "Media", resourceId: name } };
   });
 }
@@ -77,21 +82,26 @@ let pulseAt = 0;
 export async function runOperations(worker: string, maintain: boolean) {
   const now = clock.now();
   if (maintain && (!pulseAt || +now < pulseAt || +now - pulseAt >= 60_000)) {
-    const dedupeKey = `${retention}:${editorialDate(now)}`;
+    const day = editorialDate(now);
     await runCommand({ name: "operations.heartbeat", actorId: null, input: {}, ctx: { correlationId: worker },
       authorize: async () => authorizeJob() }, async (tx) => {
       await tx.workerStatus.upsert({ where: { kind: "api" }, create: { kind: "api", heartbeatAt: now }, update: { heartbeatAt: now } });
-      await tx.job.createMany({ data: { type: retention, dedupeKey, createdAt: now, updatedAt: now, runAfter: now }, skipDuplicates: true });
+      await tx.job.createMany({ data: [retention, privacyRetention].map((type) => ({
+        type, dedupeKey: `${type}:${day}`, createdAt: now, updatedAt: now, runAfter: now,
+      })), skipDuplicates: true });
       return { result: null, audit: null };
     });
     pulseAt = +now;
+    const health = await jobHealth(prisma);
+    if (health.staleJobs || health.overduePublications || health.missedPublications) log("warn", "jobs.check.overdue", health);
   }
   await recordDeadJobs();
   for (;;) {
-    const job = await claim(prisma, [purge, retention], worker);
+    const job = await claim(prisma, [purge, retention, privacyRetention], worker);
     if (!job) return;
     try {
       if (job.type === purge) await purgeMedia(job, worker);
+      else if (job.type === privacyRetention) await retainPrivateData(job.id, worker);
       else await runCommand({ name: retention, actorId: null, ctx: { correlationId: `job-${job.id}` }, input: {},
         authorize: async () => authorizeJob() }, async (tx) => {
         if (!await complete(tx, job.id, worker)) throw new ApiError("CONFLICT");

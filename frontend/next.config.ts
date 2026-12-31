@@ -41,6 +41,13 @@ const nextConfig: NextConfig = {
       ],
     },
     {
+      source: "/recover",
+      headers: [
+        { key: "Cache-Control", value: "private, no-store" },
+        { key: "Referrer-Policy", value: "no-referrer" },
+      ],
+    },
+    {
       source: "/admin/:path*",
       headers: [
         { key: "Cache-Control", value: "private, no-store" },

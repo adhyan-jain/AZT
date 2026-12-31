@@ -1,5 +1,6 @@
 import type { MediaAsset, Prisma } from "@/generated/prisma/client";
 import { clock } from "@/lib/clock";
+import type { Tx } from "@/lib/command";
 import { storyAccessWhere } from "@/modules/stories/access";
 import type { UserActor } from "@/policy";
 import prisma from "@/utils/prisma";
@@ -16,26 +17,45 @@ export function publicAsset(asset: MediaAsset | null, now = clock.now()) {
   return { url: imageUrl(name), caption, credit, alt, focalX, focalY };
 }
 
+export function publicObjectUrl(value: string | null | undefined) {
+  if (!value) return null;
+  try {
+    const url = new URL(value.replace(/&amp;/gi, "&"), "https://allzonetimes.com");
+    const protectedQuery = [...url.searchParams.keys()].some((key) =>
+      /^(?:x-amz-|x-goog-|awsaccesskeyid$|signature$|sig$|(?:access[_-]?)?token$)/i.test(key));
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !protectedQuery ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 const mediaPattern = /\/api\/media\/([0-9a-f-]{36}\.(?:webp|mp4|vtt|pdf))(?![\w.])/g;
 export const mediaNames = (value: string) => [...value.matchAll(mediaPattern)].map((match) => match[1]);
+
+export async function blockedMedia(db: Tx, names: string[]) {
+  const [assets, versions] = await Promise.all([
+    db.mediaAsset.findMany({ where: { name: { in: names }, NOT: visibleMedia() }, select: { name: true } }),
+    db.mediaVersion.findMany({ where: { objectName: { in: names } }, select: { objectName: true, assetName: true } }),
+  ]);
+  return new Set([...assets.map(({ name }) => name),
+    ...versions.filter((v) => v.objectName !== v.assetName).map((v) => v.objectName)]);
+}
 
 export async function filterMedia<T extends { featuredImage?: string | null; content?: string | null }>(
   rows: T[], isPublic: (row: T) => boolean = () => true,
 ): Promise<T[]> {
   const names = [...new Set(rows.filter(isPublic).flatMap(({ featuredImage, content }) => mediaNames(`${featuredImage ?? ""} ${content ?? ""}`)))];
-  if (!names.length) return rows;
-  const [blockedAssets, privateVersions] = await Promise.all([
-    prisma.mediaAsset.findMany({ where: { name: { in: names }, NOT: visibleMedia() }, select: { name: true } }),
-    prisma.mediaVersion.findMany({ where: { objectName: { in: names } }, select: { objectName: true, assetName: true } }),
-  ]);
-  const blocked = new Set([...blockedAssets.map((asset) => asset.name),
-    ...privateVersions.filter((v) => v.objectName !== v.assetName).map((v) => v.objectName)]);
-  if (!blocked.size) return rows;
+  const blocked = names.length ? await blockedMedia(prisma, names) : new Set<string>();
   return rows.map((row) => isPublic(row) ? ({
     ...row,
-    featuredImage: mediaNames(row.featuredImage ?? "").some((name) => blocked.has(name)) ? null : row.featuredImage,
-    content: row.content?.replace(/<img\b[^>]*>|<a\b[^>]*>/gi, (tag) =>
-      mediaNames(tag).some((name) => blocked.has(name)) ? (/^<a\b/i.test(tag) ? "<a>" : "") : tag)
+    featuredImage: mediaNames(row.featuredImage ?? "").some((name) => blocked.has(name))
+      ? null : publicObjectUrl(row.featuredImage),
+    content: row.content?.replace(/<img\b[^>]*>|<a\b[^>]*>/gi, (tag) => {
+      const url = /\s(?:src|href)=(["'])(.*?)\1/i.exec(tag)?.[2];
+      const protectedUrl = url && !/^(?:mailto|tel):/i.test(url) && !publicObjectUrl(url);
+      return mediaNames(tag).some((name) => blocked.has(name)) || protectedUrl
+        ? (/^<a\b/i.test(tag) ? "<a>" : "") : tag;
+    })
       .replace(mediaPattern, (url, name: string) => blocked.has(name) ? "" : url) ?? row.content,
   }) : row);
 }

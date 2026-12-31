@@ -27,12 +27,12 @@ const shortcuts = [
   { key: "4", label: "New Story", href: "/admin/articles/new" },
 ] as const;
 
-function Rows({ rows }: { rows: Count["rows"] }) {
+function Rows({ rows, names }: { rows: Count["rows"]; names?: boolean }) {
   return <ul className="divide-y divide-border">
     {rows.map((row, i) => <li key={`${row.href}-${row.id}-${i}`}>
       <Link href={row.href} className="-mx-2 flex min-h-12 items-center gap-3 rounded-control px-2 py-2 hover:bg-cream">
         <span className="min-w-0 flex-1 font-medium wrap-anywhere">{row.title}</span>
-        <span className="shrink-0 text-meta text-muted">{row.date ? dateText(row.date) : kinds.find(([path]) => row.href.startsWith(path))?.[1]}</span>
+        <span className="shrink-0 text-meta text-muted">{names ? "नाम जाँचें" : row.date ? dateText(row.date) : kinds.find(([path]) => row.href.startsWith(path))?.[1]}</span>
       </Link>
     </li>)}
   </ul>;
@@ -50,7 +50,7 @@ function Lists({ titles, blocks }: { titles: Record<string, string>; blocks: Das
         <p>{dateText(data.start!)} से {dateText(new Date(+new Date(data.end!) - 1).toISOString())} का अंक अभी नहीं जोड़ा गया है।</p>
         <Link href="/admin/editions/new" className={buttonClass("secondary")}>अंक अपलोड करें</Link>
       </>}
-      {!!data?.rows.length && data.count > 0 && <Rows rows={data.rows} />}
+      {!!data?.rows.length && data.count > 0 && <Rows rows={data.rows} names={key === "names"} />}
       {data && data.count > data.rows.length && key !== "jobs" && <p className="text-meta text-muted">और {numberText(data.count - data.rows.length)} बाकी</p>}
     </Panel>;
   });
@@ -110,7 +110,7 @@ export default function AdminHome() {
                   <span className="block text-meta text-muted">{actionLabel(row.action)}, {actorLabel(row)}, {timeText(row.occurredAt)}</span>
                 </Link></li>)}
               </ul>
-              <Link href="/admin/changes" className="inline-flex min-h-11 items-center underline">सभी बदलाव देखें</Link>
+              <Link href="/admin/changes" className="inline-flex min-h-11 items-center underline">बदलाव देखें</Link>
             </>}
           </Panel>}
         </div>

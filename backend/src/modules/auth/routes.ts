@@ -8,6 +8,8 @@ import { authenticate, optionalAuthenticate, requireMfa } from "@/middleware/aut
 import * as commands from "./commands";
 import * as queries from "./queries";
 import { clearSessionCookie, csrfToken, setSessionCookie } from "./session";
+import { redeemRecovery } from "./recovery";
+import { sha256 } from "@/lib/crypto";
 import { idParam } from "./schemas";
 
 const WINDOW_MS = 15 * 60 * 1000;
@@ -29,7 +31,7 @@ export function authRouter() {
   const invitationLookup = limitRequests("invitation-lookup", 50, { windowMs: WINDOW_MS });
   const invitationAttempt = limitRequests("invitation-accept", 10, {
     ...attemptOptions,
-    keyGenerator: (req) => typeof req.body?.token === "string" ? req.body.token : "",
+    keyGenerator: (req) => typeof req.body?.token === "string" ? sha256(req.body.token) : "",
   });
 
   const signIn = (command: typeof commands.login, status = 200) =>
@@ -49,6 +51,11 @@ export function authRouter() {
     const result = await acceptInvitation(req.body, commandContext(req), req.header("user-agent"), req.auth);
     setSessionCookie(res, result.token);
     res.json(result);
+  }));
+
+  router.post("/recovery", limitRequests("auth-recovery", 15, { windowMs: WINDOW_MS }), asyncHandler(async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    res.json(await redeemRecovery(req.body, commandContext(req)));
   }));
 
   router.get("/me", authenticate, (req, res) => {

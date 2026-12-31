@@ -1,3 +1,4 @@
+import { takedownImpact } from "./takedown";
 import { currentSubject, subjectPath } from "@/modules/taxonomy/subjects.queries";
 import { filterMedia } from "@/modules/media/queries";
 import { z } from "zod";
@@ -15,7 +16,7 @@ import { queueQuery } from "./schemas";
 const DEFAULT_LIMIT = 12;
 
 const include = {
-  edition: true,
+  edition: { include: { files: { where: { publicBlockedAt: { not: null } }, select: { id: true } } } },
   tags: true,
   regions: { include: { region: true } },
   communities: { include: { community: true } },
@@ -48,13 +49,13 @@ function serialize(article: Prisma.ArticleGetPayload<{ include: typeof include }
   return {
     ...withoutInternals(rest),
     // Readers learn nothing about an issue that is not live.
-    edition: issue ? publicIssue(issue) : null,
+    edition: issue ? publicIssue(issue, 0, issue.files.some(({ id }) => id === issue.liveFileId)) : null,
     ...(issue || staff ? {} : { editionId: null, pdfPageNumber: null }),
     regions: regions.map((r) => r.region),
     communities: communities.map((c) => c.community),
     categories: categories.map((c) => c.category),
     pages: pageLinks
-      .filter(({ verified, editionFile: f }) => verified && f.edition.publication === "LIVE" && f.edition.liveFileId === f.id)
+      .filter(({ verified, editionFile: f }) => verified && !f.publicBlockedAt && f.edition.publication === "LIVE" && f.edition.liveFileId === f.id)
       .map(({ pageNumber, regions, editionFile }) => ({
         editionSlug: editionFile.edition.slug,
         editionTitle: editionFile.edition.title,
@@ -205,7 +206,7 @@ export async function queue(actor: UserActor, query: unknown) {
     data: rows.slice(0, size).map((a) => ({
       id: a.id, slug: a.slug, title: a.workingRevision!.title, state: a.workingRevision!.state,
       publication: a.publication, author: a.workingRevision!.author, updatedAt: a.updatedAt,
-      version: a.version, deletedAt: a.deletedAt,
+      version: a.version, revisionId: a.workingRevision!.id, deletedAt: a.deletedAt,
       assignments: a.assignments,
       needsOwner: a.assignments.some((x) => x.user.status !== "ACTIVE"),
       allowedActions: STAFF_ACTIONS.filter((permission) => can(actor, permission, storyResource(a)).allowed),
@@ -236,13 +237,14 @@ async function loadForStaff(actor: UserActor, id: number) {
 
 export async function storyImpact(actor: UserActor, id: number) {
   const { article } = await loadForStaff(actor, id);
-  const [revisions, annotations, references] = await Promise.all([
+  const [revisions, annotations, references, takedown] = await Promise.all([
     prisma.articleRevision.count({ where: { articleId: id } }),
     prisma.revisionAnnotation.count({ where: { revision: { articleId: id } } }),
     removalReferences(prisma, id),
+    takedownImpact(prisma, article),
   ]);
   const eligibleAt = purgeAfter(article.deletedAt);
-  return { revisions, annotations, ...references, pages: article.pageLinks.length, purgeAfter: eligibleAt,
+  return { revisions, annotations, takedown, ...references, pages: article.pageLinks.length, purgeAfter: eligibleAt,
     retentionPending: !!eligibleAt && eligibleAt > clock.now(), assignments: article.assignments.length,
     released: article.publication !== "UNRELEASED" || !!article.liveRevisionId || !!article.releasedAt || article.isPublished };
 }

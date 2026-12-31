@@ -52,7 +52,7 @@ export async function jobs(db: Tx, filter: z.infer<typeof jobFilter>) {
 }
 
 export async function operations(db: Tx) {
-  const [config, usage, workers, storage, backup] = await Promise.all([
+  const [config, usage, workers, storage, backup, health] = await Promise.all([
     settings(db),
     db.extractionUsage.findUnique({ where: { date: new Date(editorialDate(clock.now())) } }),
     db.workerStatus.findMany({ orderBy: { kind: "asc" } }),
@@ -68,11 +68,40 @@ export async function operations(db: Tx) {
         COUNT(*) FILTER (WHERE v.size IS NULL)
         FROM "MediaAsset" a LEFT JOIN "MediaVersion" v ON v."assetName" = a.name WHERE a."purgedAt" IS NULL`,
     backupStatus(),
+    jobHealth(db),
   ]);
-  return { config, checkedAt: Date.now(), usedToday: usage?.pages ?? 0, featureFlags, backup, aiProviders: [],
+  return { config, checkedAt: +clock.now(), health, usedToday: usage?.pages ?? 0, featureFlags, backup, aiProviders: [],
     workers: workers.map(({ cacheBytes, ...worker }) => ({ ...worker, cacheBytes: cacheBytes === null ? null : Number(cacheBytes) })),
     storage: storage.map(({ prefix, bytes, unknown }) => ({ prefix, bytes: Number(bytes), unknown: Number(unknown) })),
   };
 }
 
 export const orphans = (db: Tx, after: unknown) => orphanReport(db, z.union([mediaName, z.literal("storage"), z.string().regex(/^storage:[^\u0000]{1,1000}$/u)]).optional().parse(after) ?? null);
+
+export async function jobHealth(db: Tx) {
+  const now = clock.now();
+  const overdue = new Date(+now - 5 * 60_000);
+  const [staleJobs, overduePublications, missed] = await Promise.all([
+    db.job.count({ where: { status: "RUNNING", OR: [{ leaseUntil: { lte: now } }, { leaseUntil: null }] } }),
+    db.job.count({ where: {
+      type: { in: ["article.release", "site.activate"] }, status: { in: ["QUEUED", "RUNNING"] }, runAfter: { lte: overdue },
+    } }),
+    db.$queryRaw<{ count: number }[]>`
+      SELECT (
+        (SELECT count(*) FROM "ArticleRevision" r JOIN "Article" a ON a."workingRevisionId" = r.id
+          WHERE r.state = 'SCHEDULED' AND r."scheduledFor" <= ${overdue} AND a."deletedAt" IS NULL
+            AND NOT EXISTS (SELECT 1 FROM "Job" j WHERE j.type = 'article.release'
+              AND j.status IN ('QUEUED', 'RUNNING') AND j.payload->>'revisionId' = r.id::text
+              AND j.payload->>'publishAt' = to_char(r."scheduledFor", 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')))
+        +
+        (SELECT count(*) FROM "SiteRevision" r
+          LEFT JOIN "SiteDocument" d ON d.key = r."documentKey"
+          LEFT JOIN "StaticPage" p ON p.slug = r."pageSlug"
+          WHERE r.state = 'DRAFT' AND r."activateAt" <= ${overdue}
+            AND r.version = COALESCE(d.version, p.version)
+            AND NOT EXISTS (SELECT 1 FROM "Job" j WHERE j."dedupeKey" = 'site.activate:' || r.id
+              AND j.status IN ('QUEUED', 'RUNNING')))
+      )::int AS count`,
+  ]);
+  return { staleJobs, overduePublications, missedPublications: missed[0].count };
+}

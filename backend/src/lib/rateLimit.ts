@@ -1,3 +1,4 @@
+import { log } from "@/lib/logger";
 import { ipKeyGenerator, rateLimit, type Options, type Store } from "express-rate-limit";
 import prisma from "@/utils/prisma";
 import { ApiError } from "@/lib/errors";
@@ -40,7 +41,7 @@ export function limitRequests(bucket: string, limit: number, options: Partial<Op
     limit,
     standardHeaders: true,
     legacyHeaders: false,
-    logger: { error: () => console.error("Rate limit check failed"), warn: () => console.warn("Rate limit configuration warning") },
+    logger: { error: () => log("error", "rate-limit.check.failed"), warn: () => log("warn", "rate-limit.config.warning") },
     ...rest,
     keyGenerator: async (req, res) => {
       // Keep slow responses from discounting a request in the next window.

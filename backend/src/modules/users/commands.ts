@@ -65,6 +65,9 @@ export function setUserRole(session: SessionInfo, body: unknown, ctx: CommandCon
       data: { role: input.role },
       select: userFields,
     });
+    if (target.role !== input.role) {
+      await tx.passwordReset.deleteMany({ where: { OR: [{ userId: target.id }, { issuerId: target.id }] } });
+    }
     return {
       result,
       audit: {
@@ -93,6 +96,7 @@ export function setUserStatus(session: SessionInfo, body: unknown, ctx: CommandC
       select: userFields,
     });
     // Leaving or returning to ACTIVE always needs a fresh sign-in.
+    await tx.passwordReset.deleteMany({ where: { OR: [{ userId: target.id }, { issuerId: target.id }] } });
     await revokeSessions(tx, target.id);
     return {
       result,

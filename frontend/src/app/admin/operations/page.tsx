@@ -18,6 +18,7 @@ const jobTones: Record<string, Status> = { QUEUED: "scheduled", RUNNING: "proces
 const jobKinds: Record<string, string> = {
   "edition.prepare": "अंक की PDF तैयार करें", "import.page": "पन्ना पढ़ें", "import.assemble": "पढ़े पन्ने जोड़ें",
   "article.release": "खबर प्रकाशित करें", "site.activate": "वेबसाइट पर लगाएँ", "site.links": "लिंक जाँचें",
+  "privacy.retention": "पुरानी निजी जानकारी हटाएँ",
   "submission.erase-files": "पाठक की फ़ाइल हटाएँ",
   "operations.cache.prune": "अस्थायी फ़ाइलें साफ़ करें", "operations.media.purge": "पुरानी मीडिया फ़ाइल मिटाएँ", "analytics.retention": "पुराने आँकड़े हटाएँ",
 };
@@ -29,7 +30,7 @@ type Tab = (typeof tabs)[number]["value"];
 type Settings = { version: number; issueDay: number; ocrWorkers: number; cacheDays: number; cachePruneLimit: number; dailyExtractionJobs: number;
   publicAnalytics: boolean; cmsNotifications: boolean };
 type Job = { id: number; type: string; status: string; attempts: number; maxAttempts: number; ageSeconds: number; lastError: string | null };
-type Overall = { config: Settings; checkedAt: number; usedToday: number; featureFlags: Flag[];
+type Overall = { health: { staleJobs: number; overduePublications: number; missedPublications: number }; config: Settings; checkedAt: number; usedToday: number; featureFlags: Flag[];
   backup: { state: "recorded"; finishedAt: string; bytes: number } | { state: "missing" | "unavailable" };
   workers: { kind: string; heartbeatAt: string; cacheAt: string | null; cacheBytes: number | null; cacheEntries: number | null }[];
   storage: { prefix: string; bytes: number; unknown: number }[] };
@@ -177,6 +178,9 @@ function SystemStatus({ data, reload }: { data: Overall; reload: () => void }) {
     <Button variant="secondary" onClick={reload}>ताज़ा करें</Button>
     <div className="grid gap-4 xl:grid-cols-2">
       <Panel title="System Health">
+        {data.health.staleJobs > 0 && <Notice tone="warning">समय सीमा बीतने पर भी {numberText(data.health.staleJobs)} काम चल रहे हैं।</Notice>}
+        {data.health.overduePublications > 0 && <Notice tone="warning">{numberText(data.health.overduePublications)} प्रकाशन तय समय से पीछे हैं।</Notice>}
+        {data.health.missedPublications > 0 && <Notice tone="warning">{numberText(data.health.missedPublications)} प्रकाशन छूट गए। तय समय और कतार जाँचें।</Notice>}
         {data.workers.length ? <ul className="space-y-2">{data.workers.map((row) => <li key={row.kind} className="flex flex-wrap items-center justify-between gap-2">
           <span>{row.kind === "extraction" ? "पन्ने पढ़ने वाला" : "वेबसाइट के काम"}<span className="block text-meta text-muted">आखिरी बार {timeText(row.heartbeatAt)}</span></span>
           {data.checkedAt - +new Date(row.heartbeatAt) < 300_000 ? <StatusChip status="published">चल रहा है</StatusChip> : <StatusChip status="importFailed">रुका हुआ</StatusChip>}
@@ -202,12 +206,27 @@ function SystemStatus({ data, reload }: { data: Overall; reload: () => void }) {
       <Panel title="Today's Usage">
         <p>पढ़ने के लिए {numberText(data.usedToday)} पन्ने भेजे गए। एक दिन की सीमा {numberText(data.config.dailyExtractionJobs)} है।</p>
       </Panel>
+      <RetentionReport />
       <Panel title="Backups">
         <p>{data.backup.state === "recorded" ? `आखिरी बैकअप ${timeText(data.backup.finishedAt)}, ${bytes(data.backup.bytes)}`
           : data.backup.state === "missing" ? "अभी तक कोई बैकअप नहीं लिया गया।" : "बैकअप की जानकारी नहीं खुली।"}</p>
       </Panel>
     </div>
   </div>;
+}
+
+function RetentionReport() {
+  const report = useDesk<{ submissions: number; entries: number; minors: number }>(`${base}/retention`);
+  return <Panel title="Data Retention">
+    <State request={report}>{({ submissions, entries, minors }) => <>
+      <p>अगली सफ़ाई में हटने वाली निजी जानकारी</p>
+      <dl className="grid grid-cols-[1fr_auto] gap-x-3">
+        <dt>पाठक संदेश</dt><dd>{numberText(submissions)}</dd>
+        <dt>वयस्क पंजीकरण</dt><dd>{numberText(entries)}</dd>
+        <dt>बच्चों के पंजीकरण</dt><dd>{numberText(minors)}</dd>
+      </dl>
+    </>}</State>
+  </Panel>;
 }
 
 function SettingsForm({ data, reload }: { data: Overall; reload: () => void }) {

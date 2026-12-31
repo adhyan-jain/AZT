@@ -3,13 +3,16 @@ import { clock } from "@/lib/clock";
 import { ApiError } from "@/lib/errors";
 import { LISTING_TRANSITIONS } from "@/lib/machines/directory";
 import { CLOSED_SUBMISSIONS } from "@/lib/machines/submission";
-import { publicAsset } from "@/modules/media/queries";
+import { publicAsset, publicObjectUrl } from "@/modules/media/queries";
 import { mayView, submissionKindScope } from "@/modules/submissions/queries";
 import type { UserActor } from "@/policy";
 import { listingPage } from "./schemas";
 import prisma from "@/utils/prisma";
 
-export const listReleases = () => prisma.directoryRelease.findMany({ orderBy: { releaseDate: "desc" } });
+export async function listReleases() {
+  return (await prisma.directoryRelease.findMany({ orderBy: { releaseDate: "desc" } }))
+    .filter(({ pdfUrl }) => !!publicObjectUrl(pdfUrl));
+}
 
 export const listingWhere = (now: Date): Prisma.DirectoryListingWhereInput => ({
   state: "LIVE", revokedAt: null, consentAt: { lte: now }, expiresAt: { gt: now },

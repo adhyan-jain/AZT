@@ -6,6 +6,7 @@ import { claim, complete, enqueue, fail } from "@/jobs/queue";
 import type { SessionInfo } from "@/modules/auth/session";
 import { can } from "@/policy";
 import prisma from "@/utils/prisma";
+import { publicStoryWhere } from "@/modules/stories/model";
 import { publishedGalleries } from "./queries";
 import { activateScheduled, liveRevision } from "./revisions";
 import { siteSchemas } from "./schemas";
@@ -41,7 +42,7 @@ const htmlLinks = (html: unknown) => typeof html === "string" ? [...html.matchAl
 export async function checkLinks(tx: Tx) {
   const [revisions, articles, editions, events, collections, galleries, categories] = await Promise.all([
     tx.siteRevision.findMany({ where: liveRevision(), select: { documentKey: true, pageSlug: true, payload: true } }),
-    tx.article.findMany({ where: { isPublished: true }, select: { slug: true, content: true } }),
+    tx.article.findMany({ where: publicStoryWhere, select: { slug: true, content: true } }),
     tx.edition.findMany({ where: { publication: "LIVE" }, select: { slug: true } }),
     tx.event.findMany({ where: { deletedAt: null, state: { in: ["PUBLISHED", "POSTPONED", "CANCELLED", "COMPLETED"] } }, select: { slug: true } }),
     tx.collection.findMany({ where: { hidden: false }, select: { slug: true, type: true } }),
@@ -85,11 +86,11 @@ export async function runSiteJobs(worker: string) {
         assertCan({ type: "job", permissions: ["schedule.execute"] }, "schedule.execute");
         const user = job.createdById && await tx.user.findUnique({ where: { id: job.createdById }, include: { grants: true } });
         const decision = user && { ...user, type: "user" as const, mfaPending: false };
-        let result: { id: number } | undefined;
-        if (decision) {
-          if (can(decision, "site.manage").allowed) result = await tx.siteLinkCheck.create({ data: { ...await checkLinks(tx), createdAt: clock.now() } });
-        }
-        if (!(await complete(tx, job.id, worker))) throw new Error("lease lost");
+        const allowed = decision && can(decision, "site.manage").allowed;
+        const result = allowed
+          ? await tx.siteLinkCheck.create({ data: { ...await checkLinks(tx), createdAt: clock.now() } })
+          : null;
+        if (!(await complete(tx, job.id, worker, allowed ? undefined : "काम माँगने वाले की अनुमति अब नहीं है।"))) throw new Error("lease lost");
         return { result: null, audit: { action: result ? "site.links.complete" : "site.links.skipped", resourceType: "SiteLinkCheck", resourceId: result?.id } };
       });
     } catch {

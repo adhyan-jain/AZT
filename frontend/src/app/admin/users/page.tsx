@@ -27,7 +27,7 @@ export default function AdminUsersPage() {
   const [status, setStatus] = useState("all");
   const [role, setRole] = useState("all");
   const [selected, setSelected] = useState<Id | null>(null);
-  const [dialog, setDialog] = useState<"invite" | "promote" | null>(null);
+  const [dialog, setDialog] = useState<"invite" | "promote" | "recovery" | null>(null);
   const [dialogBusy, setDialogBusy] = useState(false);
   const [link, setLink] = useState<InviteLink | null>(null);
   const [change, setChange] = useState<Change | null>(null);
@@ -151,7 +151,18 @@ export default function AdminUsersPage() {
         <div tabIndex={-1} ref={detailHeading}>
           <Button className="mb-3" variant="link" onClick={() => setSelected(null)}>लोगों की सूची</Button>
           <PersonDetail key={current.id} person={current} catalog={catalog} self={String(current.id) === String(me?.id)}
-            manageRole={canSetRole} onChange={ask} onSaved={saved} version={version} />
+            manageRole={canSetRole} onRecovery={me?.role === "ADMIN" ? () => ask({
+              title: "पासवर्ड बदलने का लिंक बनाएँ",
+              text: "यह लिंक 30 मिनट में खत्म हो जाएगा। इसे खाते वाले व्यक्ति को दें।",
+              label: "लिंक बनाएँ",
+              run: async (reason) => {
+                const { data } = await api.post<{ data: { token: string; expiresAt: string } }>(
+                  `/api/users/${current.id}/recovery`, { reason });
+                opener.current = changeOpener.current;
+                setLink({ url: `${window.location.origin}/recover#${data.token}`, expiresAt: data.expiresAt });
+                setDialog("recovery");
+              },
+            }) : undefined} onChange={ask} onSaved={saved} version={version} />
         </div>
       ) : snapshot && catalog && (
         <div className="space-y-5">
@@ -201,12 +212,12 @@ export default function AdminUsersPage() {
 
       <Dialog open={!!dialog} onOpenChange={(open) => { if (!open && !dialogBusy) closeDialog(); }}>
         {dialog && (
-          <DialogContent title={dialog === "promote" ? "व्यवस्थापक बनाएँ" : link ? "निमंत्रण तैयार है" : "निमंत्रण बनाएँ"}
+          <DialogContent title={dialog === "recovery" ? "Password Recovery" : dialog === "promote" ? "व्यवस्थापक बनाएँ" : link ? "निमंत्रण तैयार है" : "निमंत्रण बनाएँ"}
             closeDisabled={dialogBusy}
             onCloseAutoFocus={(event) => { event.preventDefault(); opener.current?.focus(); }}>
             {dialog === "promote" ? (
               <ChangeRole onBusyChange={setDialogBusy} onDone={() => { closeDialog(); void saved("मुख्य भूमिका बदल गई।"); }} />
-            ) : link ? <OneTimeLink link={link} /> : catalog && (
+            ) : link ? <OneTimeLink link={link} recovery={dialog === "recovery"} /> : catalog && (
               <AccessForm mode="invite" onBusyChange={setDialogBusy} catalog={catalog} onSubmit={async (email, input) => {
                 const { data } = await api.post<{ data: { id: Id; token: string; expiresAt: string } }>("/api/users/invitations", { email, ...input });
                 setLink({ url: `${window.location.origin}/invite#${encodeURIComponent(data.token)}`, expiresAt: data.expiresAt });
@@ -222,13 +233,13 @@ export default function AdminUsersPage() {
   );
 }
 
-function OneTimeLink({ link }: { link: InviteLink }) {
+function OneTimeLink({ link, recovery }: { link: InviteLink; recovery: boolean }) {
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
   return (
     <div className="space-y-3">
-      <Notice tone="success">यह लिंक केवल इसी बार दिखेगा। कोई ईमेल नहीं भेजा गया है। लिंक खुद भेजें।</Notice>
-      <Field label="निमंत्रण लिंक" help={`अंतिम समय ${dateTime(link.expiresAt)}`}>
+      <Notice tone="success">यह लिंक केवल इसी बार दिखेगा। लिंक खुद भेजें।</Notice>
+      <Field label={recovery ? "पासवर्ड बदलने का लिंक" : "निमंत्रण लिंक"} help={`अंतिम समय ${dateTime(link.expiresAt)}`}>
         {(p) => <Input {...p} autoFocus readOnly value={link.url} onFocus={(event) => event.currentTarget.select()} />}
       </Field>
       <Button variant="secondary" onClick={async () => {

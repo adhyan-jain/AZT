@@ -5,6 +5,7 @@ import { assertCan } from "@/lib/authorise";
 import { clock } from "@/lib/clock";
 import { runCommand, type CommandContext, type Tx } from "@/lib/command";
 import { randomToken, sha256 } from "@/lib/crypto";
+import { afterDays, retentionDays } from "@/lib/retention";
 import { ApiError } from "@/lib/errors";
 import { ENTRY_TRANSITIONS } from "@/lib/machines/entry";
 import { EVENT_TRANSITIONS } from "@/lib/machines/event";
@@ -19,7 +20,7 @@ import { ageOnEventDate } from "./dates";
 import {
   assetKey, assertVersion, authenticateEntry, canManage, entryBlock, hasResult, hasSpace, isPublic, lockEvent,
   minorOnDate, nextWaitlisted, occupancy, occupiedStates, photoConsent, publicEvent, receipt, receiptSelect,
-  registrationBlock, resultConsent, scopedResource, staffAssetUrl, validateSchedule, type LockedEvent,
+  redactedEntry, registrationBlock, resultConsent, scopedResource, staffAssetUrl, validateSchedule, type LockedEvent,
 } from "./model";
 import { attendanceCsv } from "./queries";
 import * as schema from "./schemas";
@@ -203,18 +204,20 @@ async function approve(tx: Tx, event: LockedEvent, actorId: number, action: "app
   if (!isPublic(event) || event.state === "CANCELLED") throw blocked("स्वीकृति के लिए कार्यक्रम प्रकाशित होना चाहिए");
   const now = clock.now();
   if (action === "approve-results") {
-    const where = { eventId: event.id, AND: [hasResult] };
-    const held = await tx.eventEntry.findMany({ where: { ...where, NOT: resultConsent }, select: { id: true } });
+    const where = { eventId: event.id };
+    const permitted = resultConsent(now);
+    const held = await tx.eventEntry.findMany({ where: { ...where, AND: [hasResult], NOT: permitted }, select: { id: true } });
     await tx.eventEntry.updateMany({ where: { eventId: event.id, resultCleared: true }, data: { resultCleared: false } });
-    await tx.eventEntry.updateMany({ where: { ...where, ...resultConsent }, data: { resultCleared: true } });
+    await tx.eventEntry.updateMany({ where: { ...where, AND: [hasResult, permitted] }, data: { resultCleared: true } });
     return { heldBack: held.map(({ id }) => id), data: { resultsApprovedAt: now, resultsApprovedById: actorId } };
   }
+  const permitted = photoConsent(now);
   const held = await tx.eventPhoto.findMany({
-    where: { eventId: event.id, entries: { some: { NOT: photoConsent } } },
-    select: { id: true, entries: { where: { NOT: photoConsent }, select: { id: true } } },
+    where: { eventId: event.id, entries: { some: { NOT: permitted } } },
+    select: { id: true, entries: { where: { NOT: permitted }, select: { id: true } } },
   });
   await tx.eventPhoto.updateMany({ where: { eventId: event.id, cleared: true }, data: { cleared: false } });
-  await tx.eventPhoto.updateMany({ where: { eventId: event.id, entries: { every: photoConsent } }, data: { cleared: true } });
+  await tx.eventPhoto.updateMany({ where: { eventId: event.id, entries: { every: permitted } }, data: { cleared: true } });
   return {
     heldBack: held.map(({ id, entries }) => ({ photoId: id, entryIds: entries.map((entry) => entry.id) })),
     data: { galleryApprovedAt: now, galleryApprovedById: actorId },
@@ -288,6 +291,11 @@ export function changeEvent(session: SessionInfo, id: number, action: EventActio
 }
 
 export const guardianConsentVersion = "1";
+const publicationConsentVersion = "1";
+const publicationExpiry = (event: Pick<LockedEvent, "startsAt" | "endsAt">, minor: boolean) => {
+  const days = retentionDays();
+  return afterDays(event.endsAt ?? event.startsAt, minor ? days.minors : days.entries);
+};
 const referenceAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const newReference = () => "AZT-E" + Array.from({ length: 8 }, () => referenceAlphabet[randomInt(referenceAlphabet.length)]).join("");
 
@@ -343,6 +351,9 @@ export function register(slug: string, body: unknown, ctx: CommandContext) {
       guardianConsentVersion: isMinor ? guardianConsentVersion : null, state, waitlistedAt: space ? null : now,
       publishResultConsentAt: input.publishResultConsent ? now : null,
       publishPhotoConsentAt: input.publishPhotoConsent ? now : null,
+      ...(input.publishResultConsent || input.publishPhotoConsent ? {
+        publicationConsentVersion, publicationConsentExpiresAt: publicationExpiry(event, isMinor),
+      } : {}),
     } satisfies Omit<Prisma.EventEntryCreateManyInput, "reference">;
     for (let attempt = 0; attempt < 5; attempt++) {
       const reference = newReference();
@@ -363,14 +374,16 @@ export function changeReceipt(action: "withdraw" | "consent", body: unknown, ctx
       const input = schema.credentialInput(body);
       assertCan({ type: "anonymous" }, "form.submit");
       const match = await authenticateEntry(tx, input);
-      await lockEvent(tx, match.eventId);
-      return authenticateEntry(tx, input);
+      const event = await lockEvent(tx, match.eventId);
+      const entry = await authenticateEntry(tx, input);
+      return { entry, event };
     },
-  }, async (tx, entry) => {
+  }, async (tx, { entry, event }) => {
     let changes: Prisma.EventEntryUncheckedUpdateInput;
     if (action === "withdraw") {
       if (entry.state !== "WITHDRAWN") assertTransition(ENTRY_TRANSITIONS, entry.state, "WITHDRAWN");
-      changes = { state: "WITHDRAWN", publishResultConsentAt: null, publishPhotoConsentAt: null, resultCleared: false };
+      changes = { state: "WITHDRAWN", publishResultConsentAt: null, publishPhotoConsentAt: null, resultCleared: false,
+        resultConsentRevokedAt: entry.resultConsentRevokedAt ?? clock.now(), photoConsentRevokedAt: entry.photoConsentRevokedAt ?? clock.now() };
       await tx.eventPhoto.updateMany({ where: { cleared: true, entries: { some: { id: entry.id } } }, data: { cleared: false } });
     } else {
       const consent = schema.consent.parse(body);
@@ -378,7 +391,16 @@ export function changeReceipt(action: "withdraw" | "consent", body: unknown, ctx
       if (entry.state === "WITHDRAWN" && (consent.publishResultConsent || consent.publishPhotoConsent)) {
         throw blocked("वापस लिए गए पंजीकरण पर सहमति नहीं दे सकते");
       }
+      const expiry = publicationExpiry(event, entry.isMinor);
+      if ((consent.publishResultConsent || consent.publishPhotoConsent) && expiry <= now) {
+        throw blocked("प्रकाशन की सहमति का समय बीत गया है");
+      }
       changes = {
+        ...(consent.publishResultConsent || consent.publishPhotoConsent ? {
+          publicationConsentVersion, publicationConsentExpiresAt: expiry,
+        } : {}),
+        resultConsentRevokedAt: consent.publishResultConsent ? null : entry.resultConsentRevokedAt ?? now,
+        photoConsentRevokedAt: consent.publishPhotoConsent ? null : entry.photoConsentRevokedAt ?? now,
         publishResultConsentAt: consent.publishResultConsent ? entry.publishResultConsentAt ?? now : null,
         publishPhotoConsentAt: consent.publishPhotoConsent ? entry.publishPhotoConsentAt ?? now : null,
         resultCleared: consent.publishResultConsent ? undefined : false,
@@ -407,13 +429,7 @@ export function changeEntry(session: SessionInfo, eventId: number, id: number, a
     if (entry.redactedAt) throw blocked("इस पंजीकरण की निजी जानकारी मिटाई जा चुकी है");
     let data: Prisma.EventEntryUncheckedUpdateInput = { note: input.note };
     if (action === "redact") {
-      const to = ENTRY_TRANSITIONS[entry.state].includes("WITHDRAWN") ? "WITHDRAWN" : entry.state;
-      data = {
-        state: to, participantName: "", identityName: "", reference: `redacted-${id}`, codeHash: "0".repeat(64),
-        locality: "", dateOfBirth: null, ageBandId: null, isMinor: false, phone: null, email: null, guardianName: null,
-        guardianPhone: null, guardianConsentAt: null, guardianConsentVersion: null, publishResultConsentAt: null,
-        publishPhotoConsentAt: null, note: null, resultRank: null, resultText: null, resultCleared: false, redactedAt: clock.now(),
-      };
+      data = redactedEntry(entry, clock.now());
     } else if (action === "duplicate") {
       const { duplicateOfId } = schema.markDuplicate.parse(body);
       const original = duplicateOfId !== id && await tx.eventEntry.findFirst({
@@ -435,7 +451,8 @@ export function changeEntry(session: SessionInfo, eventId: number, id: number, a
       const reason = entryBlock(event, entry, to, space);
       if (reason) throw blocked(reason);
       data = { ...data, state: to, waitlistedAt: to === "WAITLISTED" ? clock.now() : undefined };
-      if (to === "WITHDRAWN") data = { ...data, publishResultConsentAt: null, publishPhotoConsentAt: null, resultCleared: false };
+      if (to === "WITHDRAWN") data = { ...data, publishResultConsentAt: null, publishPhotoConsentAt: null, resultCleared: false,
+        resultConsentRevokedAt: entry.resultConsentRevokedAt ?? clock.now(), photoConsentRevokedAt: entry.photoConsentRevokedAt ?? clock.now() };
     }
     const updated = await tx.eventEntry.update({ where: { id }, data: { ...data, version: increment } });
     const released = occupiedStates.some((state) => state === entry.state) && !occupiedStates.some((state) => state === updated.state);

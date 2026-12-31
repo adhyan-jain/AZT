@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import ActionDialog, { type Ask } from "@/components/admin/action-dialog";
+import IssueStorySelection, { type SelectedStory } from "@/components/admin/issue-story-selection";
 import Assignments from "@/components/admin/assignments";
 import ExtractionRuns from "@/components/admin/extraction-runs";
 import PageText from "@/components/admin/page-text";
@@ -27,11 +28,14 @@ export default function AdminEditionPage() {
   const [error, setError] = useState("");
   const [forbidden, setForbidden] = useState(false);
   /** The file the clearance box was ticked for; a new file needs a new tick. */
+  const [selectedStories, setSelectedStories] = useState<SelectedStory[]>([]);
   const [cleared, setCleared] = useState<Id | null>(null);
   const [busy, setBusy] = useState(false);
   const [textPage, setTextPage] = useState<{ fileId: Id; page: number } | null>(null);
   const [preparing, setPreparing] = useState<EditionFile | null>(null);
   const [cover, setCover] = useState<string>();
+  const [preview, setPreview] = useState<{ url: string; expiresAt: string; file: Id }>();
+  const [previewBusy, setPreviewBusy] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
 
   const load = useCallback(
@@ -81,9 +85,10 @@ export default function AdminEditionPage() {
   const assets = `/api/edition-files/${fileId}`;
   const can = (a: string) => allows(edition.allowedActions, a);
   const blockers = edition.blockers ?? [];
+  const impact = edition.takedown;
   const approved = !!edition.approval && edition.approval.valid !== false && edition.approval.fileId === fileId;
   /** There is something readers have not been given yet. */
-  const pending = !live || isNew;
+  const pending = !live || isNew || (liveFileId != null && (edition.liveCoverPage ?? 1) !== edition.coverPage);
   const [chip, chipText] = publication[edition.publication];
   const uploadForm = <FileUpload editionId={edition.id} current={upload} exportForId={waiting?.id} onDone={load} onChecking={setPreparing} />;
   const publishing = approved || (live && !isNew);
@@ -212,9 +217,25 @@ export default function AdminEditionPage() {
             </form>}
             {textPage && can("approval.grant") && <PageText key={`${textPage.fileId}-${textPage.page}`} page={textPage.page}
               path={`/api/admin/issue-text/${edition.id}/${textPage.fileId}/${textPage.page}`} close={() => setTextPage(null)} onSave={load} />}
-            <a href={`${assets}/pdf`} target="_blank" rel="noreferrer" className={`${buttonClass("secondary")} mt-3`}>
-              यही पूरी PDF खोलें
-            </a>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <Button variant="secondary" busy={previewBusy} onClick={async () => {
+                if (!fileId) return;
+                setPreviewBusy(true);
+                setPreview(undefined);
+                try {
+                  const { data } = await api.post<{ data: { url: string; expiresAt: string } }>(`${assets}/preview-link`, { kind: "pdf" });
+                  setPreview({ ...data, file: fileId });
+                } catch (failure) {
+                  toast({ message: errorMessage(failure, "लिंक नहीं बना। दोबारा कोशिश करें।") });
+                } finally {
+                  setPreviewBusy(false);
+                }
+              }}>{preview?.file === fileId ? "नया लिंक बनाएँ" : "PDF देखने का लिंक बनाएँ"}</Button>
+              {preview && preview.file === fileId && <>
+                <a href={preview.url} target="_blank" rel="noreferrer" className={buttonClass("secondary")}>पूरी PDF खोलें</a>
+                <span role="status">लिंक पाँच मिनट तक खुलेगा।</span>
+              </>}
+            </div>
           </section>
         )}
 
@@ -237,6 +258,7 @@ export default function AdminEditionPage() {
 
         {ready && pending && can("approval.grant") && !approved && (
           <section aria-label="मंज़ूरी" className="flex flex-col gap-3 border-t-2 border-charcoal pt-3">
+            <IssueStorySelection key={fileId} issueId={edition.id} selected={selectedStories} onChange={setSelectedStories} />
             <Checkbox
               label="मैंने पूरी फ़ाइल के सभी पन्ने देख लिए हैं। इसमें छपा हर समाचार, तस्वीर और विज्ञापन सबको दिखाया जा सकता है।"
               checked={cleared === fileId}
@@ -246,42 +268,52 @@ export default function AdminEditionPage() {
               className="self-start"
               busy={busy}
               disabled={cleared !== fileId || blockers.length > 0}
-              onClick={() =>
-                run(
-                  () => api.post(`/api/editions/${edition.id}/approve`, { fileId: ready.id, sha256: ready.sha256, clearedWholeFile: true, expectedVersion: edition.version }),
-                  "अंक मंज़ूर हुआ",
-                )
-              }
+              onClick={() => setAsk({
+                title: "अंक मंज़ूर करें?",
+                text: selectedStories.length ? `PDF के साथ ये खबरें मंज़ूरी में जुड़ेंगी। ${selectedStories.map(({ title }) => title).join(" • ")}` : "इस मंज़ूरी में पूरी PDF शामिल है।",
+                confirm: "मंज़ूर करें",
+                run: () => void run(() => api.post(`/api/editions/${edition.id}/approve`, {
+                  fileId: ready.id, sha256: ready.sha256, clearedWholeFile: true, expectedVersion: edition.version,
+                  stories: selectedStories.map(({ id, revisionId, expectedVersion }) => ({ id, revisionId, expectedVersion })),
+                }), "अंक मंज़ूर हुआ"),
+              })}
             >
               अंक मंज़ूर करें
             </Button>
           </section>
         )}
 
+        {pending && approved && edition.approval?.stories === null && <Notice tone="warning">
+          साथ चुनी गई सभी खबरें देखने की अनुमति चाहिए।
+        </Notice>}
         <div id="issue-publication" className="flex flex-wrap gap-3">
-          {pending && approved && can("publication.publish") && (!live || can("publication.correct")) && (
+          {pending && approved && edition.approval?.stories !== null && can("publication.publish") && (!live || can("publication.correct")) && (
             <Button
               busy={busy}
               onClick={() =>
                 setAsk({
                   title: "अंक प्रकाशित करें?",
-                  text: "पूरा अंक और उसकी PDF सबको दिखने लगेंगे।",
+                  text: isNew && live && impact
+                    ? `नई PDF लगेगी। पिछली PDF के ${impact.pages} पन्ने, ${impact.clips} कटे हिस्से और खोज के ${impact.searchPages} पन्ने हटेंगे।`
+                    : edition.approval?.storyCount
+                    ? `PDF और चुनी गई ${edition.approval.storyCount} खबरें एक साथ प्रकाशित होंगी।`
+                    : "पूरा अंक और उसकी PDF सबको दिखने लगेंगे।",
                   confirm: "प्रकाशित करें",
-                  run: () => void run(() => api.post(`/api/editions/${edition.id}/release`, { expectedVersion: edition.version }), "अंक प्रकाशित हुआ"),
+                  run: () => void run(() => api.post(`/api/editions/${edition.id}/release`, { expectedVersion: edition.version, stories: edition.approval?.stories ?? [] }), "अंक प्रकाशित हुआ"),
                 })
               }
             >
-              अंक प्रकाशित करें
+              अभी प्रकाशित करें
             </Button>
           )}
-          {live && can("publication.withdraw") && (
+          {live && can("publication.withdraw") && impact && (
             <Button
               variant="danger"
               busy={busy}
               onClick={() =>
                 setAsk({
                   title: "अंक वेबसाइट से हटाएँ?",
-                  text: "PDF, पन्ने और खोज के नतीजे तुरंत बंद हो जाएँगे।",
+                  text: `PDF, ${impact.pages} पन्ने, ${impact.clips} कटे हिस्से और खोज के ${impact.searchPages} पन्ने तुरंत हटेंगे। पहले से डाउनलोड की गई प्रतियाँ लोगों के पास रहेंगी।${impact.legacyCopies ? " पुरानी PDF के सीधे लिंक की जाँच करें।" : ""}`,
                   confirm: "हटाएँ",
                   field: { label: "हटाने की वजह", type: "text" },
                   run: (reason) => void run(() => api.post(`/api/editions/${edition.id}/withdraw`, { reason, expectedVersion: edition.version }), "अंक हटा दिया गया"),

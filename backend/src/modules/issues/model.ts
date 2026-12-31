@@ -1,4 +1,4 @@
-import type { Edition, EditionFile, EditionPage, Prisma } from "@/generated/prisma/client";
+import { Prisma, type Edition, type EditionFile, type EditionPage } from "@/generated/prisma/client";
 import type { Tx } from "@/lib/command";
 import { sha256 } from "@/lib/crypto";
 import { ApiError } from "@/lib/errors";
@@ -74,22 +74,22 @@ export function assertVersion(current: number, expected: number | undefined) {
   }
 }
 
-export const NO_APPROVAL = { approvedFileId: null, approvalHash: null, approvedById: null, approvedAt: null };
+export const NO_APPROVAL = { approvedFileId: null, approvedStorySelection: Prisma.DbNull, approvalHash: null, approvedById: null, approvedAt: null };
 
-export type ApprovalSubject = { fileId: number; sha256: string; publicPdfSha256?: string | null; startDate: Date; endDate: Date; coverPage: number };
+export type ApprovalSubject = { fileId: number; sha256: string; publicPdfSha256?: string | null; startDate: Date; endDate: Date; coverPage: number; stories?: Prisma.JsonValue };
 
 export const approvalHash = (s: ApprovalSubject) =>
   sha256(JSON.stringify([s.fileId, s.sha256, s.startDate.toISOString(), s.endDate.toISOString(), s.coverPage,
-    ...(s.publicPdfSha256 ? [s.publicPdfSha256] : [])]));
+    ...(s.publicPdfSha256 ? [s.publicPdfSha256] : []), ...(s.stories ? [s.stories] : [])]));
 
 const hasClearancePdf = (file: EditionFile) =>
   file.validation === null || (file.validation === "VALIDATED" && file.publicPdf && !!file.publicPdfSha256);
 
 export function approvalIsValid(edition: Edition, files: EditionFile[]) {
   const file = files.find((f) => f.id === edition.approvedFileId);
-  if (!file?.sha256 || file.state !== "READY" || !hasClearancePdf(file) || !edition.startDate || !edition.endDate) return false;
+  if (!file?.sha256 || file.publicBlockedAt || file.state !== "READY" || !hasClearancePdf(file) || !edition.startDate || !edition.endDate) return false;
   const { startDate, endDate, coverPage } = edition;
-  return edition.approvalHash === approvalHash({ fileId: file.id, sha256: file.sha256, publicPdfSha256: file.publicPdfSha256, startDate, endDate, coverPage });
+  return edition.approvalHash === approvalHash({ fileId: file.id, sha256: file.sha256, publicPdfSha256: file.publicPdfSha256, startDate, endDate, coverPage, stories: edition.approvedStorySelection });
 }
 
 /**
@@ -120,6 +120,7 @@ export function approvalBlockers(edition: Edition, file: (EditionFile & { pages:
     found.push(blocker("NO_DATES", "Set the issue dates", "अंक की तारीखें भरें"));
   }
   if (!file) found.push(blocker("NO_FILE", "Upload the PDF", "PDF अपलोड करें"));
+  else if (file.publicBlockedAt) found.push(blocker("PRINT_BLOCKED", "Upload a corrected PDF", "सुधारी हुई PDF अपलोड करें"));
   else if (file.state === "UPLOADING" || file.state === "INTERRUPTED") {
     found.push(blocker("FILE_UPLOADING", "The upload is not finished", "अपलोड पूरा नहीं हुआ है"));
   } else if (file.state === "CHECKING") {

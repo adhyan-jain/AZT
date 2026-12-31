@@ -318,7 +318,7 @@ function BulkControls({ rows, options, busy, run }: { rows: QueueRow[]; options:
         {roleOptions.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
       </select>}</Field>
       {staff ? <DeskSelect key={role} name="userId" label="कर्मचारी" options={staffOptions(staff[role])} all="चुनें" required /> :
-        error ? <Button variant="secondary" onClick={() => void load()}>फिर कोशिश करें</Button> : <p role="status">कर्मचारी लोड हो रहे हैं…</p>}
+        error ? <Button variant="secondary" onClick={() => void load()}>दोबारा कोशिश करें</Button> : <p role="status">कर्मचारी लोड हो रहे हैं…</p>}
       {staff && !staff[role].length && <p>इन खबरों के लिए कोई सक्रिय कर्मचारी उपलब्ध नहीं है।</p>}
     </>}
     {kind === "tag" && tagFields.map(([, label, taxonomy, field]) => <DeskSelect key={field} name={field} label={label} options={optionsFor(options[taxonomy])} all="चुनें" />)}

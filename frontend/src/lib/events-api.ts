@@ -1,9 +1,9 @@
+import { fetchBackend } from "@/lib/backend-fetch";
 import { ApiError } from "@/lib/api";
 import type { EventListItem, FieldErrors, List, PublicEvent, Taxon } from "@/lib/events";
 
 async function read<T>(path: string): Promise<T> {
-  const root = process.env.BACKEND_URL || "http://localhost:4000";
-  const res = await fetch(`${root}/api${path}`, { cache: "no-store" });
+  const res = await fetchBackend(`/api${path}`, { cache: "no-store" });
   if (!res.ok) throw new ApiError("जानकारी नहीं खुल सकी", res.status);
   return res.json() as Promise<T>;
 }

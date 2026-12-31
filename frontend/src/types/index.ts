@@ -12,6 +12,7 @@ export interface Edition {
   special?: boolean;
   publication?: "UNRELEASED" | "LIVE" | "WITHDRAWN";
   pageCount?: number;
+  printAvailable?: boolean;
   pages?: { pageNumber: number; printLabel?: string | null }[];
 }
 
@@ -31,6 +32,8 @@ export interface Article {
   standalone: boolean;
   createdAt: string;
   updatedAt: string;
+  releasedAt?: string | null;
+  correctionNote?: string | null;
   editionId: string;
   score: number;
   author?: string;

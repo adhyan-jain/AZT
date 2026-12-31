@@ -5,7 +5,7 @@ import { notFound, permanentRedirect, unstable_rethrow } from "next/navigation";
 import Highlight from "@/components/azt/highlight";
 import { readHighlights, resultHref } from "@/lib/search-highlight";
 import { Breadcrumb, SectionTitle } from "@/components/azt/heading";
-import { EmptyState } from "@/components/azt/messages";
+import { EmptyState, Notice } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
 import { StoryList, storyKicker } from "@/components/azt/story-item";
 import TextSizer from "@/components/azt/text-sizer";
@@ -55,7 +55,7 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
       images,
       type: "article",
       publishedTime: article.createdAt,
-      modifiedTime: article.updatedAt,
+      modifiedTime: article.releasedAt ?? article.updatedAt,
       locale: "hi_IN",
       siteName: site.name,
     },
@@ -95,18 +95,20 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
   const query = await searchParams;
   const highlights = readHighlights(query.highlight);
   if (article.slug !== decodeURIComponent(slug)) permanentRedirect(resultHref(`/articles/${encodeURIComponent(article.slug)}`, highlights));
-  const returnToPaper = typeof query.paper === "string" && query.paper.startsWith("/digital-paper/") && !query.paper.includes("\\")
+  const canOpenPrint = article.edition?.printAvailable !== false;
+  const returnToPaper = canOpenPrint && typeof query.paper === "string" && query.paper.startsWith("/digital-paper/") && !query.paper.includes("\\")
     ? query.paper : undefined;
   const linked = article.pages?.[0];
   const printHref = linked
     ? `/digital-paper/${linked.editionSlug}?page=${linked.pageNumber}`
-    : article.edition && `/digital-paper/${article.edition.slug}${article.pdfPageNumber ? `?page=${article.pdfPageNumber}` : ""}`;
+    : canOpenPrint && article.edition && `/digital-paper/${article.edition.slug}${article.pdfPageNumber ? `?page=${article.pdfPageNumber}` : ""}`;
   const shared = (a: Article) =>
     a.regions?.some((r) => article.regions?.some((x) => x.id === r.id)) ||
     a.communities?.some((c) => article.communities?.some((x) => x.id === c.id));
   const related = ((await loadArticles()) ?? []).filter((a) => a.isPublished && a.id !== article.id && shared(a)).slice(0, 4);
   const kicker = storyKicker(article);
-  const updated = formatDate(article.updatedAt) !== formatDate(article.createdAt);
+  const modified = article.releasedAt ?? article.updatedAt;
+  const updated = formatDate(modified) !== formatDate(article.createdAt);
 
   // JSON-LD structured data for SEO
   const jsonLd = {
@@ -115,7 +117,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
     headline: article.title,
     description: article.excerpt,
     datePublished: article.createdAt,
-    dateModified: article.updatedAt,
+    dateModified: modified,
     publisher: { "@type": "Organization", name: site.name },
     inLanguage: "hi",
   };
@@ -141,7 +143,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
             <p className="mt-3 text-meta">
               {article.author && <span className="mr-3 font-semibold"><Highlight text={article.author} terms={highlights} /></span>}
               <time dateTime={article.createdAt}>{formatDate(article.createdAt)}</time>
-              {updated && <span className="ml-3 text-muted">बदलाव: {formatDate(article.updatedAt)}</span>}
+              {updated && !article.correctionNote && <span className="ml-3 text-muted">बदलाव: {formatDate(modified)}</span>}
             </p>
             {linked ? (
               <p className="text-meta text-muted">
@@ -156,6 +158,12 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
               )
             )}
           </header>
+
+          {article.correctionNote && <div className="mt-3">
+            <Notice tone="info">
+              <time dateTime={modified}>{formatDate(modified)}</time> को सुधार: {article.correctionNote}
+            </Notice>
+          </div>}
 
           <div className="my-4 flex flex-wrap items-center gap-3 border-y border-border-dark py-2">
             <TextSizer />

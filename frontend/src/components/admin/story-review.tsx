@@ -16,9 +16,9 @@ export const revisionFields: Record<keyof Draft, string> = {
 };
 const textFields = Object.entries(revisionFields).filter(([value]) => value !== "featuredImage" && !value.endsWith("Ids"))
   .map(([value, label]) => ({ value, label }));
-const states = { OPEN: "फैसला बाकी", ACCEPTED: "स्वीकार किया", REJECTED: "अस्वीकार किया", RESOLVED: "निपटाया" };
+const states = { OPEN: "फैसला बाकी", ACCEPTED: "स्वीकार किया", REJECTED: "अस्वीकार किया", RESOLVED: "निपटाया", OBSOLETE: "पुराना पड़ गया" };
 const kinds = [{ value: "COMMENT", label: "टिप्पणी" }, { value: "SUGGESTION", label: "सुझाव" }];
-const choices = { ACCEPTED: "स्वीकार करें", REJECTED: "अस्वीकार करें", RESOLVED: "निपटाएँ" };
+const choices = { ACCEPTED: "स्वीकार करें", REJECTED: "अस्वीकार करें", RESOLVED: "निपटाएँ", OBSOLETE: "पुराना मानें" };
 
 export default function StoryReview({ article, write }: { article: AdminArticle; write: AssignmentWrite }) {
   const [selectedKind, setKind] = useState("COMMENT");
@@ -70,7 +70,7 @@ export default function StoryReview({ article, write }: { article: AdminArticle;
             {a.kind === "SUGGESTION" && <p className="whitespace-pre-wrap text-meta">नया पाठ {a.replacement || "खाली"}</p>}
             {resolve && a.state === "OPEN" && (
               <div className="mt-2 flex flex-wrap gap-2">
-                {(a.kind === "COMMENT" ? ["RESOLVED"] : ["ACCEPTED", "REJECTED", "RESOLVED"]).map((value) => {
+                {(a.kind === "COMMENT" ? ["RESOLVED"] : ["ACCEPTED", "REJECTED", "OBSOLETE"]).map((value) => {
                   const state = value as Exclude<AnnotationState, "OPEN">;
                   if (state === "ACCEPTED" && (!allows(article.allowedActions, "draft.edit") || a.revisionId !== article.working.id)) return null;
                   return <Button key={state} variant="secondary" disabled={busy} onClick={() => void send(`${path}/${a.id}/decision`, { state })}>{choices[state]}</Button>;

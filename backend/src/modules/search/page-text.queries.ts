@@ -6,7 +6,7 @@ export const clearedPages = Prisma.sql`
   FROM "EditionPage" p
   JOIN "Edition" e ON e."liveFileId" = p."fileId" AND e.publication = 'LIVE'
   JOIN "EditionFile" f ON f.id = p."fileId" AND f."editionId" = e.id AND f.state = 'READY'
-  WHERE p."publicText" IS NOT NULL AND p.state = 'READY'
+  WHERE f."publicBlockedAt" IS NULL AND p."publicText" IS NOT NULL AND p.state = 'READY'
 `;
 
 export async function issuePageText(slug: string, page: number) {

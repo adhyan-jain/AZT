@@ -266,10 +266,26 @@ describe("events API", () => {
     expect((await publicDetail()).body.data).toMatchObject({ results: [], gallery: [] });
     expect((await app().get(media)).status).toBe(404);
     await prisma.eventEntry.update({ where: { id: entrant.id }, data: { guardianConsentAt } });
+    const consent = await prisma.eventEntry.findUniqueOrThrow({ where: { id: entrant.id } });
+    expect(consent.publicationConsentVersion).toBe("1");
+    expect(consent.publicationConsentExpiresAt).toBeInstanceOf(Date);
+    await prisma.eventEntry.update({ where: { id: entrant.id }, data: { publicationConsentExpiresAt: clock.now() } });
+    expect((await publicDetail()).body.data).toMatchObject({ results: [], gallery: [] });
+    expect((await app().get(media)).status).toBe(404);
+    await prisma.eventEntry.update({ where: { id: entrant.id }, data: { publicationConsentExpiresAt: consent.publicationConsentExpiresAt } });
+    await prisma.eventEntry.update({ where: { id: entrant.id }, data: { publicationConsentVersion: null } });
+    expect((await publicDetail()).body.data).toMatchObject({ results: [], gallery: [] });
+    expect((await app().get(media)).status).toBe(404);
+    await prisma.eventEntry.update({ where: { id: entrant.id }, data: { publicationConsentVersion: consent.publicationConsentVersion } });
+
     const revoke = await app().post("/api/entries/consent").send({
       ...entrant.credentials, publishResultConsent: false, publishPhotoConsent: false,
     });
     expect(revoke.status).toBe(200);
+    expect(await prisma.eventEntry.findUnique({ where: { id: entrant.id } })).toMatchObject({
+      resultConsentRevokedAt: expect.any(Date), photoConsentRevokedAt: expect.any(Date),
+    });
+
     expect((await publicDetail()).body.data).toMatchObject({ results: [], gallery: [] });
     expect((await app().get(media)).status).toBe(404);
   });

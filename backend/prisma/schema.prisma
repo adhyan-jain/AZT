@@ -31,6 +31,7 @@ model User {
   // existed before this column. Null means anyone could have typed it.
   emailVerifiedAt DateTime?
   sessions      Session[]
+  passwordReset PasswordReset?
   totp          TotpCredential?
   recoveryCodes RecoveryCode[]
   grants        RoleGrant[]
@@ -46,6 +47,15 @@ model User {
   siteRevisions SiteRevision[]
   cmsNotifications CmsNotification[]
   cmsNotificationPreferences CmsNotificationPreference[]
+}
+
+model PasswordReset {
+  userId    Int      @id
+  issuerId  Int
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model DirectoryRelease {
@@ -86,7 +96,9 @@ model Edition {
   // cover stays private until the next one.
   liveFileId     Int?
   liveCoverPage  Int?
+  legacyPdfBlockedAt DateTime?
   approvedFileId Int?
+  approvedStorySelection Json?
   approvalHash   String?
   approvedById   Int?
   approvedAt     DateTime?
@@ -507,6 +519,7 @@ model EditionFile {
   pdfSize     Int?
   publicPdf   Boolean          @default(false)
   publicPdfSha256 String?
+  publicBlockedAt DateTime?
   exportForId Int?
   exportFor   EditionFile?     @relation("QuarkExports", fields: [exportForId], references: [id], onDelete: SetNull)
   exports     EditionFile[]    @relation("QuarkExports")
@@ -905,6 +918,10 @@ model EventEntry {
   guardianConsentVersion  String?
   publishResultConsentAt  DateTime?
   publishPhotoConsentAt   DateTime?
+  publicationConsentVersion String?
+  publicationConsentExpiresAt DateTime?
+  resultConsentRevokedAt DateTime?
+  photoConsentRevokedAt DateTime?
   state                   EntryState @default(PENDING)
   waitlistedAt            DateTime?
   note                    String?
@@ -1003,6 +1020,7 @@ enum AnnotationState {
   ACCEPTED
   REJECTED
   RESOLVED
+  OBSOLETE
 }
 
 model RevisionAnnotation {

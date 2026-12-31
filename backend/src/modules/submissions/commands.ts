@@ -139,17 +139,21 @@ async function convert(tx: Tx, actor: UserActor, item: Submission, names: string
   return { state: "CONVERTED" as const, convertedArticleId: story.id, convertedAt: clock.now() };
 }
 
+export async function eraseSubmissionAttachments(tx: Tx, id: number, actorId?: number) {
+  const attachments = await tx.submissionAttachment.findMany({ where: { submissionId: id }, select: { storageKey: true } });
+  await tx.submissionAttachment.deleteMany({ where: { submissionId: id } });
+  if (attachments.length) {
+    await enqueue(tx, {
+      type: "submission.erase-files", dedupeKey: `submission.erase-files:${id}`,
+      payload: { keys: attachments.map(({ storageKey }) => storageKey) }, createdById: actorId,
+    });
+  }
+}
+
 async function redact(tx: Tx, actor: UserActor, item: Submission, reason: string) {
   assertCan(actor, "submission.manage", { assigneeIds: item.assignedToId ? [item.assignedToId] : [] });
   if (item.redactedAt) throw blocked("निजी जानकारी पहले ही हटा दी गई है।");
-  const attachments = await tx.submissionAttachment.findMany({ where: { submissionId: item.id }, select: { storageKey: true } });
-  await tx.submissionAttachment.deleteMany({ where: { submissionId: item.id } });
-  if (attachments.length) {
-    await enqueue(tx, {
-      type: "submission.erase-files", dedupeKey: `submission.erase-files:${item.id}`,
-      payload: { keys: attachments.map(({ storageKey }) => storageKey) }, createdById: actor.id,
-    });
-  }
+  await eraseSubmissionAttachments(tx, item.id, actor.id);
   const thread = await tx.submissionMessage.findMany({ where: { submissionId: item.id }, select: { id: true, text: true } });
   for (const message of thread) {
     const text = withoutContact(message.text, item);

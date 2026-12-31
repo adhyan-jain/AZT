@@ -451,7 +451,7 @@ describe("what readers can reach", () => {
       "content-type": "application/pdf",
       "accept-ranges": "bytes",
       "content-length": String(live.bytes.length),
-      "cache-control": "public, max-age=60, must-revalidate",
+      "cache-control": "no-store",
     });
     const part = await app().get(url).set("Range", "bytes=0-4");
     expect([part.status, part.headers["content-range"], part.body.toString()]).toEqual([206, `bytes 0-4/${live.bytes.length}`, "%PDF-"]);
@@ -605,4 +605,155 @@ describe("issue dates", () => {
     const race = await Promise.all([1, 2].map(() => tryCreate({ startDate: "2027-06-13", endDate: "2027-07-13" })));
     expect(race.map((r) => r.status).sort()).toEqual([201, 409]);
   });
+
+  it("rolls over to the next released issue at Indian midnight and keeps the older issue discoverable", async () => {
+    const time = vi.spyOn(clock, "now").mockReturnValue(new Date("2028-02-29T12:00:00.000Z"));
+    const boss = await admin();
+    const historical = await liveIssue(boss, { title: "फ़रवरी अंक", startDate: "2028-02-13", endDate: "2028-03-13" });
+    const next = await liveIssue(boss, { title: "मार्च अंक", startDate: "2028-03-13", endDate: "2028-04-13" });
+    const current = async () => (await app().get("/api/editions/current").expect(200)).body.data.current.slug;
+    expect(await current()).toBe(historical.slug);
+    time.mockReturnValue(new Date("2028-03-12T18:30:00.000Z"));
+    expect(await current()).toBe(next.slug);
+    expect((await app().get("/api/editions").expect(200)).body.data.map(({ slug }: { slug: string }) => slug)).toEqual([
+      next.slug, historical.slug,
+    ]);
+    await app().get(`/api/editions/${historical.slug}`).expect(200);
+  });
+});
+
+it("issues a private preview for one asset and session, and refuses it after expiry or loss of scope", async () => {
+  const boss = await admin();
+  const first = await newIssue(boss);
+  const file = await readyFile(boss, first.id);
+  const editor = await signedIn();
+  const grant = await prisma.roleGrant.create({
+    data: { userId: editor.user.id, permission: "file.manage", scopeType: "EDITION", scopeId: String(first.id) },
+  });
+  const other = await signedIn();
+  await prisma.roleGrant.create({ data: { userId: other.user.id, permission: "file.manage", scopeType: "GLOBAL" } });
+  const path = `/api/edition-files/${file.fileId}/preview-link`;
+  expect((await post(editor, path, { kind: "preview", page: 99 })).status).toBe(404);
+  const issued = await post(editor, path, { kind: "pdf" });
+  expect(issued.status).toBe(200);
+  const { url, expiresAt } = issued.body.data;
+  expect((await app().get(url)).status).toBe(401);
+  expect((await app().head(url).set(other.bearer)).status).toBe(404);
+  const preview = await app().head(url).set(editor.bearer);
+  expect(preview.status).toBe(200);
+  expect(preview.headers["cache-control"]).toBe("private, no-store");
+  expect((await app().head(`${url}&page=1`).set(editor.bearer)).status).toBe(404);
+  const time = vi.spyOn(clock, "now").mockReturnValue(new Date(expiresAt));
+  expect((await app().head(url).set(editor.bearer)).status).toBe(404);
+  time.mockRestore();
+  await prisma.roleGrant.update({ where: { id: grant.id }, data: { revokedAt: clock.now() } });
+  await prisma.roleGrant.create({ data: { userId: editor.user.id, permission: "site.manage", scopeType: "GLOBAL" } });
+  expect((await app().head(url).set(editor.bearer)).status).toBe(404);
+});
+
+it("rechecks public issue assets even when the caller has an earlier ETag", async () => {
+  const boss = await admin();
+  const live = await liveIssue(boss);
+  const url = `/api/editions/${live.slug}/pdf`;
+  const before = await app().head(url);
+  expect(before.headers["cache-control"]).toBe("no-store");
+  const detail = await app().get(`/api/admin/editions/${live.id}`).set(boss.bearer).expect(200);
+  expect(detail.body.data.takedown).toEqual({ pages: 2, clips: 0, searchPages: 0, legacyCopies: 0 });
+  await post(boss, `/api/editions/${live.id}/withdraw`, { reason: "सुधार" });
+  const after = await app().head(url).set("If-None-Match", before.headers.etag!);
+  expect(after.status).toBe(404);
+  expect(after.headers["cache-control"]).toBe("no-store");
+});
+
+it("rechecks correction permission when a release request is replayed", async () => {
+  const boss = await admin();
+  const editor = await signedIn();
+  const live = await liveIssue(boss);
+  const corrected = await readyFile(boss, live.id);
+  await approve(boss, live.id, corrected.fileId, corrected.bytes);
+  await prisma.roleGrant.createMany({ data: ["revision.view", "publication.publish"].map((permission) => ({
+    userId: editor.user.id, permission, scopeType: "EDITION", scopeId: String(live.id),
+  })) });
+  const grant = await prisma.roleGrant.create({ data: { userId: editor.user.id, permission: "publication.correct",
+    scopeType: "EDITION", scopeId: String(live.id) } });
+  const body = { expectedVersion: await version(live.id) };
+  const release = () => post(editor, `/api/editions/${live.id}/release`, body).set("Idempotency-Key", "correction");
+  await release().expect(200);
+  await prisma.roleGrant.update({ where: { id: grant.id }, data: { revokedAt: clock.now() } });
+  await release().expect(403);
+});
+
+it("takes a linked print file and its searchable text offline with the story until a corrected file is released", async () => {
+  const boss = await admin();
+  const live = await liveIssue(boss);
+  const article = await prisma.article.create({ data: {
+    title: "दीप समारोह", slug: "withdraw-linked-print", isPublished: true, publication: "LIVE", searchText: "दीप समारोह",
+    editionId: live.id, pageLinks: { create: { editionFileId: live.fileId, pageNumber: 1, regions: [[0, 0, 0.3, 0.4]] } },
+  } });
+  const note = "दीप समारोह";
+  await prisma.editionPage.update({ where: { fileId_pageNumber: { fileId: live.fileId, pageNumber: 1 } }, data: { publicText: note } });
+  const impact = await app().get(`/api/admin/articles/${article.id}/impact`).set(boss.bearer);
+  expect(impact.body.data.takedown).toMatchObject({ pages: 2, storyPages: 1, clips: 1, searchPages: 1, printFiles: 1 });
+  const pdf = `/api/editions/${live.slug}/pdf`;
+  const previous = await app().head(pdf);
+  expect(previous.status).toBe(200);
+  const withdrawal = await post(boss, `/api/articles/${article.id}/withdraw`, { expectedVersion: article.version, reason: "निजी जानकारी" });
+  expect(withdrawal.status).toBe(200);
+  expect((await app().get(`/api/articles/${article.slug}`)).status).toBe(410);
+  expect((await app().head(pdf).set("If-None-Match", previous.headers.etag!)).status).toBe(404);
+  expect((await app().head(`/api/editions/${live.slug}/pages/2/preview`)).status).toBe(404);
+  expect((await app().get(`/api/issue-text/${live.slug}/1`)).status).toBe(404);
+  expect((await app().get("/api/search").query({ q: note })).body.data).toEqual([]);
+  expect((await app().get(`/api/editions/${live.slug}`)).body.data).toMatchObject({
+    pages: [], coverImage: null, pdfUrl: null, printAvailable: false,
+  });
+  const replacement = await readyFile(boss, live.id);
+  expect((await approve(boss, live.id, replacement.fileId, replacement.bytes)).status).toBe(200);
+  expect((await post(boss, `/api/editions/${live.id}/release`)).status).toBe(200);
+  expect((await app().head(pdf)).status).toBe(200);
+  expect(await prisma.outboxEvent.findFirst({ where: { type: "article.withdraw", aggregateId: String(article.id) } })).toBeTruthy();
+});
+
+it("binds a combined release to approved story copies and publishes nothing when a selected story changes", async () => {
+  const boss = await admin();
+  const issue = await newIssue(boss);
+  const file = await readyFile(boss, issue.id);
+  async function approved(title: string) {
+    const created = (await post(boss, "/api/articles", { title, content: "परीक्षण पाठ", editionId: issue.id })).body.data;
+    const submitted = (await post(boss, `/api/articles/${created.id}/submit`, { expectedVersion: created.version })).body.data;
+    const result = await post(boss, `/api/articles/${created.id}/approve`, { expectedVersion: submitted.version });
+    expect(result.status).toBe(200);
+    const { id, revisionId, version: expectedVersion } = result.body.data;
+    return { id, revisionId, expectedVersion };
+  }
+  const entries = [await approved("पहली खबर"), await approved("दूसरी खबर")];
+  const approval = () => post(boss, `/api/editions/${issue.id}/approve`, {
+    fileId: file.fileId, sha256: sha(file.bytes), clearedWholeFile: true, expectedVersion: undefined, stories: entries,
+  });
+  const approveSelected = async () => post(boss, `/api/editions/${issue.id}/approve`, {
+    fileId: file.fileId, sha256: sha(file.bytes), clearedWholeFile: true, expectedVersion: await version(issue.id), stories: entries,
+  });
+  expect((await approval()).status).toBe(400);
+  expect((await approveSelected()).status).toBe(200);
+  const comment = await post(boss, `/api/articles/${entries[0].id}/annotations`, {
+    revisionId: entries[0].revisionId, expectedVersion: entries[0].expectedVersion, field: "title",
+    kind: "COMMENT", text: "प्रकाशन के बाद की जाँच",
+  });
+  expect(comment.status).toBe(200);
+  const current = await app().get(`/api/admin/editions/${issue.id}`).set(boss.bearer).expect(200);
+  expect(current.body.data.approval).toMatchObject({ valid: true, stories: [
+    { ...entries[0], expectedVersion: comment.body.data.version }, entries[1],
+  ] });
+  entries[0].expectedVersion = comment.body.data.version;
+  const release = async (stories: typeof entries) => post(boss, `/api/editions/${issue.id}/release`, { expectedVersion: await version(issue.id), stories });
+  expect((await release(entries.slice(0, 1))).status).toBe(409);
+  await prisma.articleRevision.update({ where: { id: entries[1].revisionId }, data: { content: "बदला हुआ पाठ" } });
+  expect((await release(entries)).status).toBe(409);
+  expect((await prisma.edition.findUniqueOrThrow({ where: { id: issue.id } })).publication).toBe("UNRELEASED");
+  expect(await prisma.article.count({ where: { id: { in: entries.map(({ id }) => id) }, publication: "LIVE" } })).toBe(0);
+
+  await prisma.articleRevision.update({ where: { id: entries[1].revisionId }, data: { content: "परीक्षण पाठ" } });
+  expect((await release(entries)).status).toBe(200);
+  expect((await prisma.edition.findUniqueOrThrow({ where: { id: issue.id } })).publication).toBe("LIVE");
+  expect(await prisma.article.count({ where: { id: { in: entries.map(({ id }) => id) }, publication: "LIVE" } })).toBe(2);
 });

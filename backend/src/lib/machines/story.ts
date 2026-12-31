@@ -1,4 +1,4 @@
-import type { ArticlePublication, RevisionState } from "@/generated/prisma/client";
+import type { AnnotationState, ArticlePublication, RevisionState } from "@/generated/prisma/client";
 
 export const REVISION_TRANSITIONS: Record<RevisionState, readonly RevisionState[]> = {
   DRAFT: ["IN_REVIEW", "SUPERSEDED"],
@@ -16,4 +16,12 @@ export const ARTICLE_TRANSITIONS: Record<ArticlePublication, readonly ArticlePub
   UNRELEASED: ["LIVE"],
   LIVE: ["WITHDRAWN", "LIVE"],
   WITHDRAWN: ["LIVE"],
+};
+
+export const ANNOTATION_TRANSITIONS: Record<AnnotationState, readonly AnnotationState[]> = {
+  OPEN: ["ACCEPTED", "REJECTED", "RESOLVED", "OBSOLETE"],
+  ACCEPTED: [],
+  REJECTED: [],
+  RESOLVED: [],
+  OBSOLETE: [],
 };

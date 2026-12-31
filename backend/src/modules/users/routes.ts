@@ -4,6 +4,7 @@ import { limitRequests } from "@/lib/rateLimit";
 import { transferOptions, transferWork } from "@/modules/stories/assignments";
 import { commandContext } from "@/lib/command";
 import { authenticate, requireStaff } from "@/middleware/auth";
+import { issueRecovery } from "@/modules/auth/recovery";
 import { idParam } from "@/modules/auth/schemas";
 import * as commands from "./commands";
 import * as queries from "./queries";
@@ -37,6 +38,8 @@ router.post("/invitations", send((req) => commands.createInvitation(req.auth!, r
 router.delete("/invitations/:id", asyncHandler(async (req, res) =>
   res.json(await commands.revokeInvitation(req.auth!, id(req), commandContext(req))),
 ));
+router.post("/:id/recovery", limitRequests("issue-recovery", 15),
+  send((req) => issueRecovery(req.auth!, id(req), req.body, commandContext(req)), 201));
 router.post("/:id/reset-mfa", asyncHandler(async (req, res) =>
   res.json(await commands.resetMfa(req.auth!, id(req), req.body, commandContext(req))),
 ));

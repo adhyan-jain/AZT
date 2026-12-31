@@ -22,13 +22,21 @@ const expectedVersion = z.number().int().positive();
 export const createIssueInput = z.strictObject({ ...fields, slug: z.string().trim().min(1).max(200).optional() });
 export const patchIssueInput = z.strictObject({ ...z.object(fields).partial().shape, expectedVersion });
 export const coverInput = z.strictObject({ pageNumber: z.number().int().positive(), expectedVersion });
+export const storySelection = z.array(z.strictObject({
+  id: expectedVersion.max(2147483647), revisionId: expectedVersion.max(2147483647), expectedVersion,
+})).max(25).refine((stories) => new Set(stories.map(({ id }) => id)).size === stories.length,
+  "हर खबर एक बार चुनें").transform((stories) => stories.sort((a, b) => a.id - b.id));
+
 export const approveInput = z.strictObject({
   fileId: z.number().int().positive(),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   clearedWholeFile: z.literal(true),
+  stories: storySelection.optional(),
   expectedVersion,
 });
-export const releaseInput = z.strictObject({ expectedVersion: expectedVersion.optional() });
+export const releaseInput = z.strictObject({ expectedVersion: expectedVersion.optional(), stories: storySelection.optional() })
+  .refine((value) => !value.stories?.length || value.expectedVersion !== undefined,
+    { path: ["expectedVersion"], message: "अंक की मौजूदा प्रति चुनें" });
 export const withdrawInput = z.strictObject({
   reason: z.string().trim().min(1).max(500),
   expectedVersion: expectedVersion.optional(),
@@ -69,3 +77,8 @@ export const pageLabelsInput = z.strictObject({
     printLabel: z.string().trim().max(32).nullable(),
   })).min(1).max(200),
 });
+
+export const previewAsset = z.union([
+  z.strictObject({ kind: z.literal("pdf") }),
+  z.strictObject({ kind: z.enum(["preview", "thumb"]), page: z.number().int().min(1).max(2147483647) }),
+]);

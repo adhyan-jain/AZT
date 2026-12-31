@@ -9,19 +9,25 @@ import prisma from "@/utils/prisma";
 import * as commands from "./commands";
 import * as files from "./files";
 import * as queries from "./queries";
-import { Asset, sendAsset, sendFileAsset } from "./assets";
+import { Asset, issuePreview, sendAsset, sendFileAsset, sendPreview } from "./assets";
 import { canViewIssue, issueAssignments, issueNotFound } from "./model";
 import { fileImports } from "@/modules/extraction/routes";
 import { withoutInternals } from "@/modules/stories/queries";
 import { storyAccessWhere } from "@/modules/stories/access";
 import { publicStoryWhere } from "@/modules/stories/model";
 import { PART_BYTES } from "./schemas";
+import { filterMedia } from "@/modules/media/queries";
 
 const staff = [authenticate, requireStaff];
 const actor = (req: Request) => req.auth!.actor;
 const id = (req: Request) => idParam.parse(req.params.id);
 
 export const editionsRouter = Router();
+editionsRouter.use((_req, res, next) => {
+  if (!res.hasHeader("Cache-Control")) res.set("Cache-Control", "no-store");
+  next();
+});
+
 
 editionsRouter.get("/", asyncHandler(async (req, res) => res.json({ data: await queries.listIssues() })));
 editionsRouter.get("/current", asyncHandler(async (req, res) => res.json({ data: await queries.currentIssue() })));
@@ -33,23 +39,27 @@ editionsRouter.get(
     const viewer = req.auth?.actor;
     const edition = await prisma.edition.findUnique({
       where: { slug: req.params.slug as string },
-      include: { assignments: issueAssignments },
+      include: { assignments: issueAssignments, files: { where: { publicBlockedAt: { not: null } }, select: { id: true } } },
     });
     if (!edition || (edition.publication !== "LIVE" && (!viewer || !canViewIssue(viewer, edition)))) throw issueNotFound();
     const filter = viewer && req.query.includeUnpublished === "true"
       ? { deletedAt: null, OR: [publicStoryWhere, storyAccessWhere(viewer)] }
       : publicStoryWhere;
+    res.set("Cache-Control", req.auth ? "private, no-store" : "no-store");
+    const blocked = edition.files.some(({ id }) => id === edition.liveFileId);
+    const liveFile = blocked ? null : edition.liveFileId;
     const [pages, articles] = await Promise.all([
-      queries.issuePages(edition.liveFileId),
+      queries.issuePages(liveFile),
       prisma.article.findMany({
         where: { editionId: edition.id, ...filter },
         include: { pageLinks: {
-          where: { verified: true, editionFileId: edition.liveFileId ?? -1 },
+          where: { verified: true, editionFileId: liveFile ?? -1 },
           select: { pageNumber: true, regions: true }, orderBy: { pageNumber: "asc" },
         } },
       }),
     ]);
-    res.json({ data: { ...queries.publicIssue(edition, pages.length), pages, articles: articles.map(withoutInternals) } });
+    const visibleArticles = await filterMedia(articles.map(withoutInternals), (article) => article.isPublished);
+    res.json({ data: { ...queries.publicIssue(edition, pages.length, blocked), pages, articles: visibleArticles } });
   }),
 );
 
@@ -105,6 +115,10 @@ editionFilesRouter.use(staff);
 editionFilesRouter.get("/:id", command((req) => files.fileStatus(actor(req), id(req))));
 editionFilesRouter.get("/:id/imports", ...fileImports.list);
 editionFilesRouter.post("/:id/imports", fileImports.create);
+editionFilesRouter.post("/:id/preview-link", limitRequests("edition-preview-issue", 30),
+  command((req) => issuePreview(req.auth!, id(req), req.body, commandContext(req))));
+editionFilesRouter.get("/:id/preview-link", limitRequests("edition-preview-read", 120),
+  asyncHandler((req, res) => sendPreview(req, res, id(req))));
 editionFilesRouter.get("/:id/pdf", asyncHandler((req, res) => sendFileAsset(req, res, id(req), { kind: "pdf" })));
 for (const kind of ["preview", "thumb"] as const) {
   editionFilesRouter.get(

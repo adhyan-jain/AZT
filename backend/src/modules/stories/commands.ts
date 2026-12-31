@@ -1,4 +1,5 @@
 import type { Article, ArticleRevision } from "@/generated/prisma/client";
+import { blockStoryPrint, takedownImpact } from "./takedown";
 import { assertCan, authorizeStaff } from "@/lib/authorise";
 import { CommandContext, runCommand, Tx, writeAudit } from "@/lib/command";
 import { clock } from "@/lib/clock";
@@ -7,7 +8,7 @@ import { ARTICLE_TRANSITIONS } from "@/lib/machines/story";
 import { assertTransition } from "@/lib/machines/transition";
 import { enqueue } from "@/jobs/queue";
 import { assertRecentAuth, reloadSession, type SessionInfo } from "@/modules/auth/session";
-import { assertVersion } from "@/modules/issues/model";
+import { assertVersion, fileNotFound, issueNotFound } from "@/modules/issues/model";
 import { can, Permission, UserActor } from "@/policy";
 import { uniqueSlug } from "@/utils/slugify";
 import {
@@ -32,6 +33,7 @@ import {
   storyViewDecision,
 } from "./model";
 import * as schemas from "./schemas";
+import { editionAccessWhere } from "./access";
 
 const audit = (action: string, id: number, extra: { reason?: string; diff?: object } = {}) => ({
   action,
@@ -63,7 +65,7 @@ export function storyCommand<I extends { expectedVersion?: number }>(
   id: number,
   input: I,
   ctx: CommandContext,
-  permission: Permission | ((actor: UserActor, article: Locked, replay: boolean) => void),
+  permission: Permission | ((actor: UserActor, article: Locked, replay: boolean, tx: Tx) => void | Promise<void>),
   work: (tx: Tx, article: Locked, actor: UserActor) => Promise<{ reason?: string; diff?: object } | void>,
   inBin = false,
 ) {
@@ -77,7 +79,7 @@ export function storyCommand<I extends { expectedVersion?: number }>(
       const article = await lockArticle(tx, id);
       if (!storyViewDecision(actor, article).allowed || (!replay && !!article.deletedAt !== inBin)) throw storyNotFound();
       if (typeof permission === "string") need(actor, article, permission);
-      else permission(actor, article, !!replay);
+      else await permission(actor, article, !!replay, tx);
       return { actor, article };
     },
   }, async (tx, { actor, article }) => {
@@ -144,9 +146,10 @@ export async function writeDraft(tx: Tx, actor: UserActor, article: Locked, cont
   if (article.publication === "UNRELEASED") await mirror(tx, article.id, content);
 }
 
-async function assertIssue(tx: Tx, editionId: number | null | undefined) {
-  if (editionId && !(await tx.edition.count({ where: { id: editionId } }))) {
-    throw new ApiError("VALIDATION", "That issue does not exist", "वह अंक मौजूद नहीं है");
+async function assertIssue(tx: Tx, actor: UserActor, editionId: number | null | undefined) {
+  if (editionId && !(await tx.edition.count({ where: { id: editionId,
+    OR: [{ publication: "LIVE" }, editionAccessWhere(actor)] } }))) {
+    throw issueNotFound();
   }
 }
 
@@ -184,13 +187,13 @@ export function createStory(session: SessionInfo, body: unknown, ctx: CommandCon
       };
       assertCan(actor, "draft.create", own);
       if (input.isHighlighted || input.score) assertCan(actor, "publication.publish", own);
+      if (!input.standalone) await assertIssue(tx, actor, input.editionId);
       return actor;
     },
   }, async (tx, actor) => {
     const { editionId, pdfPageNumber, standalone, isHighlighted, score, ...rest } = input;
     const content = contentOf({ ...rest, content: sanitiseBody(rest.content ?? null) });
     await assertTags(tx, content);
-    await assertIssue(tx, editionId);
     const article = await newArticle(tx, actor, content, {
       editionId: standalone ? null : editionId,
       pdfPageNumber: standalone ? null : pdfPageNumber,
@@ -399,17 +402,20 @@ export function withdraw(session: SessionInfo, id: number, body: unknown, ctx: C
       await cancelSchedule(tx, revision);
       await moveRevision(tx, revision, "APPROVED", { scheduledFor: null, scheduledById: null });
     }
+    const now = clock.now();
+    const impact = await takedownImpact(tx, article);
+    await blockStoryPrint(tx, article, now);
     await tx.article.update({
       where: { id },
-      data: { publication: "WITHDRAWN", isPublished: false, withdrawnAt: clock.now(), withdrawReason: input.reason },
+      data: { publication: "WITHDRAWN", isPublished: false, withdrawnAt: now, withdrawReason: input.reason },
     });
-    return { reason: input.reason };
+    return { reason: input.reason, diff: { from: "LIVE", to: "WITHDRAWN", ...impact } };
   });
 }
 
 export function setPlacement(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const { expectedVersion, ...changes } = schemas.placementInput.parse(body);
-  return storyCommand("article.update", session, id, { expectedVersion, ...changes }, ctx, (actor, article) => {
+  return storyCommand("article.update", session, id, { expectedVersion, ...changes }, ctx, async (actor, article, _replay, tx) => {
     const fields = Object.keys(changes);
     const needed: Permission[] = [];
     if (fields.some((f) => f === "isHighlighted" || f === "score")) needed.push("publication.publish");
@@ -417,11 +423,11 @@ export function setPlacement(session: SessionInfo, id: number, body: unknown, ct
     if (article.publication === "LIVE" && needed.includes("draft.edit")) needed.push("publication.correct");
     need(actor, article, ...needed);
     if (changes.standalone || changes.editionId !== undefined) {
+      if (!changes.standalone && changes.editionId !== article.editionId) await assertIssue(tx, actor, changes.editionId);
       need(actor, { ...article, editionId: changes.standalone ? null : changes.editionId ?? null }, ...needed);
     }
   }, async (tx) => {
     const fields = Object.keys(changes);
-    await assertIssue(tx, changes.editionId);
     await tx.article.update({
       where: { id },
       data: changes.standalone ? { ...changes, editionId: null, pdfPageNumber: null } : changes,
@@ -432,8 +438,15 @@ export function setPlacement(session: SessionInfo, id: number, body: unknown, ct
 
 export function setPages(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = schemas.pagesInput.parse(body);
-  return storyCommand("article.pages", session, id, input, ctx, (actor, article) => {
+  return storyCommand("article.pages", session, id, input, ctx, async (actor, article, _replay, tx) => {
     need(actor, article, "article.classify", ...(article.publication === "LIVE" ? (["publication.correct"] as const) : []));
+    const ids = [...new Set(input.links.map(({ editionFileId }) => editionFileId))];
+    const files = await tx.editionFile.count({ where: { id: { in: ids },
+      OR: [{ edition: editionAccessWhere(actor) }, ...ids.map((fileId) => ({
+        id: fileId, publicBlockedAt: null, edition: { publication: "LIVE" as const, liveFileId: fileId },
+      }))],
+    } });
+    if (files !== ids.length) throw fileNotFound();
   }, async (tx, article) => {
     const archived = await tx.articlePageLink.findMany({ where: { articleId: id, editionFile: { state: "REPLACED" } },
       select: { editionFileId: true, pageNumber: true } });

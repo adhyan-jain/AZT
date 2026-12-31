@@ -47,8 +47,8 @@ export async function checks(db: Tx, actor: UserActor, page: number, kind: "alt"
       const guardian: Prisma.EventEntryWhereInput = { isMinor: true, OR: [{ guardianConsentAt: null }, { guardianConsentVersion: null }] };
       const rows = await db.event.findMany({
         where: { deletedAt: null, AND: [managedEvents(actor)], OR: [
-          { entries: { some: { redactedAt: null, OR: [guardian, { AND: [hasResult, { NOT: resultConsent }] }] } } },
-          { photos: { some: { entries: { some: { NOT: photoConsent } } } } },
+          { entries: { some: { redactedAt: null, OR: [guardian, { AND: [hasResult, { NOT: resultConsent() }] }] } } },
+          { photos: { some: { entries: { some: { NOT: photoConsent() } } } } },
         ] },
         select: { id: true, title: true }, skip, take: 51, orderBy: { id: "desc" },
       });

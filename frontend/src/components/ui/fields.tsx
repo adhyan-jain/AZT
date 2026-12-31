@@ -109,7 +109,7 @@ export function Checkbox({ label, ...props }: C.CheckboxProps & { label: ReactNo
           <Check aria-hidden className="size-4 text-white" />
         </C.Indicator>
       </C.Root>
-      <label htmlFor={id} className="py-2">
+      <label htmlFor={id} className="flex min-h-11 min-w-11 items-center py-2">
         {label}
       </label>
     </div>
@@ -129,7 +129,7 @@ export function RadioGroup({ options, ...props }: R.RadioGroupProps & { options:
           >
             <R.Indicator className="size-3 rounded-full bg-newspaper-red" />
           </R.Item>
-          <label htmlFor={`${id}-${o.value}`} className="py-2">
+          <label htmlFor={`${id}-${o.value}`} className="flex min-h-11 min-w-11 items-center py-2">
             {o.label}
           </label>
         </div>

@@ -186,8 +186,7 @@ export async function activateScheduled(job: Job, worker: string) {
         }
         await bump(tx, target, row.version + 1);
       }
-      if (!(await complete(tx, job.id, worker))) throw new Error("lease lost");
-      if (reason) await tx.job.update({ where: { id: job.id }, data: { lastError: reason } });
+      if (!(await complete(tx, job.id, worker, reason))) throw new Error("lease lost");
       return { result: null, audit: { action, resourceType: "SiteRevision", resourceId: revisionId, reason } };
     },
   );

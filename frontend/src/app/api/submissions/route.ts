@@ -1,3 +1,5 @@
+import { fetchBackend } from "@/lib/backend-fetch";
+
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
@@ -6,12 +8,11 @@ export async function POST(request: Request) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
-  const backend = process.env.BACKEND_URL || "http://localhost:4000";
   try {
     const init: RequestInit & { duplex: "half" } = {
-      method: "POST", headers, body: request.body, duplex: "half", cache: "no-store", signal: request.signal,
+      method: "POST", headers, body: request.body, duplex: "half", cache: "no-store", signal: request.signal, redirect: "manual",
     };
-    const response = await fetch(`${backend}/api/submissions`, init);
+    const response = await fetchBackend("/api/submissions", init);
     const output = new Headers({ "Cache-Control": "private, no-store" });
     for (const name of ["content-type", "retry-after"]) {
       const value = response.headers.get(name);

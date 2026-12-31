@@ -1160,6 +1160,17 @@ _Outside the 2-11 grouping; kept so every brief line is traceable._
 | R11-89 | Acceptance A2: the worker resumes after the simulated crash without duplicating completed work | M4 | none | 5/20 Upload running | system | W:jobs 'expired_lease_is_reclaimed_or_reaped', 'lost_lease_writes_nothing_more', 'sigterm_hands_the_job_back'; missing: killing a worker mid-import and resuming | partial |
 | R11-90 | Record proposed future scope separately from the built scope (not built in this assignment) | M6 | none | n/a | n/a (process) | none yet | todo |
 
+## S10 implementation record
+
+| Requirements | Evidence and remaining checks |
+|---|---|
+| R5-05–14, R5-34, R5-36–43, R11-44–55 | The workflow report generates the role matrix. `machines.test.ts` exercises every permission and every edge of the 14 backend transition tables. Integration coverage includes scoped search, export, mixed-scope bulk changes, nested source IDs, preview expiry, recovery and revoked authority at execution. The extraction worker still needs requester checks before processing files, pages, assembly and cache work. Custom role editing and credential rotation remain open. |
+| R7-07, R7-13, R7-21, R7-25, R7-36–43, R7-48–51 | Generated diagrams use the application tables. Coverage includes annotation obsolescence, submissions, events and entries. Edge tests for the tables supplement existing command tests. Worker parity and exhaustive command-level coverage are still open. |
+| R7-57–62, R7-69–83, R7-86–98, R11-60–67 | Combined issue release binds exact approved story copies and runs in one transaction. Comments leave the approval valid. Withdrawal blocks print assets and page search and reports the impact. Tests cover issue rollover, historical access, consent revocation and conditional asset requests. Separate unlisting and retraction workflows and browser journeys remain open. |
+| R9-12–28, R9-59–65, R9-104–108 | Additive migration, positive backfill fixture, orphan report, reverse mapping, report-only legacy URL inventory, local-only backup and restore, queue inspection, authorized import replay and redacted health logs. PostgreSQL and object storage verification and the restore rehearsal are pending reviewer execution. |
+| R9-66–70, R9-109 | Operations previews retention impact. Daily redaction covers closed submissions and adult and minor registrations. Public results and gallery recheck consent. Directory consent remains field-scoped. Integration tests for retention and photo removal are pending reviewer execution. |
+| R9-39–53, R9-84–90, R11-56–59 | Shared offline and expired-session states, tab-local redacted story text, conflict recovery, partial results, exact controls and an axe check script. End-to-end mobile, keyboard, zoom and axe verification remain open, as do local drafts and complete state coverage outside the story editor. |
+
 ## Explicitly out of scope (from the brief)
 
 These items are not tracked as entries because the brief says not to build them in this assignment.

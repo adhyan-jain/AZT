@@ -87,7 +87,7 @@ export const isLive = (g: Grant, now: Date) => !g.revokedAt && (!g.expiresAt || 
 
 // What one grant covers: a single permission, or a preset's list.
 export function grantedBy(g: Grant): readonly PresetGrant[] {
-  if (g.permission) return isPermission(g.permission) ? [{ permission: g.permission }] : [];
+  if (g.permission) return isPermission(g.permission) && HUMAN_PERMISSIONS.includes(g.permission) ? [{ permission: g.permission }] : [];
   // admin and website_job are never obtained through a grant row.
   if (!g.roleKey || !isRoleKey(g.roleKey) || g.roleKey === "admin" || g.roleKey === "website_job") return [];
   return ROLES[g.roleKey].grants;

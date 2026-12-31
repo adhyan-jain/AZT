@@ -21,6 +21,7 @@ import { formatDateTime } from "@/lib/issues";
 import { articleHtml } from "@/lib/sanitize";
 import { stateChip } from "@/lib/state-chip";
 import { toHtml } from "@/lib/text";
+import { clearStoryCopy, readStoryCopy, storyCopyStorage, writeStoryCopy } from "@/lib/unsent-story";
 import { useUnsaved } from "@/lib/use-unsaved";
 import { allows, storyActions, type StoryAction } from "@/lib/workflow";
 import type { AdminArticle, Draft, Id, Revision } from "@/types/api";
@@ -44,7 +45,10 @@ const saveText: Record<SaveState, string> = {
 
 export default function StoryEditor({ articleId }: { articleId?: string }) {
   const toast = useToast();
-  const { access, user } = useAuth();
+  const { access, user, expired } = useAuth();
+  const userId = user?.id;
+  const activeEditor = useRef(false);
+  const [localCopy, setLocalCopy] = useState<ReturnType<typeof readStoryCopy>>(null);
   const [meta, setMeta] = useState<AdminArticle | null>(null);
   const [draft, setDraft] = useState<Draft>(blank);
   const [save, setSave] = useState<SaveState>("saved");
@@ -60,9 +64,14 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
   const [options, setOptions] = useState<Record<"regions" | "communities" | "categories" | "tags", TaxonomyOption[]>>({ regions: [], communities: [], categories: [], tags: [] });
 
   // Mutable save bookkeeping: the latest text, what has been sent, and the version it was based on.
-  const s = useRef({ id: articleId as Id | undefined, version: 0, draft: blank, edits: 0, saved: 0, conflict: false, inflight: null as Promise<boolean> | null, timer: 0 });
+  const s = useRef({ id: articleId as Id | undefined, version: 0, draft: blank, edits: 0, saved: 0, conflict: false, inflight: null as Promise<boolean> | null, timer: 0, creation: null as { key: string; draft: Draft; edits: number } | null });
 
   const fetchMeta = useCallback(async () => (await api.get<{ data: AdminArticle }>(`/api/admin/articles/${s.current.id}`, { stay: true })).data, []);
+
+  useEffect(() => {
+    activeEditor.current = true;
+    return () => { activeEditor.current = false; };
+  }, []);
 
   const load = useCallback(async () => {
     if (!s.current.id) return;
@@ -77,7 +86,7 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
       setLoadError("");
       setForbidden(false);
     } catch (err) {
-      setForbidden(errorStatus(err) === 403);
+      setForbidden([403, 404].includes(errorStatus(err) ?? 0));
       setLoadError(errorMessage(err, "खबर लोड नहीं हो सकी।"));
     }
     setLoading(false);
@@ -105,16 +114,22 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
       const c = s.current;
       clearTimeout(c.timer);
       if (c.inflight) await c.inflight;
-      if (c.conflict) return false;
+      if (c.conflict || expired) return false;
       if (c.saved === c.edits) return true;
       // A story needs a headline before it can exist.
       if (!c.id && !c.draft.title.trim()) return false;
-      const sending = c.edits;
+      let sending = c.edits;
+      const storyKey = String(c.id ?? "new");
       setSave("saving");
       c.inflight = (async () => {
         try {
           if (!c.id) {
-            const { data } = await api.post<{ data: { id: Id; version: number } }>("/api/articles", c.draft, { stay: true });
+            c.creation ??= { key: crypto.randomUUID(), draft: c.draft, edits: sending };
+            const { key, draft, edits } = c.creation;
+            sending = edits;
+            const { data } = await api.post<{ data: { id: Id; version: number } }>("/api/articles", draft, { stay: true, idempotencyKey: key });
+            if (!activeEditor.current) return false;
+            c.creation = null;
             c.id = data.id;
             c.version = data.version;
             window.history.replaceState(window.history.state, "", `/admin/articles/${data.id}`);
@@ -122,20 +137,29 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
             const res = await api.put<{ data?: { version?: number } }>(`/api/articles/${c.id}/draft`, { ...c.draft, expectedVersion: c.version }, { stay: true });
             c.version = res.data?.version ?? (await fetchMeta()).version;
           }
+          if (!activeEditor.current) return false;
           c.saved = sending;
+          if (userId !== undefined) {
+            const store = storyCopyStorage();
+            clearStoryCopy(store, userId, storyKey);
+            if (c.edits !== sending) writeStoryCopy(store, userId, String(c.id ?? "new"), c.draft, c.version);
+          }
           setSaveError("");
           setSave(c.edits === sending ? "saved" : "dirty");
           // State, blockers and buttons may have changed with the save.
           fetchMeta().then(setMeta, () => {});
           return true;
         } catch (err) {
+          if (!activeEditor.current) return false;
           if (err instanceof ApiError && err.code === "CONFLICT" && c.id) {
             c.conflict = true;
             setSave("conflict");
           } else {
             setSave("failed");
             setSaveError(errorMessage(err, "इंटरनेट जाँचें।"));
-            c.timer = window.setTimeout(() => void flush(), 10_000);
+            if (navigator.onLine && ![401, 403, 404].includes(errorStatus(err) ?? 0)) {
+              c.timer = window.setTimeout(() => void flush(), 10_000);
+            }
           }
           return false;
         }
@@ -144,7 +168,7 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
       c.inflight = null;
       return ok && c.saved === c.edits ? true : ok ? flush() : false;
     },
-    [fetchMeta],
+    [expired, fetchMeta, userId],
   );
 
   const change = useCallback(
@@ -153,13 +177,28 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
       c.draft = { ...c.draft, ...patch };
       c.edits += 1;
       setDraft(c.draft);
+      if (userId !== undefined) writeStoryCopy(storyCopyStorage(), userId, String(c.id ?? "new"), c.draft, c.version);
       if (c.conflict) return;
       setSave("dirty");
       clearTimeout(c.timer);
       c.timer = window.setTimeout(() => void flush(), 1500);
     },
-    [flush],
+    [flush, userId],
   );
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active && userId !== undefined) setLocalCopy(readStoryCopy(storyCopyStorage(), userId, articleId ?? "new"));
+    });
+    return () => { active = false; };
+  }, [userId, articleId]);
+
+  useEffect(() => {
+    const retry = () => { if (s.current.edits !== s.current.saved) void flush(); };
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [flush]);
 
   useUnsaved(save !== "saved");
 
@@ -217,13 +256,31 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
 
   const release = (note?: string) => act("release", (f) => ({ revisionId: f.working.id, contentHash: f.working.contentHash, correctionNote: note }), "खबर प्रकाशित हुई");
 
+  async function publicationPrompt(prompt: Ask, withdrawal = false) {
+    if (!live || !meta) return setAsk(prompt);
+    setBusy(true);
+    try {
+      const { data } = await api.get<{ data: { takedown: { pages: number; clips: number; printFiles: number; searchPages: number; oldCopies: number } } }>(
+        `/api/admin/articles/${meta.id}/impact`, { stay: true });
+      const { pages, clips, printFiles, searchPages, oldCopies } = data.takedown;
+      const print = printFiles ? ` जुड़ी PDF ${printFiles}, उनके ${pages} पन्ने, ${clips} कटे हिस्से और खोज के ${searchPages} पन्ने।` : "";
+      const followUp = oldCopies ? " पुरानी PDF के सीधे लिंक की जाँच करें।" : "";
+      const action = printFiles ? withdrawal ? " ये सब वेबसाइट से हटेंगे।" : " छपी प्रति बदलने के लिए सुधारी हुई PDF चढ़ाएँ।" : "";
+      setAsk({ ...prompt, text: `${prompt.text}${print}${action}${followUp}` });
+    } catch (err) {
+      toast({ message: errorMessage(err, "जुड़े पन्नों की जानकारी नहीं मिली। दोबारा कोशिश करें।") });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const buttons: Record<StoryAction, { label: string; main?: boolean; blocked?: boolean; run: () => void }> = {
     "publish-now": {
       label: "अभी प्रकाशित करें",
       main: true,
       blocked: true,
       run: () =>
-        setAsk({
+        void publicationPrompt({
           title: "अभी प्रकाशित करें?",
           text: "खबर जाँच और मंज़ूरी के साथ तुरंत सबको दिखेगी।",
           confirm: "प्रकाशित करें",
@@ -240,7 +297,7 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
       main: true,
       blocked: true,
       run: () =>
-        setAsk({
+        void publicationPrompt({
           title: live ? "सुधार प्रकाशित करें?" : "खबर प्रकाशित करें?",
           text: "खबर तुरंत सबको दिखेगी।",
           confirm: "प्रकाशित करें",
@@ -252,7 +309,7 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
       label: "समय तय करें",
       blocked: true,
       run: () =>
-        setAsk({
+        void publicationPrompt({
           title: "प्रकाशन का समय",
           text: "भारतीय समय लिखें।",
           confirm: "समय तय करें",
@@ -263,7 +320,13 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
         }),
     },
     unschedule: { label: "तय समय हटाएँ", run: () => void act("unschedule", () => ({}), "तय समय हटा दिया") },
-    withdraw: { label: "वेबसाइट से हटाएँ", run: () => reason("खबर वेबसाइट से हटाएँ?", "पढ़ने वालों को खबर का शीर्षक और पाठ नहीं दिखेगा।", "हटाएँ", "withdraw", "खबर हटा दी गई") },
+    withdraw: { label: "वेबसाइट से हटाएँ", run: () => void publicationPrompt({
+      title: "खबर वेबसाइट से हटाएँ?",
+      text: "खबर और उसका खोज नतीजा तुरंत हटेंगे। पहले से डाउनलोड की गई प्रतियाँ लोगों के पास रहेंगी।",
+      confirm: "हटाएँ",
+      field: { label: "वजह", type: "text" },
+      run: (reason) => void act("withdraw", () => ({ reason }), "खबर हटा दी गई"),
+    }, true) },
   };
 
   async function cover(file: File) {
@@ -305,6 +368,18 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
         )}
       </PageHeader>
 
+      {localCopy && editable && <div className="mb-4">
+        <Notice tone="info" action={<Button variant="secondary" onClick={() => {
+          const { version, ...copy } = localCopy;
+          setLocalCopy(null);
+          if (s.current.id && version !== s.current.version) {
+            s.current.conflict = true;
+            setSave("conflict");
+          }
+          change(copy);
+          setGeneration((value) => value + 1);
+        }}>अपना लिखा वापस लें</Button>}>इस टैब में एक अधूरी प्रति है।</Notice>
+      </div>}
       {save === "conflict" && (
         <div className="mb-4 flex flex-col gap-3">
           <Notice tone="error">
@@ -313,7 +388,7 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
           </Notice>
           <div className="flex flex-wrap gap-3">
             <Button variant="secondary" onClick={() => fetchMeta().then(setTheirs, (err) => toast({ message: errorMessage(err, "उनकी प्रति नहीं मिली।") }))}>
-              उनकी प्रति देखें
+              बदलाव देखें
             </Button>
             <Button variant="secondary" onClick={() => navigator.clipboard.writeText(`${draft.title}\n\n${draft.content}`).then(() => toast({ message: "आपका लिखा कॉपी हो गया" }))}>
               मेरा लिखा कॉपी करें
@@ -340,7 +415,7 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
       )}
       {save === "failed" && (
         <div className="mb-4">
-          <Notice tone="error" action={<Button variant="secondary" onClick={() => void flush()}>अभी सहेजें</Button>}>
+          <Notice tone="error" action={<Button variant="secondary" onClick={() => void flush()}>दोबारा कोशिश करें</Button>}>
             {saveError}
           </Notice>
         </div>

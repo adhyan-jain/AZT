@@ -1,13 +1,16 @@
 import { issueProofBlockers } from "@/modules/extraction/proof";
+import { Prisma, type Edition } from "@/generated/prisma/client";
 import { countMetric } from "@/modules/analytics/commands";
 import { settings } from "@/modules/operations/settings";
-import { CommandContext, runCommand, Tx } from "@/lib/command";
+import { CommandContext, runCommand, Tx, writeChange } from "@/lib/command";
 import { ApiError } from "@/lib/errors";
 import { assertCan, authorizeStaff } from "@/lib/authorise";
 import { clock } from "@/lib/clock";
 import { PUBLICATION_TRANSITIONS } from "@/lib/machines/issue";
 import { assertTransition } from "@/lib/machines/transition";
 import type { SessionInfo } from "@/modules/auth/session";
+import { publish } from "@/modules/stories/model";
+import { approvalSelection, lockSelection } from "./selection";
 import { uniqueSlug } from "@/utils/slugify";
 import {
   approvalBlockers,
@@ -19,6 +22,11 @@ import {
   NO_APPROVAL,
 } from "./model";
 import { approveInput, coverInput, createIssueInput, patchIssueInput, releaseInput, withdrawInput } from "./schemas";
+
+function issueResult(edition: Edition) {
+  const { approvedStorySelection: _selection, ...result } = edition;
+  return result;
+}
 
 /** Two regular issues may not cover the same day. */
 async function assertNoOverlap(
@@ -111,7 +119,7 @@ export function updateIssue(session: SessionInfo, id: number, body: unknown, ctx
       where: { id },
       data: { ...changes, ...(moved ? NO_APPROVAL : {}), version: { increment: 1 } },
     });
-    return { result, audit: audit("edition.update", id, { diff: { fields: Object.keys(changes) } }) };
+    return { result: issueResult(result), audit: audit("edition.update", id, { diff: { fields: Object.keys(changes) } }) };
   });
 }
 
@@ -149,15 +157,19 @@ export function setCover(session: SessionInfo, id: number, body: unknown, ctx: C
         version: { increment: 1 },
       },
     });
-    return { result, audit: audit("edition.cover", id, { diff: { page: input.pageNumber } }) };
+    return { result: issueResult(result), audit: audit("edition.cover", id, { diff: { page: input.pageNumber } }) };
   });
 }
 
 export function approveIssue(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = approveInput.parse(body);
   return runCommand({ name: "edition.approve", actorId: session.actor.id, input: { id, ...input }, ctx,
-    authorize: (tx) => authorizeIssue(tx, session, id, "approval.grant"),
-  }, async (tx, { actor, edition }) => {
+    authorize: async (tx, replay) => {
+      const allowed = await authorizeIssue(tx, session, id, "approval.grant");
+      const selected = await lockSelection(tx, allowed.actor, id, input.stories ?? [], "approve", !!replay);
+      return { ...allowed, selected };
+    },
+  }, async (tx, { actor, edition, selected }) => {
     assertVersion(edition.version, input.expectedVersion);
     const file = await tx.editionFile.findFirst({
       where: { id: input.fileId, editionId: id },
@@ -170,10 +182,12 @@ export function approveIssue(session: SessionInfo, id: number, body: unknown, ct
       throw new ApiError("CONFLICT", "That is not the file you looked at", "यह वही फ़ाइल नहीं है जो आपने देखी थी");
     }
     const { startDate, endDate, coverPage } = edition;
+    const selectedCopies = approvalSelection(selected);
     const result = await tx.edition.update({
       where: { id },
       data: {
         approvedFileId: file.id,
+        approvedStorySelection: selectedCopies.length ? selectedCopies : Prisma.DbNull,
         approvalHash: approvalHash({
           fileId: file.id,
           sha256: file.sha256,
@@ -181,31 +195,41 @@ export function approveIssue(session: SessionInfo, id: number, body: unknown, ct
           startDate: startDate!,
           endDate: endDate!,
           coverPage,
+          stories: selectedCopies.length ? selectedCopies : undefined,
         }),
         approvedById: actor.id,
         approvedAt: clock.now(),
         version: { increment: 1 },
       },
     });
-    return { result, audit: audit("edition.approve", id, { diff: { fileId: file.id, clearedWholeFile: true } }) };
+    return { result: issueResult(result), audit: audit("edition.approve", id, { diff: { fileId: file.id, clearedWholeFile: true } }) };
   });
 }
 
 export function releaseIssue(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = releaseInput.parse(body ?? {});
   return runCommand({ name: "edition.release", actorId: session.actor.id, input: { id, ...input }, ctx,
-    authorize: (tx) => authorizeIssue(tx, session, id, "publication.publish"),
-  }, async (tx, { actor, edition }) => {
+    authorize: async (tx, replay) => {
+      const allowed = await authorizeIssue(tx, session, id, "publication.publish");
+      const previous = replay?.response as { corrected?: boolean } | undefined;
+      const corrected = previous?.corrected ?? allowed.edition.publication === "LIVE";
+      if (corrected) needIssue(allowed.actor, allowed.edition, "publication.correct");
+      const selected = await lockSelection(tx, allowed.actor, id, input.stories ?? [], "publish", !!replay);
+      return { ...allowed, selected, corrected };
+    },
+  }, async (tx, { actor, edition, selected, corrected }) => {
     assertVersion(edition.version, input.expectedVersion);
     assertTransition(PUBLICATION_TRANSITIONS, edition.publication, "LIVE");
 
+    if (edition.approvedFileId) {
+      await tx.$queryRaw`SELECT id FROM "EditionFile" WHERE id = ${edition.approvedFileId} FOR UPDATE`;
+    }
     const files = await tx.editionFile.findMany({ where: { editionId: id } });
     if (edition.publication === "LIVE") {
       const unchanged =
         edition.coverPage === edition.liveCoverPage &&
         (!edition.approvedFileId || edition.approvedFileId === edition.liveFileId);
       if (unchanged) throw new ApiError("ILLEGAL_TRANSITION", "This issue is already live", "यह अंक पहले से प्रकाशित है");
-      needIssue(actor, edition, "publication.correct");
       if ((await settings(tx)).publicAnalytics) await countMetric(tx, "correction", "issue", String(id));
     }
     if (!approvalIsValid(edition, files)) {
@@ -214,6 +238,16 @@ export function releaseIssue(session: SessionInfo, id: number, body: unknown, ct
       ]);
     }
 
+    if (JSON.stringify(approvalSelection(selected)) !== JSON.stringify(edition.approvedStorySelection ?? [])) {
+      throw new ApiError("CONFLICT", undefined, "खबरों की वही मंज़ूर सूची चुनें।");
+    }
+
+    for (const { article, revision } of selected) {
+      await publish(tx, article, revision, actor.id, null);
+      await tx.article.update({ where: { id: article.id }, data: { version: { increment: 1 } } });
+      await writeChange(tx, actor.id, ctx.correlationId, { action: "article.release", resourceType: "Article",
+        resourceId: article.id, diff: { revisionId: revision.id, editionId: id } });
+    }
     const previous = edition.liveFileId;
     const fileId = edition.approvedFileId!;
     const blockers = await issueProofBlockers(tx, fileId);
@@ -235,7 +269,7 @@ export function releaseIssue(session: SessionInfo, id: number, body: unknown, ct
         version: { increment: 1 },
       },
     });
-    return { result, audit: audit("edition.release", id, { diff: { fileId } }) };
+    return { result: { ...issueResult(result), corrected }, audit: audit("edition.release", id, { diff: { fileId, corrected } }) };
   });
 }
 

@@ -9,6 +9,7 @@ import prisma from "@/utils/prisma";
 import { auditDetail, auditNames, auditRows } from "./audit";
 import { changeJob, exportAudit, queuePrune, queuePurge, saveSettings } from "./commands";
 import { dashboard } from "./dashboard";
+import { retentionImpact } from "./retention";
 import { jobs, operations, orphans } from "./queries";
 import { checks, restoreRows } from "./review";
 import { auditFilter, idInput, jobFilter, mediaName } from "./schemas";
@@ -50,6 +51,9 @@ operationsRouter.use(authenticate, requireStaff, (req, _res, next) => {
 });
 operationsRouter.get("/", asyncHandler(async (_req, res) => {
   res.json({ data: await operations(prisma) });
+}));
+operationsRouter.get("/retention", limitRequests("retention-report", 30), asyncHandler(async (_req, res) => {
+  res.json({ data: await retentionImpact(prisma) });
 }));
 operationsRouter.get("/jobs", asyncHandler(async (req, res) => {
   res.json(await jobs(prisma, jobFilter.parse(req.query)));

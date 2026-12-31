@@ -10,6 +10,7 @@ import { cancel } from "@/jobs/queue";
 import { countMetric } from "@/modules/analytics/commands";
 import { storyProofBlockers } from "@/modules/extraction/proof";
 import { settings } from "@/modules/operations/settings";
+import { blockedMedia, mediaNames } from "@/modules/media/queries";
 import { can, Resource, UserActor } from "@/policy";
 
 export const storyNotFound = () => new ApiError("NOT_FOUND", "Article not found", "लेख नहीं मिला");
@@ -166,6 +167,10 @@ export async function blockers(db: Tx, articleId: number, revision: Content & { 
   }
   if (missingAlt(revision)) {
     found.push(blocker("MISSING_ALT", "Describe every picture (alt text)", "हर तस्वीर का विवरण लिखें"));
+  }
+  const names = [...new Set(mediaNames(`${revision.featuredImage ?? ""} ${body}`))];
+  if (names.length && (await blockedMedia(db, names)).size) {
+    found.push(blocker("MEDIA_RIGHTS", "A linked file cannot be published", "जुड़ी फ़ाइल के इस्तेमाल की अनुमति जाँचें"));
   }
   const citations = await db.articlePageLink.findMany({ where: { articleId }, select: {
     verified: true, editionFile: { select: { state: true, editionId: true } },
