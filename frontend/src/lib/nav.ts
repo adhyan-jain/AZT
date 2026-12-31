@@ -26,6 +26,8 @@ export const issueLinks = {
   archive: { label: "पुराने समाचार पत्र पढ़ें", href: "/archive" },
 };
 
+export const events: NavItem = { label: "कार्यक्रम", href: "/events" };
+
 export const home: NavItem = { label: "होम", href: "/" };
 
 export const submitNews: NavItem = { label: "समाचार भेजें", href: "/submit" };
@@ -87,7 +89,7 @@ export const aboutGroup: NavGroup = {
 
 /** Everything in the full menu (brief section 3). */
 export const allGroups: NavGroup[] = [
-  { label: "मुख्य", items: [home, { label: "ताजा खबरें", href: "/articles" }] },
+  { label: "मुख्य", items: [home, { label: "ताजा खबरें", href: "/articles" }, events] },
   ...navGroups,
   aboutGroup,
 ];

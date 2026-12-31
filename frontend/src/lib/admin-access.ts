@@ -5,6 +5,7 @@ const sections: Record<string, readonly string[]> = {
   "/admin/articles": ["revision.view", "draft.edit", "draft.create"],
   "/admin/inbox": ["submission.manage", "lead.manage"],
   "/admin/editions": ["edition.manage", "extraction.run", "proof.work", "file.manage", "revision.view"],
+  "/admin/events": ["event.manage"],
   "/admin/users": ["user.manage"],
   "/admin/directory": ["settings.manage"],
   "/admin/media": ["media.upload"],

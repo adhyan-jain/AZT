@@ -45,16 +45,16 @@ export function writeAudit(db: Tx, actorId: number | null, correlationId: string
 
 /**
  * One write: idempotency check, the work, its audit row and outbox row, all in
- * one transaction. `work` parses, checks policy and transitions.
+ * one transaction. `authorize` runs before work or returning a stored response.
  */
 export async function runCommand<T, A = undefined>(
   command: {
     name: string; actorId: number | null; input: unknown; ctx: CommandContext;
     once?: boolean;
     timeout?: number;
-    authorize?: (tx: Tx) => Promise<A>;
+    authorize?: (tx: Tx, replay?: { response: unknown }) => Promise<A>;
   },
-  work: (tx: Tx, authorized: A) => Promise<{ result: T; audit: AuditEntry; auditActorId?: number }>,
+  work: (tx: Tx, authorized: A) => Promise<{ result: T; audit: AuditEntry; auditActorId?: number | null }>,
 ): Promise<T> {
   const { name, actorId, input, ctx } = command;
   const id = ctx.idempotencyKey && actorId !== null
@@ -62,7 +62,7 @@ export async function runCommand<T, A = undefined>(
     : undefined;
   const requestHash = id ? sha256(JSON.stringify(input) ?? "") : "";
   return prisma.$transaction(async (tx) => {
-    const authorized = (await command.authorize?.(tx)) as A;
+    let stored: { requestHash: string; response: unknown } | undefined;
     if (id) {
       const now = clock.now();
       await tx.idempotencyKey.deleteMany({ where: { ...id, expiresAt: { lte: now } } });
@@ -71,12 +71,15 @@ export async function runCommand<T, A = undefined>(
         skipDuplicates: true,
       });
       if (count === 0) {
-        const stored = await tx.idempotencyKey.findUniqueOrThrow({ where: { actorId_command_key: id } });
-        if (stored.requestHash !== requestHash || command.once) {
-          throw new ApiError("CONFLICT", "Idempotency key has already been used", "इस अनुरोध की कुंजी पहले इस्तेमाल हो चुकी है");
-        }
-        return stored.response as T;
+        stored = await tx.idempotencyKey.findUniqueOrThrow({ where: { actorId_command_key: id } });
       }
+    }
+    const authorized = (await command.authorize?.(tx, stored)) as A;
+    if (stored) {
+      if (stored.requestHash !== requestHash || command.once) {
+        throw new ApiError("CONFLICT", "Idempotency key has already been used", "इस अनुरोध की कुंजी पहले इस्तेमाल हो चुकी है");
+      }
+      return stored.response as T;
     }
     const { result, audit, auditActorId = actorId } = await work(tx, authorized);
     await writeAudit(tx, auditActorId, ctx.correlationId, audit);

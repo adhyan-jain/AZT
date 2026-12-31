@@ -7,7 +7,7 @@ import { useState } from "react";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { cn } from "@/lib/cn";
-import { allGroups, navGroups, submitNews } from "@/lib/nav";
+import { allGroups, events, navGroups, submitNews } from "@/lib/nav";
 
 const item = "inline-flex min-h-12 items-center gap-1.5 border-b-3 border-transparent px-3 text-ui font-medium";
 const active = "!border-newspaper-red font-bold";
@@ -41,6 +41,12 @@ export default function SiteNav() {
               </Menu>
             </li>
           ))}
+          <li>
+            <Link href={events.href} aria-current={path === events.href ? "page" : undefined}
+              className={cn(item, (path === events.href || path.startsWith(`${events.href}/`)) && active)}>
+              {events.label}
+            </Link>
+          </li>
         </ul>
 
         <div className="flex flex-1 items-center justify-between lg:flex-none lg:justify-end">

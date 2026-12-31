@@ -34,6 +34,8 @@ model User {
   recoveryCodes RecoveryCode[]
   grants        RoleGrant[]
   assignedSubmissions Submission[]
+  approvedEventResults Event[] @relation("EventResultsApprover")
+  approvedEventGalleries Event[] @relation("EventGalleryApprover")
 }
 
 model DirectoryRelease {
@@ -120,6 +122,7 @@ model Article {
   pageLinks         ArticlePageLink[]
   submittedCorrections Submission[] @relation("SubmissionCorrection")
   sourceSubmission Submission? @relation("SubmissionDraft")
+  events            Event[]
 
   @@index([title(ops: raw("gin_trgm_ops"))], type: Gin)
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin)
@@ -196,6 +199,7 @@ model Region {
   name  String
   slug  String          @unique
   items ArticleRegion[]
+  events Event[]
 }
 
 model Community {
@@ -203,6 +207,7 @@ model Community {
   name  String
   slug  String             @unique
   items ArticleCommunity[]
+  events Event[]
 }
 
 model ArticleRegion {
@@ -702,4 +707,160 @@ model SubmissionMessage {
   createdAt    DateTime            @default(now())
 
   @@index([submissionId, id])
+}
+
+enum EventKind {
+  EVENT
+  COMPETITION
+}
+
+enum EventState {
+  DRAFT
+  PUBLISHED
+  POSTPONED
+  CANCELLED
+  COMPLETED
+}
+
+enum EntryState {
+  PENDING
+  ACCEPTED
+  WAITLISTED
+  DECLINED
+  ATTENDED
+  WITHDRAWN
+}
+
+enum EventAssetKind {
+  COVER
+  GALLERY
+}
+
+model Event {
+  id                    Int        @id @default(autoincrement())
+  kind                  EventKind
+  state                 EventState @default(DRAFT)
+  title                 String
+  slug                  String     @unique
+  summary               String
+  body                  String
+  venue                 String
+  address               String
+  mapUrl                String?
+  organiser             String
+  startsAt              DateTime
+  endsAt                DateTime?
+  allDay                Boolean    @default(false)
+  registrationOpen      Boolean    @default(false)
+  registrationOpensAt   DateTime?
+  registrationClosesAt  DateTime?
+  capacity              Int?
+  waitlistEnabled       Boolean    @default(false)
+  rules                 String
+  contact               String?
+  publicNote            String?
+  version               Int        @default(1)
+  deletedAt             DateTime?
+  createdAt             DateTime   @default(now())
+  updatedAt             DateTime   @updatedAt
+  storyId               Int?
+  story                 Article?   @relation(fields: [storyId], references: [id], onDelete: SetNull)
+  communities           Community[]
+  regions               Region[]
+  coverAssetId          String?    @unique
+  coverAsset            EventAsset? @relation("EventCover", fields: [coverAssetId], references: [id])
+  assets                EventAsset[] @relation("EventAssets")
+  resultsApprovedAt     DateTime?
+  resultsApprovedById   Int?
+  resultsApprovedBy     User?      @relation("EventResultsApprover", fields: [resultsApprovedById], references: [id], onDelete: SetNull)
+  galleryApprovedAt     DateTime?
+  galleryApprovedById   Int?
+  galleryApprovedBy     User?      @relation("EventGalleryApprover", fields: [galleryApprovedById], references: [id], onDelete: SetNull)
+  ageBands              AgeBand[]
+  entries               EventEntry[]
+  photos                EventPhoto[]
+
+  @@index([state, startsAt])
+}
+
+model AgeBand {
+  id        Int       @id @default(autoincrement())
+  eventId   Int
+  event     Event     @relation(fields: [eventId], references: [id])
+  label     String
+  minAge    Int
+  maxAge    Int
+  capacity  Int?
+  entries   EventEntry[]
+
+  @@index([eventId])
+}
+
+model EventEntry {
+  id                      Int        @id @default(autoincrement())
+  eventId                 Int
+  event                   Event      @relation(fields: [eventId], references: [id])
+  reference               String     @unique
+  codeHash                String
+  participantName         String
+  identityName            String
+  dateOfBirth             DateTime?  @db.Date
+  ageBandId               Int?
+  ageBand                 AgeBand?   @relation(fields: [ageBandId], references: [id])
+  phone                   String?
+  email                   String?
+  locality                String
+  isMinor                 Boolean
+  guardianName            String?
+  guardianPhone           String?
+  guardianConsentAt       DateTime?
+  guardianConsentVersion  String?
+  publishResultConsentAt  DateTime?
+  publishPhotoConsentAt   DateTime?
+  state                   EntryState @default(PENDING)
+  waitlistedAt            DateTime?
+  note                    String?
+  resultRank              Int?
+  resultText              String?
+  resultCleared           Boolean    @default(false)
+  duplicateOfId           Int?
+  duplicateOf             EventEntry? @relation("DuplicateEntries", fields: [duplicateOfId], references: [id])
+  duplicates              EventEntry[] @relation("DuplicateEntries")
+  photos                  EventPhoto[]
+  redactedAt              DateTime?
+  version                 Int        @default(1)
+  createdAt               DateTime   @default(now())
+  updatedAt               DateTime   @updatedAt
+
+  @@index([eventId, state, waitlistedAt])
+  @@index([eventId, identityName])
+  @@index([ageBandId])
+}
+
+model EventAsset {
+  id        String         @id
+  eventId   Int
+  event     Event          @relation("EventAssets", fields: [eventId], references: [id])
+  kind      EventAssetKind
+  createdAt DateTime       @default(now())
+  coverOf   Event?         @relation("EventCover")
+  photo     EventPhoto?
+
+  @@index([eventId])
+}
+
+model EventPhoto {
+  id        Int       @id @default(autoincrement())
+  eventId   Int
+  event     Event     @relation(fields: [eventId], references: [id])
+  assetId   String    @unique
+  asset     EventAsset @relation(fields: [assetId], references: [id])
+  caption   String
+  credit    String
+  altText   String
+  order     Int
+  entries   EventEntry[]
+  cleared   Boolean  @default(false)
+
+  @@index([eventId, order])
 }

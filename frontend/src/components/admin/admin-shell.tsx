@@ -1,6 +1,6 @@
 "use client";
 
-import { ArchiveRestore, Eye, FileUp, History, Images, Inbox, LayoutList, Menu as MenuIcon, Newspaper, PenLine, ScanSearch, Send, Users } from "lucide-react";
+import { ArchiveRestore, CalendarDays, Eye, FileUp, History, Images, Inbox, LayoutList, Menu as MenuIcon, Newspaper, PenLine, ScanSearch, Send, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -22,6 +22,7 @@ const items = [
   { href: "/admin/editions", label: "प्रकाशन", short: "प्रकाशन", icon: Send },
   { href: "/admin/changes", label: "बदलाव", icon: History },
   { href: "/admin/directory", label: "निर्देशिका", icon: Newspaper },
+  { href: "/admin/events", label: "कार्यक्रम", icon: CalendarDays },
   { href: "/admin/users", label: "लोग और अनुमति", icon: Users },
   { href: "/admin/restore", label: "वापस पाएँ", icon: ArchiveRestore },
 ];

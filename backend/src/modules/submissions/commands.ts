@@ -41,7 +41,7 @@ export async function create(raw: unknown, files: Express.Multer.File[], ctx: Co
   try {
     await storeFiles(prepared, attempted);
     const saved = await runCommand({
-      name: "submission.receive", actorId: 0, input: { raw, files: prepared.map(({ contentType, size }) => ({ contentType, size })) }, ctx,
+      name: "submission.receive", actorId: 0, input: { raw, files: prepared.map(({ contentType, size }) => ({ contentType, size })) }, ctx, once: true,
     }, async (tx) => {
       const data = createInput.parse(raw);
       assertCan(reader, "form.submit");
@@ -76,9 +76,7 @@ export async function create(raw: unknown, files: Express.Multer.File[], ctx: Co
       });
       return { result: { reference: row.reference }, audit: audit("submission.receive", row) };
     });
-    // A replay must never return the original private code.
-    if (saved.reference !== reference) throw new ApiError("CONFLICT", undefined, "यह फ़ॉर्म पहले ही भेजा जा चुका है।");
-    return { reference, followUpCode };
+    return { ...saved, followUpCode };
   } catch (error) {
     await deleteFiles(attempted).catch(() => {});
     throw error;

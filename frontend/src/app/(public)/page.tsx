@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
+import { EventList } from "@/components/events/event-list";
+import { publicEvents } from "@/lib/events-api";
 import { Divider, SectionTitle, TextLink } from "@/components/azt/heading";
 import IssueCover from "@/components/azt/issue-cover";
 import { EmptyState, Notice } from "@/components/azt/messages";
@@ -51,7 +54,11 @@ function TopicSection({ title, articles }: { title: string; articles: Article[] 
 }
 
 export default async function HomePage() {
-  const [issue, articles] = await Promise.all([loadCurrentIssue(), loadArticles()]);
+  const [issue, articles, upcoming] = await Promise.all([
+    loadCurrentIssue(), loadArticles(),
+    publicEvents(new URLSearchParams({ time: "upcoming", limit: "3" }))
+      .catch((error) => { unstable_rethrow(error); return null; }),
+  ]);
   const published = (articles ?? [])
     .filter((a) => a.isPublished)
     .sort((a, b) => Number(b.isHighlighted) - Number(a.isHighlighted) || +new Date(b.createdAt) - +new Date(a.createdAt));
@@ -134,6 +141,16 @@ export default async function HomePage() {
           <>
             <TopicSection title="समाज" articles={sectionStories(published, top, (a) => !!a.communities?.length)} />
             <TopicSection title="दिल्ली" articles={sectionStories(published, top, (a) => !!a.regions?.length)} />
+          </>
+        )}
+
+        {!!upcoming?.data.length && (
+          <>
+            <Divider />
+            <section aria-label="आगामी कार्यक्रम">
+              <SectionTitle href="/events" linkLabel="सभी कार्यक्रम">आगामी कार्यक्रम</SectionTitle>
+              <EventList events={upcoming.data} />
+            </section>
           </>
         )}
 

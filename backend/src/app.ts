@@ -6,6 +6,7 @@ import cookieParser from "cookie-parser";
 import { editionFilesRouter, editionsRouter } from "@/modules/issues/routes";
 import { candidatesRouter, importsRouter } from "@/modules/extraction/routes";
 import { adminSubmissionsRouter, submissionsRouter } from "@/modules/submissions/routes";
+import { adminEventsRouter, publicEntriesRouter, publicEventsRouter } from "@/modules/events/routes";
 import adminRouter from "@/routes/admin";
 import articlesRouter from "@/modules/stories/routes";
 import mediaRouter from "@/modules/media/routes";
@@ -71,6 +72,9 @@ export function createApp() {
   app.use("/api/candidates", candidatesRouter);
   app.use("/api/submissions", submissionsRouter());
   app.use("/api/admin/submissions", adminSubmissionsRouter);
+  app.use("/api/admin/events", adminEventsRouter);
+  app.use("/api/events", publicEventsRouter());
+  app.use("/api/entries", publicEntriesRouter());
   app.use("/api/admin", adminRouter);
   app.use("/api/media", mediaRouter);
   app.use("/api/search", searchRouter);

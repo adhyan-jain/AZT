@@ -28,6 +28,7 @@ const PRESETS: [string, Actor, [Permission, Resource?], [Permission, Resource?]]
   ["contributor", holding("contributor"), ["draft.edit", mine], ["draft.edit", { ...mine, state: "PUBLISHED" }]],
   ["reviewer", holding("reviewer"), ["revision.annotate", mine], ["draft.edit", mine]],
   ["desk_editor", holding("desk_editor"), ["article.verify", mine], ["publication.publish", mine]],
+  ["events_editor", holding("events_editor"), ["event.manage"], ["publication.publish"]],
   ["intake_editor", holding("intake_editor"), ["submission.manage"], ["lead.manage"]],
   ["production_operator", holding("production_operator"), ["proof.work", mine], ["publication.publish", mine]],
   ["publisher", holding("publisher"), ["publication.publish"], ["user.manage"]],

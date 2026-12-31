@@ -193,3 +193,28 @@ Staff routes require an active staff session with MFA satisfied. NEWS, EVENT, CO
 | POST /admin/submissions/:id/{assign,transition,request-details,note,duplicate,convert,reopen,redact} | All take `expectedVersion`. Assign takes `assignedToId`. Transition takes `state` and requires `reason` to resolve, reject or mark spam. Request-details and note take `text`. Duplicate takes the original `reference` and `reason`. Reopen and redact require `reason`. Request-details writes to the thread only. Convert makes one unpublished draft and requires `draft.create`, plus `media.upload` when copying photos. Redact requires `submission.manage`, revokes attachment access immediately and queues permanent object removal. |
 
 Main path is RECEIVED → SCREENING → ASSIGNED → VERIFYING → CONVERTED or RESOLVED. NEEDS_DETAILS accepts reader replies. The DUPLICATE, SPAM, REJECTED and WITHDRAWN branches can reopen to SCREENING. Internal notes, contact details, storage keys and code hashes are absent from public responses.
+
+## Events, competitions and registrations
+
+Staff routes require an active staff session with MFA satisfied. `event.manage` applies globally or to the event's region or community. An out-of-scope or missing event returns 404 to staff. Commands recheck the live session and the event's scope inside the transaction, including idempotent replays and attendance exports. Uploads also recheck `media.upload` on the event. The assignable `events_editor` preset includes both permissions and can be used in invitations.
+
+Registration counts all attempts and allows 30 per IP per 15-minute window. Lookup, withdrawal and consent share limits of 50 failed attempts per IP and 10 failed attempts per reference across all IPs in the same window. References are trimmed and uppercased for counting. These counters are stored in Postgres and shared across API processes.
+
+| Method and path | Access | Contract |
+|---|---|---|
+| GET /events | public | `time=upcoming\|past`, `kind=EVENT\|COMPETITION`, `community` and `region` slugs, `page`, `limit`. Returns `{data,total,page,limit}`. |
+| GET /events/:slug, /events/:slug/calendar.ics | public | Published, postponed, cancelled and completed events. Calendar dates are in Asia/Kolkata for all-day events. The calendar end is exclusive. |
+| GET /events/:slug/media/:assetId | public | The event's cover or a cleared gallery photo with current consent. |
+| POST /events/:slug/entries | public | Name, locality, phone and/or email. Banded competitions take `dateOfBirth`; other events take `isMinor`. Minors need guardian name, phone, `guardianConsent: true` and `guardianConsentVersion: "1"`. Publication consents are optional booleans. The response contains `{reference,code,state}`. The code is shown on the first successful response only. A replay with the same idempotency key returns 409. |
+| POST /entries/lookup, /entries/withdraw, /entries/consent | reference and code | Each takes `{reference,code}`; consent also takes `publishResultConsent` and `publishPhotoConsent`. Invalid references and codes have the same 404 response. Valid withdrawal and consent replays return 409. Public forms accept a honeypot field named `website`. |
+| GET /admin/events, /admin/events/:id | event.manage | List accepts `q,state,kind,time,deleted,page,limit`. Detail includes entries, photos and the next eligible waitlisted entry when a seat is free. |
+| POST /admin/events, PATCH /admin/events/:id | event.manage | Create a draft or edit details and age bands. PATCH takes `expectedVersion`. Published slugs are stable. |
+| POST /admin/events/:id/actions/:action | event.manage | `publish`, `open`, `close`, `reschedule`, `postpone`, `cancel`, `complete`, `delete`, `restore`, `approve-results`, `approve-gallery`. Pass `expectedVersion`. Reschedule takes `startsAt, endsAt, allDay, reason`; postponement and cancellation take `reason` for the public notice. Approval returns `heldBack` with entry IDs, or photo IDs and the relevant entry IDs. |
+| POST /admin/events/:id/entries/:entryId/:action | event.manage | `accept`, `waitlist`, `decline`, `attend`, `withdraw`, `duplicate`, `result`, `redact`. Pass the entry's `expectedVersion`; optionally pass `note`. Duplication takes `duplicateOfId`; result takes nullable `resultRank` and `resultText`. |
+| POST /admin/events/:id/entries/bulk | event.manage | `{action: "accept" or "decline", items: [{id,expectedVersion}]}`, up to 50. Returns success or an error per item. |
+| GET /admin/events/:id/attendance.csv | event.manage | Accepted and attended entries only. UTF-8 BOM, formula-safe fields, audited, private and no-store. A replay with the same idempotency key returns 409. |
+| POST /admin/events/:id/media/:kind | event.manage + media.upload | Multipart `file`, kind `COVER` or `GALLERY`. Attach the returned ID in `coverAssetId` or to a photo. |
+| GET /admin/events/:id/media/:assetId | event.manage | Staff preview of an uploaded photo. |
+| POST /admin/events/:id/photos, PATCH or DELETE /admin/events/:id/photos/:photoId | event.manage | Writes take event `expectedVersion`. Create and edit also take `assetId,caption,credit,altText,order,entryIds`. |
+
+Capacity counts accepted and attended entries, including per-band limits. Registration starts in pending review or, when the relevant capacity is full and enabled, on the waitlist. Seats are never assigned automatically. Date changes on a published event use reschedule, and cannot move an active registrant into a different age band. Results and photos are cleared independently. Public details and media are read with no-store and recheck each participant's consent, including guardian consent where needed. Public photo URLs use `GET /events/:slug/media/:assetId`.

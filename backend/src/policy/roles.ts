@@ -65,7 +65,12 @@ export const ROLES = {
       "suggestion.resolve",
       "submission.manage",
       "approval.request",
-    ),
+    ).concat(grant(undefined, "event.manage")),
+  },
+  events_editor: {
+    label: "Events editor",
+    labelHi: "कार्यक्रम संपादक",
+    grants: grant(undefined, "event.manage", "media.upload"),
   },
   intake_editor: {
     label: "Intake editor",

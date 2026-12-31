@@ -16,6 +16,7 @@ export const PERMISSIONS = {
   "article.verify": ["Verify articles", "लेख सत्यापित करना"],
   "suggestion.resolve": ["Resolve suggestions", "सुझावों का निपटारा"],
   "approval.request": ["Request approval", "स्वीकृति माँगना"],
+  "event.manage": ["Manage events and entries", "कार्यक्रम और पंजीकरण सँभालना"],
   "edition.manage": ["Manage editions", "अंक प्रबंधन"],
   "file.manage": ["Manage edition files", "अंक की फ़ाइलों का प्रबंधन"],
   "extraction.run": ["Run text extraction", "पाठ निष्कर्षण चलाना"],

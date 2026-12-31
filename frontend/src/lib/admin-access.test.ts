@@ -68,3 +68,16 @@ test("fails closed on backend errors and malformed session answers", () => {
     assert.deepEqual(decide(200, body, "/admin/users"), { kind: "unavailable" });
   }
 });
+
+test("opens events for editors and guards the new event page", () => {
+  const editor = staff("event.manage");
+  const uploader = staff("media.upload");
+  for (const path of ["/admin/events", "/admin/events/123", "/admin/events/new"]) {
+    assert.ok(canOpenAdmin(path, "VIEWER", editor));
+    assert.equal(canOpenAdmin(path, "VIEWER", uploader), false);
+    assert.deepEqual(decide(200, { ...session(), access: editor }, path), { kind: "allow" });
+    assert.deepEqual(decide(200, { ...session(), access: uploader }, path), { kind: "forbidden" });
+    assert.deepEqual(decide(200, session(), path), { kind: "missing" });
+  }
+  assert.equal(firstAdminSection("VIEWER", editor), "/admin/events");
+});
