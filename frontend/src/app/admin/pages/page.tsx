@@ -1,43 +1,50 @@
 "use client";
 
+import { ArrowLeft, ChevronRight } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { EmptyState, ErrorState, LoadingState, PageHeader } from "@/components/admin/page-parts";
-import { Line, siteDesk, useDesk } from "@/components/admin/site-fields";
+import { Line, SearchBox, siteDesk, useDesk } from "@/components/admin/site-fields";
 import { RevisionDesk } from "@/components/admin/site-revisions";
 import { Button } from "@/components/ui/button";
+import { StatusChip } from "@/components/ui/chip";
 
 type Row = { slug: string; revisions: { payload: { title?: string }; state: string }[] };
 
 export default function PagesDesk() {
-  const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
   const [slug, setSlug] = useState("");
   const { data, error, reload } = useDesk<Row[]>(`${siteDesk}/pages?q=${encodeURIComponent(search)}`);
+  if (slug) return <>
+    <PageHeader title={data?.find((row) => row.slug === slug)?.revisions[0]?.payload.title || "नया पेज"} text={`/pages/${slug}`} />
+    {/* A plain link: unsaved work is asked about before leaving. */}
+    <div className="mb-4"><Button asChild variant="secondary"><Link href="/admin/pages?list" onClick={() => setSlug("")}><ArrowLeft aria-hidden className="size-5" />सभी पेज</Link></Button></div>
+    <RevisionDesk key={slug} section="page" slug={slug} onSaved={reload} />
+  </>;
   return <>
-    <PageHeader title="स्थायी पेज" />
+    <PageHeader title="पेज" text="जैसे हमारे बारे में, निजता और संपर्क।" />
     <div className="space-y-4">
-      <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); setSearch(q); }}>
-        <Line label="पता खोजें" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Button type="submit" variant="secondary">खोजें</Button>
-      </form>
+      <div className="sm:w-96"><SearchBox label="पेज खोजें" onSearch={setSearch} /></div>
       {error ? <ErrorState message="पेज नहीं खुले।" onRetry={reload} /> : !data ? <LoadingState /> : !data.length ? <EmptyState title="कोई पेज नहीं मिला" />
-        : <ul className="flex flex-wrap gap-2">{data.map((row) => <li key={row.slug}>
-          <Button aria-pressed={slug === row.slug} variant="secondary" onClick={() => setSlug(row.slug)}>
-            {row.revisions[0]?.payload.title || row.slug}
-          </Button>
+        : <ul className="divide-y divide-border border border-border-dark bg-paper">{data.map((row) => <li key={row.slug}>
+          <button type="button" onClick={() => setSlug(row.slug)} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left hover:bg-cream-dark">
+            <span className="min-w-0 flex-1"><span className="block font-semibold">{row.revisions[0]?.payload.title || row.slug}</span>
+              <span className="text-meta text-muted">/pages/{row.slug}</span></span>
+            {row.revisions[0] && <StatusChip status={row.revisions[0].state === "LIVE" ? "published" : "draft"} />}
+            <ChevronRight aria-hidden className="size-5 shrink-0 text-muted" />
+          </button>
         </li>)}</ul>}
-      <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => {
-        e.preventDefault();
-        const value = new FormData(e.currentTarget).get("slug");
-        if (typeof value === "string") setSlug(value.trim().normalize());
-      }}>
-        <Line name="slug" label="नए पेज का पता" required maxLength={180} pattern="[\p{L}\p{M}\p{N}]+(?:-[\p{L}\p{M}\p{N}]+)*" />
-        <Button type="submit" variant="secondary">पेज खोलें</Button>
-      </form>
-      {slug && <section className="space-y-3 border-t border-border pt-4">
-        <h2 className="font-heading text-headline-story">{`/pages/${slug}`}</h2>
-        <RevisionDesk key={slug} section="page" slug={slug} onSaved={reload} />
-      </section>}
+      <details className="border-t border-border pt-2">
+        <summary className="min-h-11 cursor-pointer py-2 font-bold">नया पेज बनाएँ</summary>
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => {
+          e.preventDefault();
+          const value = new FormData(e.currentTarget).get("slug");
+          if (typeof value === "string") setSlug(value.trim().normalize());
+        }}>
+          <Line name="slug" label="वेब पता (जैसे holi-2026)" required maxLength={180} pattern="[\p{L}\p{M}\p{N}]+(?:-[\p{L}\p{M}\p{N}]+)*" />
+          <Button type="submit">आगे बढ़ें</Button>
+        </form>
+      </details>
     </div>
   </>;
 }

@@ -1,17 +1,20 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 import RichText from "@/components/admin/rich-text";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/fields";
+import { cn } from "@/lib/cn";
 import { blockLabels, newBlock, type HomeBlock } from "@/lib/home-blocks";
 import type { NavGroup, NavItem } from "@/lib/nav";
 import type { Seo } from "@/lib/site-content";
-import { AssetPicker, Choice, Line, Move, Paragraph, ist, localInput, move, splitIds, siteDesk, useDesk } from "./site-fields";
+import { AssetPicker, Choice, Line, Move, Paragraph, ist, localInput, move, siteDesk, useDesk } from "./site-fields";
+import { StoryPicker } from "./story-picker";
 
 export const documents = {
-  home: "मुखपृष्ठ", menus: "मेन्यू", footer: "पादलेख", notice: "सूचना",
-  social: "सोशल लिंक", seo: "खोज और साझा करना", publication: "प्रकाशन विवरण",
+  home: "मुखपृष्ठ", menus: "मेन्यू", footer: "फुटर", notice: "सूचना पट्टी",
+  social: "सोशल लिंक", seo: "Google और शेयर", publication: "अखबार की जानकारी",
 };
 export type Section = keyof typeof documents | "page";
 export type Payload = {
@@ -27,7 +30,7 @@ function Links({ rows, set, field, errors }: { rows: NavItem[]; set: (rows: NavI
   return <div className="space-y-3">
     {rows.map((row, i) => <div key={i} className="grid gap-2 border-l-2 border-border pl-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
       <Line label="लिंक का नाम" value={row.label} required onChange={(e) => change(i, { label: e.target.value })} error={errors[`${field}.${i}.label`]} />
-      <Line label="पता" value={row.href} required onChange={(e) => change(i, { href: e.target.value })} error={errors[`${field}.${i}.href`]} />
+      <Line label="लिंक" placeholder="/events या https://…" value={row.href} required onChange={(e) => change(i, { href: e.target.value })} error={errors[`${field}.${i}.href`]} />
       <div className="flex flex-wrap gap-2">
         <Move label={row.label || "लिंक"} index={i} length={rows.length} onMove={(to) => set(move(rows, i, to))} />
         <Button type="button" variant="text" aria-label={`${row.label || "लिंक"} हटाएँ`} onClick={() => set(rows.filter((_, n) => n !== i))}>हटाएँ</Button>
@@ -38,50 +41,72 @@ function Links({ rows, set, field, errors }: { rows: NavItem[]; set: (rows: NavI
   </div>;
 }
 
+const storyBlocks = ["lead", "latest", "picks", "topic"];
+
 function Blocks({ blocks, set, errors }: { blocks: HomeBlock[]; set: (rows: HomeBlock[]) => void; errors: Record<string, string> }) {
   const listId = useId();
-  const [pins, setPins] = useState<Record<number, string>>({});
+  const [open, setOpen] = useState<number>();
   const { data: options } = useDesk<{ collections: { slug: string; label: string; type: string; hidden: boolean }[] }>(`${siteDesk}/options`);
   const change = (index: number, patch: Partial<HomeBlock>) => set(blocks.map((row, i) => i === index ? { ...row, ...patch } : row));
+  const focus = (index: number) => requestAnimationFrame(() => document.getElementById(`${listId}-${index}`)?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus());
   return <div className="space-y-3">
-    {blocks.map((block, i) => {
-      const field = `blocks.${i}`;
-      return <fieldset key={i} id={`${listId}-${i}`} className="space-y-3 border border-border p-3">
-        <legend className="px-1 font-bold">{block.title || "खंड"}</legend>
-        <div className="flex flex-wrap gap-2">
-          <Move label={block.title} index={i} length={blocks.length} onMove={(to) => {
-            setPins({});
-            set(move(blocks, i, to));
-            requestAnimationFrame(() => document.getElementById(`${listId}-${to}`)?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus());
-          }} />
-          <Button type="button" variant="text" aria-label={`${block.title} हटाएँ`} onClick={() => { setPins({}); set(blocks.filter((_, n) => n !== i)); }}>हटाएँ</Button>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Choice label="खंड का प्रकार" value={block.type} options={labels} onChange={(e) => {
-            const type = e.target.value as HomeBlock["type"];
-            change(i, { type, title: blockLabels[type], feed: type === "topic" ? "communities" : null, collectionSlug: null });
-          }} />
-          <Line label="शीर्षक" value={block.title} required onChange={(e) => change(i, { title: e.target.value })} error={errors[`${field}.title`]} />
-          <Line label="चुनी गई खबरों के क्रमांक" value={pins[i] ?? block.pinnedIds.join(", ")}
-            error={Object.keys(errors).some((key) => key.startsWith(`${field}.pinnedIds`)) ? "खबरों के सही क्रमांक लिखें।" : undefined}
-            onChange={(e) => { setPins({ ...pins, [i]: e.target.value }); change(i, { pinnedIds: splitIds(e.target.value) }); }} />
-          <Line label="अधिकतम संख्या" type="number" min={1} max={30} required value={block.limit || ""} onChange={(e) => change(i, { limit: +e.target.value })} error={errors[`${field}.limit`]} />
-          <Line label="हटने का समय (भारतीय समय)" type="datetime-local" value={localInput(block.expiresAt)} onChange={(e) => change(i, { expiresAt: ist(e.target.value) })} />
-          <Choice label="खंड खाली हो तो" value={block.fallback} onChange={(e) => change(i, { fallback: e.target.value as HomeBlock["fallback"] })}
-            options={[{ value: "latest", label: "मौजूदा विकल्प दिखाएँ" }, { value: "hide", label: "खंड छिपाएँ" }]} />
-          {block.type === "topic" && <Choice label="खबरों का स्रोत" value={block.collectionSlug ?? block.feed ?? "communities"}
-            options={[{ value: "communities", label: "सभी समाज" }, { value: "regions", label: "सभी इलाके" },
-              ...(block.collectionSlug && !options?.collections.some((row) => row.slug === block.collectionSlug) ? [{ value: block.collectionSlug, label: block.collectionSlug }] : []),
-              ...(options?.collections ?? []).filter((row) => row.type !== "GALLERY").map((row) => ({ value: row.slug, label: row.label }))]}
-            onChange={(e) => {
-              const value = e.target.value;
-              change(i, value === "communities" || value === "regions" ? { feed: value, collectionSlug: null } : { feed: null, collectionSlug: value });
-            }} />}
-        </div>
-        <Checkbox label="खंड छिपाएँ" checked={block.hidden} onCheckedChange={(value) => change(i, { hidden: value === true })} />
-      </fieldset>;
-    })}
-    <Button type="button" variant="secondary" disabled={blocks.length >= 30} onClick={() => set([...blocks, newBlock()])}>खंड जोड़ें</Button>
+    <p className="text-muted">मुखपृष्ठ पर हिस्से इसी क्रम में दिखते हैं। बदलने के लिए किसी हिस्से को खोलें।</p>
+    <ol className="divide-y divide-border-dark border border-border-dark bg-paper">
+      {blocks.map((block, i) => {
+        const field = `blocks.${i}`;
+        const wrong = Object.keys(errors).some((key) => key.startsWith(`${field}.`));
+        const expanded = open === i || wrong;
+        const title = block.title || "नया हिस्सा";
+        return <li key={i} id={`${listId}-${i}`}>
+          <div className="flex flex-wrap items-center gap-2 p-2">
+            <button type="button" aria-expanded={expanded} aria-controls={`${listId}-${i}-body`} onClick={() => setOpen(open === i ? undefined : i)}
+              className="flex min-h-12 min-w-0 flex-1 basis-48 items-center gap-3 rounded-control px-2 text-left hover:bg-cream-dark">
+              <ChevronDown aria-hidden className={cn("size-5 shrink-0 transition-transform motion-reduce:transition-none", expanded && "rotate-180")} />
+              <span className="min-w-0"><span className={cn("block font-bold", block.hidden && "text-muted")}>{title}</span>
+                {title !== blockLabels[block.type] && <span className="block text-meta text-muted">{blockLabels[block.type]}</span>}</span>
+            </button>
+            <div className="flex items-center gap-2">
+              <Checkbox label={<>दिखाएँ<span className="sr-only">, {title}</span></>} checked={!block.hidden} onCheckedChange={(value) => change(i, { hidden: value !== true })} />
+              <Move label={title} index={i} length={blocks.length} onMove={(to) => {
+                set(move(blocks, i, to));
+                setOpen(open === i ? to : open === to ? i : open);
+                focus(to);
+              }} />
+            </div>
+          </div>
+          {expanded && <div id={`${listId}-${i}-body`} className="space-y-4 border-t border-border p-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Line label="नाम, जो वेबसाइट पर दिखेगा" value={block.title} required onChange={(e) => change(i, { title: e.target.value })} error={errors[`${field}.title`]} />
+              <Choice label="इसमें क्या दिखे" value={block.type} options={labels} onChange={(e) => {
+                const type = e.target.value as HomeBlock["type"];
+                change(i, { type, title: blockLabels[type], feed: type === "topic" ? "communities" : null, collectionSlug: null, pinnedIds: storyBlocks.includes(type) ? block.pinnedIds : [] });
+              }} />
+              {block.type === "topic" && <Choice label="किस विषय की खबरें" value={block.collectionSlug ?? block.feed ?? "communities"}
+                options={[{ value: "communities", label: "सभी समाज" }, { value: "regions", label: "सभी इलाके" },
+                  ...(block.collectionSlug && !options?.collections.some((row) => row.slug === block.collectionSlug) ? [{ value: block.collectionSlug, label: block.collectionSlug }] : []),
+                  ...(options?.collections ?? []).filter((row) => row.type !== "GALLERY").map((row) => ({ value: row.slug, label: row.label }))]}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  change(i, value === "communities" || value === "regions" ? { feed: value, collectionSlug: null } : { feed: null, collectionSlug: value });
+                }} />}
+              <Line label="ज़्यादा से ज़्यादा कितनी" type="number" min={1} max={30} required value={block.limit || ""} onChange={(e) => change(i, { limit: +e.target.value })} error={errors[`${field}.limit`]} />
+            </div>
+            {storyBlocks.includes(block.type) && <StoryPicker ids={block.pinnedIds} onChange={(pinnedIds) => change(i, { pinnedIds })}
+              error={Object.keys(errors).some((key) => key.startsWith(`${field}.pinnedIds`)) ? "चुनी हुई खबरें जाँचें।" : undefined} />}
+            <details>
+              <summary className="min-h-11 cursor-pointer py-2 font-bold">और विकल्प</summary>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Choice label="अगर दिखाने को कुछ न हो" value={block.fallback} onChange={(e) => change(i, { fallback: e.target.value as HomeBlock["fallback"] })}
+                  options={[{ value: "latest", label: "ताज़ा खबरें दिखाएँ" }, { value: "hide", label: "यह हिस्सा न दिखाएँ" }]} />
+                <Line label="इस समय के बाद अपने आप हटे (भारतीय समय)" type="datetime-local" value={localInput(block.expiresAt)} onChange={(e) => change(i, { expiresAt: ist(e.target.value) })} />
+              </div>
+            </details>
+            <Button type="button" variant="danger" onClick={() => { setOpen(undefined); set(blocks.filter((_, n) => n !== i)); }}>यह हिस्सा हटाएँ</Button>
+          </div>}
+        </li>;
+      })}
+    </ol>
+    <Button type="button" variant="secondary" disabled={blocks.length >= 30} onClick={() => { set([...blocks, newBlock()]); setOpen(blocks.length); focus(blocks.length); }}>नया हिस्सा जोड़ें</Button>
   </div>;
 }
 
@@ -119,14 +144,14 @@ export function DocumentFields({ section, value, set, errors }: { section: Secti
     {(section === "page" || section === "publication") && <>
       <Line label="शीर्षक" value={value.title ?? ""} required onChange={(e) => patch({ title: e.target.value })} error={errors.title} />
       {section === "publication" && <Paragraph label="परिचय" value={value.description ?? ""} onChange={(e) => patch({ description: e.target.value })} error={errors.description} />}
-      <RichText label="पाठ" value={(section === "page" ? value.body : value.details) ?? ""}
+      <RichText label="पेज की सामग्री" value={(section === "page" ? value.body : value.details) ?? ""}
         onChange={(html) => patch(section === "page" ? { body: html } : { details: html })} />
     </>}
     {(section === "seo" || section === "page") && <>
-      <Line label="खोज में शीर्षक" value={seo?.title ?? ""} onChange={(e) => patchSeo({ title: e.target.value })} error={error("title")} />
-      <Paragraph label="खोज में विवरण" value={seo?.description ?? ""} onChange={(e) => patchSeo({ description: e.target.value })} error={error("description")} />
-      <Paragraph label="साझा करने का संदेश" value={seo?.shareText ?? ""} onChange={(e) => patchSeo({ shareText: e.target.value })} error={error("shareText")} />
-      <AssetPicker label="साझा करने की तस्वीर" value={seo?.picture ?? null} onChange={(picture) => patchSeo({ picture })} error={error("picture")} />
+      <Line label="Google में दिखने वाला नाम" value={seo?.title ?? ""} onChange={(e) => patchSeo({ title: e.target.value })} error={error("title")} />
+      <Paragraph label="Google में दिखने वाली जानकारी" value={seo?.description ?? ""} onChange={(e) => patchSeo({ description: e.target.value })} error={error("description")} />
+      <Paragraph label="शेयर करते समय का संदेश" value={seo?.shareText ?? ""} onChange={(e) => patchSeo({ shareText: e.target.value })} error={error("shareText")} />
+      <AssetPicker label="शेयर करते समय की तस्वीर" value={seo?.picture ?? null} onChange={(picture) => patchSeo({ picture })} error={error("picture")} />
     </>}
   </div>;
 }

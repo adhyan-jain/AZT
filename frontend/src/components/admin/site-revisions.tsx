@@ -2,16 +2,17 @@
 
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { EmptyState, ErrorState, LoadingState, NoAccess, Notice } from "@/components/admin/page-parts";
+import { ErrorState, LoadingState, NoAccess, Notice } from "@/components/admin/page-parts";
 import { ContentBody } from "@/components/azt/site-content";
 import { HomeBlocks, type HomeData } from "@/components/azt/home-blocks";
 import SiteFooter from "@/components/shell/site-footer";
 import SiteNav from "@/components/shell/site-nav";
 import { Button } from "@/components/ui/button";
+import { StatusChip } from "@/components/ui/chip";
 import { api, errorMessage, errorStatus } from "@/lib/api";
 import { homeDefaults } from "@/lib/home-blocks";
 import { loadHomeData } from "@/lib/home-data";
-import { formatDate } from "@/lib/issues";
+import { formatDateTime } from "@/lib/issues";
 import { emptySeo, mediaUrl } from "@/lib/site-content";
 import { focusFirstInvalid, useUnsaved } from "@/lib/use-unsaved";
 import { DocumentFields, type Payload, type Section } from "./site-document-fields";
@@ -19,6 +20,8 @@ import { Choice, Line, fieldErrors, ist, siteDesk, useDesk } from "./site-fields
 
 type Revision = { id: number; version: number; payload: Payload; state: "DRAFT" | "LIVE" | "ARCHIVED"; activateAt: string | null; deactivateAt: string | null; scheduleError?: string | null; createdAt: string };
 type History = { version: number; revisions: Revision[] };
+// The version the site started with is live "since 1970".
+const when = (row: Revision) => row.activateAt && +new Date(row.activateAt) === 0 ? "शुरुआती रूप" : formatDateTime(row.activateAt ?? row.createdAt);
 const blank: Record<Section, Payload> = {
   home: { blocks: homeDefaults }, menus: { groups: [] }, footer: { description: "", groups: [] },
   notice: { text: "", start: null, end: null }, social: { links: [] }, seo: emptySeo,
@@ -32,7 +35,7 @@ function PreviewFrame({ children }: { children: ReactNode }) {
     <Choice label="झलक का आकार" value={width} onChange={(e) => setWidth(e.target.value)}
       options={[{ value: "phone", label: "फ़ोन" }, { value: "desktop", label: "डेस्कटॉप" }]} />
     <div className="overflow-x-auto">
-      <iframe title="प्रकाशन की झलक" className="mx-auto block h-[36rem] border border-border"
+      <iframe title="झलक" className="mx-auto block h-[36rem] border border-border"
         style={{ width: width === "phone" ? "360px" : "1100px", maxWidth: width === "phone" ? "100%" : undefined }}
         srcDoc='<!doctype html><html lang="hi"><head><meta charset="utf-8"></head><body></body></html>'
         onLoad={(event) => {
@@ -123,7 +126,7 @@ function EditRevision({ path, section, initial, onSaved }: { path: string; secti
         setEditKey((n) => n + 1);
         setDirty(false);
       }
-      setMessage(action === "save" ? "मसौदा सहेजा गया।" : data.revision.state === "LIVE" ? "सामग्री प्रकाशित हुई।" : "प्रकाशन का समय तय हो गया।");
+      setMessage(action === "save" ? "मसौदा सहेजा गया।" : data.revision.state === "LIVE" ? "प्रकाशित हो गया। अब यह वेबसाइट पर दिख रहा है।" : "प्रकाशन का समय तय हो गया।");
       onSaved?.();
     } catch (error) {
       showError(error);
@@ -147,38 +150,41 @@ function EditRevision({ path, section, initial, onSaved }: { path: string; secti
       </fieldset>
     </form>
     {preview && <Preview section={section} {...preview} />}
-    <section className="space-y-3 border-t border-border pt-4">
-      <h2 className="font-heading text-headline-story">प्रकाशन और पुराने बदलाव</h2>
-      {history.revisions.length ? <>
-        <Choice label="प्रति चुनें" value={selection ?? ""} onChange={(e) => setSelection(Number(e.target.value) || undefined)} options={[
-          { value: "", label: "चुनें" },
-          ...history.revisions.map((row) => ({
-            value: String(row.id),
-            label: `${row.version} · ${row.state === "LIVE" ? "प्रकाशित" : row.state === "ARCHIVED" ? "पुरानी प्रति" : row.activateAt ? "समय तय" : "मसौदा"} · ${formatDate(row.activateAt ?? row.createdAt, { dateStyle: "short", timeStyle: "short" })}`,
-          })),
-        ]} />
-        {selected?.scheduleError && <Notice tone="error">{selected.scheduleError}</Notice>}
-        {selected && <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" disabled={busy} onClick={() => {
-            if (dirty && !window.confirm("सहेजे बिना दूसरी प्रति खोलें?")) return;
-            setValue(selected.payload);
-            setEditKey((n) => n + 1);
-            setDirty(false);
-            setPreview(undefined);
-          }}>प्रति खोलें</Button>
-        </div>}
-        {selected && (historical || (selected.state === "DRAFT" && !selected.activateAt)) && <div className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Line label="प्रकाशन का समय (भारतीय समय, खाली हो तो अभी)" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} error={errors.activateAt} />
-            <Line label="प्रकाशन हटने का समय (भारतीय समय)" type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} error={errors.deactivateAt} />
-          </div>
-          <Button disabled={busy || dirty} onClick={() => {
-            if (window.confirm("चुनी हुई प्रति प्रकाशित करें?")) void command(historical ? "rollback" : "activate");
-          }}>{historical ? "पुरानी प्रति प्रकाशित करें" : start ? "समय तय करें" : "अभी प्रकाशित करें"}</Button>
-        </div>}
-      </> : <EmptyState title="अभी कोई मसौदा नहीं है" />}
+    {selected && (historical || (selected.state === "DRAFT" && !selected.activateAt)) && <section className="space-y-3 border-t-2 border-charcoal pt-4">
+      <h2 className="font-heading text-headline-story">{historical ? "पुराना बदलाव वापस लाएँ" : "वेबसाइट पर दिखाएँ"}</h2>
+      <p className="text-muted">{dirty ? "पहले मसौदा सहेजें, फिर प्रकाशित करें।" : historical ? `${when(selected)} वाला बदलाव फिर से वेबसाइट पर लग जाएगा।` : "मसौदा सहेज लिया है। प्रकाशित करने पर यह वेबसाइट पर दिखेगा।"}</p>
+      <details open={errors.activateAt || errors.deactivateAt ? true : undefined}>
+        <summary className="min-h-11 cursor-pointer py-2 font-bold">समय तय करें</summary>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Line label="कब से दिखे (खाली हो तो अभी से)" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} error={errors.activateAt} />
+          <Line label="कब हटे (खाली हो तो कभी नहीं)" type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} error={errors.deactivateAt} />
+        </div>
+      </details>
+      <Button disabled={busy || dirty} onClick={() => {
+        if (window.confirm(start ? "तय समय पर प्रकाशित करें?" : "अभी वेबसाइट पर प्रकाशित करें?")) void command(historical ? "rollback" : "activate");
+      }}>{start ? "समय तय करें" : "अभी प्रकाशित करें"}</Button>
+    </section>}
+    {selected?.scheduleError && <Notice tone="error">{selected.scheduleError}</Notice>}
+    {busy && <p role="status">काम चल रहा है…</p>}
+    {warning && <Notice tone="error">{warning}</Notice>}
+    {message && <Notice tone="success">{message}</Notice>}
+    {!!history.revisions.length && <details className="border-t border-border pt-2">
+      <summary className="min-h-11 cursor-pointer py-2 font-bold">पुराने बदलाव</summary>
+      <ul className="divide-y divide-border border border-border-dark bg-paper">{history.revisions.map((row) => <li key={row.id} className="flex flex-wrap items-center gap-3 p-3">
+        <span className="min-w-40 flex-1">{when(row)}</span>
+        <StatusChip status={row.state === "LIVE" ? "published" : row.state === "ARCHIVED" ? "withdrawn" : row.activateAt ? "scheduled" : "draft"}>{row.state === "ARCHIVED" ? "पुराना" : undefined}</StatusChip>
+        <Button variant="secondary" disabled={busy} aria-pressed={row.id === selection} onClick={() => {
+          if (dirty && !window.confirm("बदलाव सहेजे बिना इसे खोलें?")) return;
+          setSelection(row.id);
+          setValue(row.payload);
+          setEditKey((n) => n + 1);
+          setDirty(false);
+          setPreview(undefined);
+          window.scrollTo({ top: 0 });
+        }}>खोलें</Button>
+      </li>)}</ul>
       <Button variant="text" disabled={busy} onClick={() => {
-        if (dirty && !window.confirm("सहेजे बिना नई जानकारी खोलें?")) return;
+        if (dirty && !window.confirm("बदलाव सहेजे बिना नई जानकारी लाएँ?")) return;
         setBusy(true);
         void api.get<{ data: History }>(path, { stay: true }).then(({ data }) => {
           setHistory(data);
@@ -190,10 +196,7 @@ function EditRevision({ path, section, initial, onSaved }: { path: string; secti
           setWarning("");
           setPreview(undefined);
         }, showError).finally(() => setBusy(false));
-      }}>फिर से लोड करें</Button>
-    </section>
-    {busy && <p role="status">काम चल रहा है…</p>}
-    {warning && <Notice tone="error">{warning}</Notice>}
-    {message && <Notice tone="success">{message}</Notice>}
+      }}>सूची ताज़ा करें</Button>
+    </details>}
   </div>;
 }

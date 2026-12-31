@@ -1,9 +1,15 @@
 "use client";
 
 import { useEffect, useState, type ComponentProps } from "react";
+import { ArrowDown, ArrowUp, Captions, FileText, Film, Image as ImageIcon } from "lucide-react";
+import Link from "next/link";
+import { EmptyState, ErrorState, LoadingState } from "@/components/admin/page-parts";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, Input, Textarea, controlClass } from "@/components/ui/fields";
 import { ApiError, api, errorMessage } from "@/lib/api";
+import { formatDateTime } from "@/lib/issues";
+import { mediaUrl } from "@/lib/site-content";
 
 export const siteDesk = "/api/admin/site";
 export const mediaDesk = "/api/admin/media";
@@ -11,7 +17,6 @@ export const readDesk = async <T,>(path: string, signal?: AbortSignal) => (await
 export const ist = (value: string) => value ? `${value}:00+05:30` : null;
 const localTime = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata", dateStyle: "short", timeStyle: "short" });
 export const localInput = (value: string | null) => value ? localTime.format(new Date(value)).replace(" ", "T") : "";
-export const splitIds = (value: string) => value.trim() ? value.trim().split(/[\s,]+/).map(Number) : [];
 export const fieldErrors = (error: unknown): Record<string, string> =>
   error instanceof ApiError && Array.isArray(error.details)
     ? Object.fromEntries(error.details.filter((row) => typeof row?.path === "string").map((row) => [row.path, "इस फ़ील्ड की जानकारी जाँचें।"]))
@@ -35,11 +40,33 @@ export function Choice({ label, error, options, ...props }: ComponentProps<"sele
   }</Field>;
 }
 
+const iconButton = "px-0 w-12";
+
 export function Move({ index, length, onMove, label }: { index: number; length: number; onMove: (to: number) => void; label: string }) {
   return <>
-    <Button type="button" variant="secondary" aria-label={`${label} ऊपर करें`} disabled={!index} onClick={() => onMove(index - 1)}>ऊपर</Button>
-    <Button type="button" variant="secondary" aria-label={`${label} नीचे करें`} disabled={index + 1 === length} onClick={() => onMove(index + 1)}>नीचे</Button>
+    <Button type="button" variant="secondary" className={iconButton} aria-label={`${label} ऊपर करें`} disabled={!index} onClick={() => onMove(index - 1)}><ArrowUp aria-hidden className="size-5" /></Button>
+    <Button type="button" variant="secondary" className={iconButton} aria-label={`${label} नीचे करें`} disabled={index + 1 === length} onClick={() => onMove(index + 1)}><ArrowDown aria-hidden className="size-5" /></Button>
   </>;
+}
+
+/** Links, so unsaved work is asked about before the list changes and the address can be shared. */
+export function ListTabs({ label, param, current, options }: { label: string; param: string; current: string; options: readonly { value: string; label: string }[] }) {
+  return <nav aria-label={label} className="mb-4 flex flex-wrap gap-x-1 border-b border-border-dark">
+    {options.map((row) => <Link key={row.value} href={`?${param}=${row.value}`} scroll={false} aria-current={row.value === current ? "page" : undefined}
+      className="inline-flex min-h-11 shrink-0 items-center border-b-3 border-transparent px-3 text-ui font-semibold text-charcoal-light hover:text-charcoal aria-[current=page]:border-newspaper-red aria-[current=page]:text-charcoal">
+      {row.label}
+    </Link>)}
+  </nav>;
+}
+
+/** A search box that can sit inside another form. */
+export function SearchBox({ label, onSearch }: { label: string; onSearch: (q: string) => void }) {
+  const [q, setQ] = useState("");
+  return <div className="flex items-end gap-2" onChange={(e) => e.stopPropagation()}>
+    <div className="min-w-0 flex-1"><Line label={label} type="search" value={q} onChange={(e) => setQ(e.target.value)}
+      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onSearch(q.trim()); } }} /></div>
+    <Button type="button" variant="secondary" onClick={() => onSearch(q.trim())}>खोजें</Button>
+  </div>;
 }
 
 export function move<T>(rows: T[], from: number, to: number) {
@@ -49,44 +76,65 @@ export function move<T>(rows: T[], from: number, to: number) {
 }
 
 export type MediaKind = "IMAGE" | "VIDEO" | "SUBTITLE" | "EVIDENCE";
-export const mediaKinds = { IMAGE: "तस्वीर", VIDEO: "वीडियो", SUBTITLE: "उपशीर्षक", EVIDENCE: "प्रमाण PDF" };
-type AssetOption = { name: string; caption: string; alt: string };
+export const mediaKinds = { IMAGE: "तस्वीर", VIDEO: "वीडियो", SUBTITLE: "वीडियो के सबटाइटल", EVIDENCE: "सबूत का PDF" };
+const kindIcons = { IMAGE: ImageIcon, VIDEO: Film, SUBTITLE: Captions, EVIDENCE: FileText };
+type AssetOption = { name: string; caption: string; alt: string; kind: MediaKind; version: number; createdAt: string; focalX: number; focalY: number };
+
+/** Uploads have no title of their own until staff write one, so the date stands in for it. */
+export const assetTitle = (asset: Pick<AssetOption, "caption" | "alt" | "kind" | "createdAt">) =>
+  asset.caption || asset.alt || `${mediaKinds[asset.kind]}, ${formatDateTime(asset.createdAt)}`;
+
+export function AssetThumb({ asset }: { asset: Pick<AssetOption, "name" | "kind"> & Partial<AssetOption> }) {
+  const Icon = kindIcons[asset.kind];
+  return asset.kind === "IMAGE"
+    // eslint-disable-next-line @next/next/no-img-element
+    ? <img src={`${mediaUrl(asset.name)}${asset.version ? `?v=${asset.version}` : ""}`} alt="" loading="lazy" className="aspect-[4/3] w-full bg-cream-dark object-cover"
+      style={{ objectPosition: `${(asset.focalX ?? 0.5) * 100}% ${(asset.focalY ?? 0.5) * 100}%` }} />
+    : <span className="flex aspect-[4/3] w-full items-center justify-center bg-cream-dark"><Icon aria-hidden className="size-8 text-muted" /></span>;
+}
+
+export function AssetGrid<T extends AssetOption>({ assets, onPick }: { assets: T[]; onPick: (asset: T) => void }) {
+  return <ul className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
+    {assets.map((asset) => <li key={asset.name}>
+      <button type="button" onClick={() => onPick(asset)} className="block h-full w-full overflow-hidden rounded-control border border-border-dark bg-paper text-left hover:border-charcoal">
+        <AssetThumb asset={asset} />
+        <span className="line-clamp-2 p-2 text-meta">{assetTitle(asset)}</span>
+      </button>
+    </li>)}
+  </ul>;
+}
+
+function AssetChoices({ kind, onPick }: { kind: MediaKind; onPick: (name: string) => void }) {
+  const [q, setQ] = useState("");
+  const { data, error, reload } = useDesk<AssetOption[]>(`${mediaDesk}?${new URLSearchParams({ q, kind })}`);
+  return <div className="space-y-4">
+    <SearchBox label="नाम या कैप्शन से खोजें" onSearch={setQ} />
+    {error ? <ErrorState message={errorMessage(error, "फ़ाइलें नहीं खुलीं।")} onRetry={reload} /> : !data ? <LoadingState />
+      : data.length ? <AssetGrid assets={data} onPick={(asset) => onPick(asset.name)} />
+        : <EmptyState title="यहाँ कोई फ़ाइल नहीं है" text="पहले फोटो और फ़ाइलें वाले पेज पर फ़ाइल अपलोड करें।" />}
+    {data?.length === 30 && <p className="text-meta text-muted">सबसे नई 30 फ़ाइलें दिख रही हैं। पुरानी फ़ाइल के लिए खोजें।</p>}
+  </div>;
+}
 
 export function AssetPicker({ label, kind = "IMAGE", value, onChange, error }: {
   label: string; kind?: MediaKind; value: string | null; onChange: (value: string | null) => void; error?: string;
 }) {
-  const [q, setQ] = useState("");
-  const [search, setSearch] = useState<string>();
-  const [assets, setAssets] = useState<AssetOption[]>([]);
-  const [status, setStatus] = useState("");
-  function lookup() {
-    setStatus("फ़ाइलें खोज रहे हैं…");
-    const params = new URLSearchParams({ q, kind });
-    void readDesk<AssetOption[]>(`${mediaDesk}?${params}`).then((result) => {
-      setAssets(result);
-      setSearch(q);
-      setStatus(result.length ? "" : "कोई फ़ाइल नहीं मिली।");
-    }, (err) => setStatus(errorMessage(err, "फ़ाइलें नहीं मिलीं।")));
-  }
-  return <fieldset className="space-y-2">
-    <legend className="text-ui font-bold">{label}</legend>
-    <div className="flex flex-wrap items-end gap-2">
-      <Line label="फ़ाइल खोजें" value={q} onChange={(event) => setQ(event.target.value)} />
-      <Button type="button" variant="secondary" onClick={lookup}>खोजें</Button>
-    </div>
-    <Choice label={label} error={error} value={value ?? ""} onChange={(event) => onChange(event.target.value || null)} options={[
-      { value: "", label: "कोई फ़ाइल नहीं" },
-      ...(value && !assets.some((row) => row.name === value) ? [{ value, label: value }] : []),
-      ...assets.map((row) => ({ value: row.name, label: row.caption || row.alt || row.name })),
-    ]} />
-    <p role="status" className="text-meta">{status || (search !== undefined && assets.length === 30 ? "और फ़ाइलों के लिए खोज बदलें।" : "")}</p>
-  </fieldset>;
+  const [open, setOpen] = useState(false);
+  return <Field label={label} error={error}>{(field) => <div className="flex flex-wrap items-center gap-3">
+    {value && <div className="w-28 overflow-hidden rounded-control"><AssetThumb asset={{ name: value, kind }} /></div>}
+    <Button {...field} type="button" variant="secondary" onClick={() => setOpen(true)}>{value ? "बदलें" : "चुनें"}<span className="sr-only">, {label}</span></Button>
+    {value && <Button type="button" variant="text" onClick={() => onChange(null)}>हटाएँ<span className="sr-only">, {label}</span></Button>}
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent title={label}><AssetChoices kind={kind} onPick={(name) => { onChange(name); setOpen(false); }} /></DialogContent>
+    </Dialog>
+  </div>}</Field>;
 }
 
 export function useDesk<T>(path: string, envelope = false) {
   const [state, setState] = useState<{ path: string; data?: T; error?: unknown }>({ path: "" });
   const [retry, setRetry] = useState(0);
   useEffect(() => {
+    if (!path) return;
     const request = new AbortController();
     const query = envelope ? api.get<T>(path, { signal: request.signal, stay: true }) : readDesk<T>(path, request.signal);
     void query.then((data) => {

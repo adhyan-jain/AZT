@@ -1,11 +1,14 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { Upload } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
 import { EmptyState, ErrorState, LoadingState, NoAccess, Notice, PageHeader } from "@/components/admin/page-parts";
-import { Choice, Line, Paragraph, fieldErrors, ist, localInput, mediaDesk, mediaKinds, siteDesk, useDesk, type MediaKind } from "@/components/admin/site-fields";
+import { AssetGrid, Choice, Line, Paragraph, SearchBox, fieldErrors, ist, localInput, mediaDesk, mediaKinds, siteDesk, useDesk, type MediaKind } from "@/components/admin/site-fields";
+import { documents } from "@/components/admin/site-document-fields";
 import { Picture } from "@/components/azt/site-content";
 import { Button } from "@/components/ui/button";
-import { Field, Input, controlClass } from "@/components/ui/fields";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Field, Input } from "@/components/ui/fields";
 import { api, errorMessage, errorStatus, sendUpload } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { focusFirstInvalid, useUnsaved } from "@/lib/use-unsaved";
@@ -14,7 +17,7 @@ import type { MediaPicture } from "@/lib/site-content";
 type Tag = { id: number; name: string };
 type Asset = MediaPicture & {
   name: string; kind: MediaKind; version: number; rights: string; rightsExpiresAt: string | null;
-  tags?: Tag[]; revokedAt: string | null; archivedAt: string | null;
+  tags?: Tag[]; createdAt: string; revokedAt: string | null; archivedAt: string | null;
 };
 type Usage = {
   revisions: { pageSlug: string | null; documentKey: string | null; version: number }[];
@@ -31,7 +34,8 @@ const formats: Record<MediaKind, { key: string; accept: string }> = {
   SUBTITLE: { key: "subtitles", accept: ".vtt" },
   EVIDENCE: { key: "evidence", accept: ".pdf" },
 };
-const kindOptions = Object.entries(mediaKinds).map(([value, label]) => ({ value, label }));
+const kindOf = (file: File) => (Object.keys(formats) as MediaKind[]).find((kind) =>
+  formats[kind].accept.split(",").some((end) => file.name.toLowerCase().endsWith(end)));
 
 function send(file: File, kind: MediaKind, progress: (percent: number) => void, replace?: Asset) {
   const form = new FormData();
@@ -42,43 +46,37 @@ function send(file: File, kind: MediaKind, progress: (percent: number) => void, 
 }
 
 function UploadMany({ onDone }: { onDone: () => void }) {
-  const [kind, setKind] = useState<MediaKind>("IMAGE");
-  const [files, setFiles] = useState<File[]>([]);
-  const [results, setResults] = useState<string[]>([]);
-  const [progress, setProgress] = useState<number>();
-  const busy = progress !== undefined;
-  async function upload() {
+  const picker = useRef<HTMLInputElement>(null);
+  const [results, setResults] = useState<{ text: string; failed: boolean }[]>([]);
+  const [current, setCurrent] = useState<{ name: string; percent: number }>();
+  async function upload(files: File[]) {
     setResults([]);
-    setProgress(0);
-    let uploaded = false;
-    const failed: File[] = [];
     for (const file of files) {
-      setProgress(0);
-      try {
-        await send(file, kind, setProgress);
-        uploaded = true;
-        setResults((previous) => [...previous, `${file.name} · अपलोड हुई`]);
-      } catch (error) {
-        failed.push(file);
-        setResults((previous) => [...previous, `${file.name} · ${errorMessage(error, "अपलोड नहीं हुई।")}`]);
+      setCurrent({ name: file.name, percent: 0 });
+      const kind = kindOf(file);
+      let text = "अपलोड हो गई।";
+      let failed = !kind;
+      if (!kind) text = "यह फ़ाइल नहीं चलेगी। फोटो (JPG, PNG, WebP), MP4 वीडियो, VTT सबटाइटल या PDF चुनें।";
+      else {
+        try {
+          await send(file, kind, (percent) => setCurrent({ name: file.name, percent }));
+        } catch (error) {
+          failed = true;
+          text = errorMessage(error, "अपलोड नहीं हुई। दोबारा चुनें।");
+        }
       }
+      setResults((previous) => [...previous, { text: `${file.name}: ${text}`, failed }]);
     }
-    setFiles(failed);
-    setProgress(undefined);
-    if (uploaded) onDone();
+    setCurrent(undefined);
+    onDone();
   }
-  return <form className="space-y-3 border-b border-border pb-4" onSubmit={(e) => { e.preventDefault(); void upload(); }}>
-    <div className="grid items-end gap-3 sm:grid-cols-2">
-      <Choice label="फ़ाइल का प्रकार" value={kind} options={kindOptions} disabled={busy}
-        onChange={(e) => { setKind(e.target.value as MediaKind); setFiles([]); }} />
-      <Field label="फ़ाइलें चुनें">{(p) => <Input key={kind} {...p} type="file" multiple accept={formats[kind].accept}
-        disabled={busy} onChange={(e) => { setFiles(Array.from(e.target.files ?? [])); e.target.value = ""; }} />}</Field>
-    </div>
-    {!!files.length && !busy && <ul className="text-meta">{files.map((file, i) => <li key={i}>{file.name}</li>)}</ul>}
-    <Button type="submit" disabled={!files.length || busy}>अपलोड करें</Button>
-    {busy && <progress className="ml-3" aria-label="अपलोड की प्रगति" value={progress} max={100} />}
-    <ul aria-live="polite" className="space-y-1">{results.map((result, i) => <li key={i}>{result}</li>)}</ul>
-  </form>;
+  return <div className="space-y-2">
+    <input ref={picker} type="file" multiple hidden accept={Object.values(formats).map((row) => row.accept).join(",")}
+      onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (files.length) void upload(files); }} />
+    <Button busy={!!current} onClick={() => picker.current?.click()}><Upload aria-hidden className="size-5" />फोटो या फ़ाइल अपलोड करें</Button>
+    {current && <p className="flex flex-wrap items-center gap-3 break-all">{current.name}<progress aria-label="अपलोड की प्रगति" value={current.percent} max={100} /></p>}
+    <ul aria-live="polite" className="space-y-1 break-all">{results.map((row, i) => <li key={i} className={row.failed ? "text-newspaper-red" : "text-success-ink"}>{row.text}</li>)}</ul>
+  </div>;
 }
 
 function UsageList({ asset }: { asset: Asset }) {
@@ -86,23 +84,22 @@ function UsageList({ asset }: { asset: Asset }) {
   if (error) return <ErrorState message={errorMessage(error, "इस्तेमाल की सूची नहीं खुली।")} onRetry={reload} />;
   if (!data) return <LoadingState />;
   const rows = [
-    ...data.stories.map((row) => `खबर · ${row.title}`),
-    ...(data.hiddenStoryCount ? [`जिन खबरों को आप नहीं खोल सकते · ${data.hiddenStoryCount}`] : []),
-    ...data.revisions.map((row) => `${row.pageSlug ? "पेज" : "वेबसाइट"} · ${row.pageSlug ?? row.documentKey} · प्रति ${row.version}`),
-    ...data.galleries.map((row) => `गैलरी · ${row.title}`),
-    ...data.videos.map((row) => `वीडियो · ${row.title}`),
-    ...data.timeline.map((row) => `उपलब्धि · ${row.title}`),
-    ...data.team.map((row) => `टीम · ${row.name}`),
+    ...data.stories.map((row) => `खबर: ${row.title}`),
+    ...(data.hiddenStoryCount ? [`ऐसी खबरें जो आप नहीं खोल सकते: ${data.hiddenStoryCount}`] : []),
+    ...data.revisions.map((row) => `${row.pageSlug ? "पेज" : "वेबसाइट"}: ${row.pageSlug ?? documents[row.documentKey as keyof typeof documents] ?? row.documentKey}, बदलाव ${row.version}`),
+    ...data.galleries.map((row) => `गैलरी: ${row.title}`),
+    ...data.videos.map((row) => `वीडियो: ${row.title}`),
+    ...data.timeline.map((row) => `उपलब्धि: ${row.title}`),
+    ...data.team.map((row) => `टीम: ${row.name}`),
   ];
   return rows.length ? <ul className="list-disc space-y-1 pl-5">{rows.map((row, i) => <li key={i}>{row}</li>)}</ul>
-    : <EmptyState title="यह फ़ाइल कहीं इस्तेमाल नहीं हुई है" />;
+    : <EmptyState title="यह अभी कहीं नहीं लगी है" />;
 }
 
-function Editor({ initial, upload, onSaved }: { initial: Asset; upload: boolean; onSaved: () => void }) {
+function Editor({ initial, upload, onSaved, dirty, setDirty }: { initial: Asset; upload: boolean; onSaved: () => void; dirty: boolean; setDirty: (dirty: boolean) => void }) {
   const [asset, setAsset] = useState(initial);
   const [focalX, setX] = useState(initial.focalX);
   const [focalY, setY] = useState(initial.focalY);
-  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<number>();
   const [notice, setNotice] = useState("");
@@ -124,7 +121,7 @@ function Editor({ initial, upload, onSaved }: { initial: Asset; upload: boolean;
           : await api.post<{ data: Asset }>(`${path}/${action}`, versioned);
       setAsset(response.data);
       if (action === "edit") setDirty(false);
-      setNotice(action === "revoke" ? "फ़ाइल वापस ली गई।" : action === "archive" ? "फ़ाइल संग्रह में रखी गई।" : action === "restore" ? "फ़ाइल वापस आ गई।" : "बदलाव सहेजे गए।");
+      setNotice(action === "revoke" ? "फ़ाइल हटा दी गई।" : action === "archive" ? "फ़ाइल छिपा दी गई।" : action === "restore" ? "फ़ाइल फिर से दिखने लगी।" : "बदलाव सहेजे गए।");
       onSaved();
     } catch (error) {
       setWarning(errorMessage(error, "बदलाव सहेजे नहीं गए।"));
@@ -140,54 +137,74 @@ function Editor({ initial, upload, onSaved }: { initial: Asset; upload: boolean;
     const values = new FormData(event.currentTarget);
     const text = (key: string) => String(values.get(key) ?? "");
     void run("edit", {
-      alt: text("alt"), caption: text("caption"), credit: text("credit"), rights: text("rights"),
+      alt: asset.kind === "IMAGE" ? text("alt") : asset.alt, caption: text("caption"), credit: text("credit"), rights: text("rights"),
       rightsExpiresAt: ist(text("expiry")), focalX, focalY,
       tagIds: options ? values.getAll("tags").map(Number) : (initial.tags ?? []).map(({ id }) => id),
     });
   }
-  return <section className="space-y-4 border-t border-border pt-4">
-    <h2 className="break-all font-heading text-headline-story">{asset.caption || asset.alt || asset.name}</h2>
+  const problems = !!(errors.rights || errors.rightsExpiresAt || errors.tagIds);
+  return <div className="space-y-4">
     {!asset.revokedAt ? <>
-      {asset.kind === "IMAGE" ? <div className="max-w-md"><Picture picture={{ ...asset, url: `${asset.url}?v=${asset.version}`, focalX, focalY }} cover /></div>
+      {asset.kind === "IMAGE" ? <Picture picture={{ ...asset, url: `${asset.url}?v=${asset.version}`, focalX, focalY }} cover />
         : <a href={asset.url} className="inline-flex min-h-11 items-center underline" target="_blank" rel="noreferrer">फ़ाइल खोलें</a>}
       <form onSubmit={edit} onChange={() => setDirty(true)}>
         <fieldset disabled={busy} className="space-y-3">
-          <Line label="तस्वीर का विवरण" name="alt" defaultValue={asset.alt} error={errors.alt} />
           <Line label="कैप्शन" name="caption" defaultValue={asset.caption} error={errors.caption} />
-          <Line label="श्रेय" name="credit" defaultValue={asset.credit} error={errors.credit} />
-          <Paragraph label="उपयोग के अधिकार" name="rights" defaultValue={asset.rights} error={errors.rights} />
-          <Line label="अधिकार की अंतिम तारीख और समय (भारतीय समय)" type="datetime-local" name="expiry" defaultValue={localInput(asset.rightsExpiresAt)} error={errors.rightsExpiresAt} />
-          {asset.kind === "IMAGE" && <div className="grid gap-3 sm:grid-cols-2">
-            <Line label="तस्वीर का केंद्र, बाएँ से (%)" type="number" min={0} max={100} step="any" value={+(focalX * 100).toFixed(4)} required
-              onChange={(e) => setX(+e.target.value / 100)} error={errors.focalX} />
-            <Line label="तस्वीर का केंद्र, ऊपर से (%)" type="number" min={0} max={100} step="any" value={+(focalY * 100).toFixed(4)} required
-              onChange={(e) => setY(+e.target.value / 100)} error={errors.focalY} />
-          </div>}
-          {options?.tags.length ? <Field label="टैग" error={errors.tagIds}>{(p) => <select {...p} multiple name="tags" size={Math.min(6, Math.max(2, options.tags.length))}
-            className={controlClass} defaultValue={initial.tags?.map((tag) => String(tag.id))}>
-            {options.tags.map((tag) => <option className="min-h-11 py-3" value={tag.id} key={tag.id}>{tag.name}</option>)}
-          </select>}</Field> : null}
-          <Button type="submit" disabled={!dirty || busy}>बदलाव सहेजें</Button>
+          {asset.kind === "IMAGE" && <Field label="फोटो में क्या दिख रहा है" help="जो लोग फोटो नहीं देख सकते, उन्हें यह पढ़कर सुनाया जाता है।" error={errors.alt}>
+            {(p) => <Input {...p} name="alt" defaultValue={asset.alt} />}</Field>}
+          <Line label="फोटो या वीडियो किसका है" name="credit" defaultValue={asset.credit} error={errors.credit} />
+          <details open={problems || undefined}>
+            <summary className="min-h-11 cursor-pointer py-2 font-bold">और विकल्प</summary>
+            <div className="space-y-3">
+              {asset.kind === "IMAGE" && <>
+                <Focus label="फोटो कटे तो यह हिस्सा दिखे: बाएँ से दाएँ" value={focalX} onChange={setX} />
+                <Focus label="ऊपर से नीचे" value={focalY} onChange={setY} />
+              </>}
+              <Paragraph label="इस्तेमाल की अनुमति (किससे, किस शर्त पर)" name="rights" defaultValue={asset.rights} error={errors.rights} />
+              <Line label="अनुमति कब तक है (भारतीय समय)" type="datetime-local" name="expiry" defaultValue={localInput(asset.rightsExpiresAt)} error={errors.rightsExpiresAt} />
+              {options?.tags.length ? <fieldset>
+                <legend className="text-ui font-bold">टैग</legend>
+                <div className="flex flex-wrap gap-x-5">{options.tags.map((tag) => <label key={tag.id} className="flex min-h-11 items-center gap-2">
+                  <input type="checkbox" name="tags" value={tag.id} defaultChecked={initial.tags?.some((row) => row.id === tag.id)} className="size-5 accent-newspaper-red" />{tag.name}</label>)}</div>
+                {errors.tagIds && <p role="alert" className="text-newspaper-red">{errors.tagIds}</p>}
+              </fieldset> : null}
+            </div>
+          </details>
+          <Button type="submit" disabled={!dirty || busy}>सहेजें</Button>
         </fieldset>
       </form>
-      {upload && <Field label="नई फ़ाइल से बदलें">{(p) => <Input {...p} type="file" accept={formats[asset.kind].accept} disabled={busy}
-        onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void run("replace", undefined, file); }} />}</Field>}
-      {progress !== undefined && <progress aria-label="अपलोड की प्रगति" value={progress} max={100} />}
-      <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" disabled={busy} onClick={() => void run(asset.archivedAt ? "restore" : "archive")}>{asset.archivedAt ? "संग्रह से वापस लाएँ" : "संग्रह में रखें"}</Button>
-        <Button variant="secondary" disabled={busy} onClick={() => {
-          if (window.confirm("फ़ाइल हर सार्वजनिक जगह से वापस लें?")) void run("revoke");
-        }}>फ़ाइल वापस लें</Button>
-      </div>
-    </> : <Notice tone="info">फ़ाइल वापस ली जा चुकी है।</Notice>}
+    </> : <Notice tone="info">यह फ़ाइल हटाई जा चुकी है।</Notice>}
+    {progress !== undefined && <progress aria-label="अपलोड की प्रगति" value={progress} max={100} />}
     {warning && <Notice tone="error">{warning}</Notice>}
     {notice && <Notice tone="success">{notice}</Notice>}
-    <details>
-      <summary className="min-h-11 cursor-pointer py-2 font-bold">कहाँ इस्तेमाल हुई</summary>
+    <details className="border-t border-border pt-2">
+      <summary className="min-h-11 cursor-pointer py-2 font-bold">यह कहाँ लगी है</summary>
       <UsageList asset={asset} />
     </details>
-  </section>;
+    {!asset.revokedAt && <details className="border-t border-border pt-2">
+      <summary className="min-h-11 cursor-pointer py-2 font-bold">बदलें, छिपाएँ या हटाएँ</summary>
+      <div className="space-y-3">
+        {upload && <Field label="इसकी जगह नई फ़ाइल लगाएँ" help="जहाँ-जहाँ यह लगी है, वहाँ नई फ़ाइल दिखेगी।">{(p) => <Input {...p} type="file" accept={formats[asset.kind].accept} disabled={busy}
+          onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void run("replace", undefined, file); }} />}</Field>}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" disabled={busy} onClick={() => void run(asset.archivedAt ? "restore" : "archive")}>{asset.archivedAt ? "फिर से दिखाएँ" : "छिपाएँ"}</Button>
+          <Button variant="danger" disabled={busy} onClick={() => {
+            if (window.confirm("यह फ़ाइल वेबसाइट की हर जगह से हट जाएगी और वापस नहीं आएगी। हटाएँ?")) void run("revoke");
+          }}>हमेशा के लिए हटाएँ</Button>
+        </div>
+      </div>
+    </details>}
+  </div>;
 }
+
+function Focus({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
+  return <Field label={label}>{(p) => <input {...p} type="range" min={0} max={100} value={Math.round(value * 100)} onChange={(e) => onChange(+e.target.value / 100)} className="min-h-11 w-full accent-newspaper-red" />}</Field>;
+}
+
+const states = [
+  { value: "active", label: "सभी चालू फ़ाइलें" }, { value: "archived", label: "छिपाई हुई" },
+  { value: "expired", label: "जिनकी अनुमति खत्म हुई" }, { value: "revoked", label: "हटाई हुई" },
+];
 
 export default function MediaDeskPage() {
   const { user, access } = useAuth();
@@ -195,40 +212,39 @@ export default function MediaDeskPage() {
   const [filters, setFilters] = useState({ q: "", state: "active", kind: "" });
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Asset>();
+  const [dirty, setDirty] = useState(false);
   const params = new URLSearchParams({ ...filters, page: String(page) });
   if (!filters.kind) params.delete("kind");
   const { data, error, reload } = useDesk<{ data: Asset[]; total: number }>(`${mediaDesk}?${params}`, true);
+  function filter(patch: Partial<typeof filters>) {
+    setFilters({ ...filters, ...patch });
+    setPage(1);
+  }
   return <>
-    <PageHeader title="मीडिया" />
+    <PageHeader title="फोटो और फ़ाइलें" text="यहाँ की फोटो और वीडियो पेज, गैलरी और टीम में चुने जा सकते हैं।" />
     <div className="space-y-4">
       {upload && <UploadMany onDone={reload} />}
-      <form className="grid items-end gap-3 lg:grid-cols-4" onSubmit={(e) => {
-        e.preventDefault();
-        const values = new FormData(e.currentTarget);
-        setFilters({ q: String(values.get("q")), state: String(values.get("state")), kind: String(values.get("kind")) });
-        setPage(1);
-      }}>
-        <Line label="फ़ाइल खोजें" name="q" />
-        <Choice label="स्थिति" name="state" defaultValue="active" options={[
-          { value: "active", label: "उपलब्ध" }, { value: "archived", label: "संग्रह में" },
-          { value: "expired", label: "अधिकार समाप्त" }, { value: "revoked", label: "वापस ली गई" }, { value: "all", label: "सभी" },
-        ]} />
-        <Choice label="प्रकार" name="kind" options={[{ value: "", label: "सभी" }, ...kindOptions]} />
-        <Button variant="secondary" type="submit">खोजें</Button>
-      </form>
+      <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
+        <SearchBox label="नाम या कैप्शन से खोजें" onSearch={(q) => filter({ q })} />
+        <Choice label="किस तरह की" value={filters.kind} onChange={(e) => filter({ kind: e.target.value })}
+          options={[{ value: "", label: "सभी" }, ...Object.entries(mediaKinds).map(([value, label]) => ({ value, label }))]} />
+        <Choice label="कौन सी" value={filters.state} onChange={(e) => filter({ state: e.target.value })} options={states} />
+      </div>
       {errorStatus(error) === 403 ? <NoAccess /> : error ? <ErrorState message={errorMessage(error, "फ़ाइलें नहीं खुलीं।")} onRetry={reload} />
-        : !data ? <LoadingState /> : data.data.length ? <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {data.data.map((asset) => <li key={asset.name}>
-            <Button variant="secondary" className="h-auto max-w-full wrap-anywhere" aria-pressed={asset.name === selected?.name} onClick={() => setSelected(asset)}>
-              {asset.caption || asset.alt || asset.name}
-            </Button>
-          </li>)}
-        </ul> : <EmptyState title="कोई फ़ाइल नहीं मिली" />}
+        : !data ? <LoadingState /> : data.data.length ? <AssetGrid assets={data.data} onPick={setSelected} /> : <EmptyState title="यहाँ कोई फ़ाइल नहीं है" />}
       {(page > 1 || (data && page * 30 < data.total)) && <div className="flex gap-2">
         <Button variant="secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>पिछला पेज</Button>
         <Button variant="secondary" disabled={!data || page * 30 >= data.total} onClick={() => setPage(page + 1)}>अगला पेज</Button>
       </div>}
-      {selected && <Editor key={selected.name} initial={selected} upload={upload} onSaved={reload} />}
     </div>
+    <Dialog open={!!selected} onOpenChange={(open) => {
+      if (open || (dirty && !window.confirm("बदलाव सहेजे बिना बंद करें?"))) return;
+      setDirty(false);
+      setSelected(undefined);
+    }}>
+      {selected && <DialogContent title={mediaKinds[selected.kind]}>
+        <Editor key={selected.name} initial={selected} upload={upload} onSaved={reload} dirty={dirty} setDirty={setDirty} />
+      </DialogContent>}
+    </Dialog>
   </>;
 }
