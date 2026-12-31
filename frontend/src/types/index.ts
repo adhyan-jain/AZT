@@ -21,6 +21,8 @@ export interface Article {
   excerpt: string;
   content: string;
   featuredImage: string;
+  imageAlt?: string | null;
+  imageCredit?: string | null;
   pdfPageNumber: number | null;
   isPublished: boolean;
   isHighlighted: boolean;

@@ -154,8 +154,11 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
           </div>
 
           {article.featuredImage && (
-            // eslint-disable-next-line @next/next/no-img-element -- storage host is deployment config
-            <img src={getImageUrl(article.featuredImage)} alt="" width={1360} height={765} className="mb-4 aspect-video w-full bg-cream-dark object-cover" />
+            <figure className="mb-4">
+              {/* eslint-disable-next-line @next/next/no-img-element -- storage host is deployment config */}
+              <img src={getImageUrl(article.featuredImage)} alt={article.imageAlt ?? ""} width={1360} height={765} className="aspect-video w-full bg-cream-dark object-cover" />
+              {article.imageCredit && <figcaption className="mt-1 text-meta text-muted">तस्वीर: {article.imageCredit}</figcaption>}
+            </figure>
           )}
 
           <div className="article-content" dangerouslySetInnerHTML={{ __html: articleHtml(article.content ?? "") }} />

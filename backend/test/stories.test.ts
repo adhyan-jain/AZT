@@ -370,6 +370,28 @@ describe("what readers can reach", () => {
     expect(await pages()).toEqual([]);
   });
 
+  it("gives readers the released picture description and credit, not a draft's", async () => {
+    const boss = await admin();
+    const { edition } = await printedIssue("LIVE");
+    const featuredImage = (await image(boss, await png())).body.url as string;
+    const released = { imageAlt: "जारी विवरण", imageCredit: "जारी श्रेय" };
+    const s = await live(boss, { editionId: edition.id, featuredImage, ...released });
+    const reader = async () => {
+      const get = async (url: string) => (await app().get(url)).body.data;
+      return [
+        await get(`/api/articles/${encodeURIComponent(s.slug)}`),
+        (await get("/api/articles"))[0],
+        (await get(`/api/editions/${edition.slug}`)).articles[0],
+      ].map(({ imageAlt, imageCredit }) => ({ imageAlt, imageCredit }));
+    };
+    expect(await reader()).toEqual([released, released, released]);
+
+    const draft = { imageAlt: "नया विवरण", imageCredit: "नया श्रेय" };
+    expect((await saveDraft(boss, s.id, draft)).status).toBe(200);
+    expect((await row(s.id)).workingRevision).toMatchObject(draft);
+    expect(await reader()).toEqual([released, released, released]);
+  });
+
   it("re-encodes pictures and refuses anything else", async () => {
     const boss = await admin();
     const tagged = await sharp(await png()).withExif({ IFD0: { Copyright: "secret-place" } }).jpeg().toBuffer();
