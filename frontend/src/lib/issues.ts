@@ -5,6 +5,10 @@ const TZ = "Asia/Kolkata";
 export const formatDate = (value: string | Date, opts: Intl.DateTimeFormatOptions = { dateStyle: "long" }) =>
   new Intl.DateTimeFormat("hi-IN", { timeZone: TZ, ...opts }).format(new Date(value));
 
+/** "31 दिसंबर 2026, सुबह 7:26 बजे": the built-in time styles print English am/pm. */
+export const formatDateTime = (value: string | Date, dateStyle: "long" | "medium" | "short" = "medium") =>
+  `${formatDate(value, { dateStyle })}, ${formatDate(value, { hour: "numeric", minute: "2-digit", hour12: true, dayPeriod: "short" })} बजे`;
+
 /** endDate is exclusive (13th 00:00), so the last day covered is just before it. */
 export const lastDay = (e: Pick<Edition, "endDate">) => new Date(+new Date(e.endDate) - 1);
 

@@ -1,3 +1,5 @@
+import { formatDateTime } from "./issues.ts";
+
 export const eventKinds = { EVENT: "कार्यक्रम", COMPETITION: "प्रतियोगिता" };
 export const eventStates = {
   DRAFT: "ड्राफ़्ट", PUBLISHED: "प्रकाशित", POSTPONED: "स्थगित", CANCELLED: "रद्द", COMPLETED: "पूरा",
@@ -37,9 +39,8 @@ export type List<T> = { data: T[]; total: number; page: number; limit: number };
 export const eventHref = (slug: string) => `/events/${encodeURIComponent(slug)}`;
 const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" });
 const shortDate = new Intl.DateTimeFormat("hi-IN", { timeZone: "Asia/Kolkata", dateStyle: "long" });
-const dateTime = new Intl.DateTimeFormat("hi-IN", { timeZone: "Asia/Kolkata", dateStyle: "long", timeStyle: "short" });
 export const localEventDate = (value: string) => date.format(new Date(value));
-export const showEventDate = (value: string, allDay = false) => (allDay ? shortDate : dateTime).format(new Date(value));
+export const showEventDate = (value: string, allDay = false) => allDay ? shortDate.format(new Date(value)) : formatDateTime(value, "long");
 
 export type FieldErrors = Record<string, string>;
 

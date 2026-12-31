@@ -9,7 +9,7 @@ import { EmptyState, ErrorState, LoadingState, NoAccess, Notice, PageHeader } fr
 import { Button, buttonClass } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/fields";
 import { api, errorMessage, errorStatus } from "@/lib/api";
-import { formatDate } from "@/lib/issues";
+import { formatDate, formatDateTime } from "@/lib/issues";
 import { actions, kinds, transitionLabels, type Action, type Message, type Transition } from "@/lib/submissions";
 
 type Item = InboxRow & {
@@ -24,7 +24,6 @@ type Item = InboxRow & {
   actions: (Action | "transition")[]; transitions: Transition[]; conversionWhy: string | null; assignees: Assignee[];
 };
 type Choice = Action | Transition;
-const dateTime = { dateStyle: "medium", timeStyle: "short" } as const;
 const reasons: Choice[] = ["duplicate", "reopen", "redact", "RESOLVED", "SPAM", "REJECTED"];
 const threadLabel = { FROM_SENDER: "पाठक का जवाब", TO_SENDER: "पाठक से पूछा", INTERNAL: "निजी टिप्पणी" };
 
@@ -131,7 +130,7 @@ export default function InboxDetailPage() {
   const fieldError = (value: string) => invalid && !value.trim() ? "यह भरना ज़रूरी है।" : undefined;
   const values = [
     ["संदर्भ", item.reference], ["प्रकार", kinds[item.kind]], ["किसके पास", rowAssignee(item)],
-    ["मिला", formatDate(item.createdAt, dateTime)], ["इलाका", item.locality], ["तारीख", item.eventDate && formatDate(item.eventDate)],
+    ["मिला", formatDateTime(item.createdAt)], ["इलाका", item.locality], ["तारीख", item.eventDate && formatDate(item.eventDate)],
     ["पृष्ठ", item.page], ["निर्देशिका का संदर्भ", item.listingReference],
   ];
 
@@ -188,7 +187,7 @@ export default function InboxDetailPage() {
         {item.phone && <p>मोबाइल · <span dir="ltr">{item.phone}</span></p>}
         {item.email && <p className="break-all">ईमेल · <span dir="ltr">{item.email}</span></p>}
         <p>{item.contactPermission ? "संपर्क की अनुमति है।" : "संपर्क की अनुमति नहीं है।"}{item.whatsappOk ? " WhatsApp की अनुमति है।" : ""}</p>
-        <p className="text-meta text-muted">फ़ॉर्म की सहमति · {formatDate(item.consentAt, dateTime)}</p>
+        <p className="text-meta text-muted">फ़ॉर्म की सहमति · {formatDateTime(item.consentAt)}</p>
       </div>}
     </section>
     <section className="grid gap-3">
@@ -209,7 +208,7 @@ export default function InboxDetailPage() {
       <h2 className="font-heading text-section">बातचीत और टिप्पणियाँ</h2>
       {item.messages.length ? <ol className="grid gap-3">{item.messages.map((message) => <li key={message.id}
         className={`border border-border-dark p-4 ${message.direction === "INTERNAL" ? "bg-cream-dark" : "bg-paper"}`}>
-        <p className="text-meta font-semibold">{threadLabel[message.direction]} · {formatDate(message.createdAt, dateTime)}</p>
+        <p className="text-meta font-semibold">{threadLabel[message.direction]} · {formatDateTime(message.createdAt)}</p>
         <p className="mt-1 whitespace-pre-wrap break-words">{message.text}</p>
       </li>)}</ol> : <p className="text-muted">अभी कोई बातचीत नहीं हुई है।</p>}
     </section>

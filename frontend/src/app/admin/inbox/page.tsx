@@ -7,14 +7,13 @@ import { InboxState, rowAssignee, staffName, type Assignee, type InboxRow } from
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/fields";
 import { api, errorMessage, errorStatus } from "@/lib/api";
-import { formatDate } from "@/lib/issues";
+import { formatDateTime } from "@/lib/issues";
 import { kinds, states } from "@/lib/submissions";
 
 type Result = { data: InboxRow[]; assignees: Assignee[]; total: number; page: number; limit: number };
 const filters = { q: "", kind: "all", state: "all", assignee: "all" };
 const all = { value: "all", label: "सभी" };
 const options = (labels: Record<string, string>) => [all, ...Object.entries(labels).map(([value, label]) => ({ value, label }))];
-const dateOptions = { dateStyle: "short", timeStyle: "short" } as const;
 
 const columns: Column<InboxRow>[] = [
   { label: "स्थिति", cell: (row) => <InboxState state={row.state} />, plain: true },
@@ -24,7 +23,7 @@ const columns: Column<InboxRow>[] = [
   </>, plain: true },
   { label: "प्रकार", cell: (row) => kinds[row.kind] },
   { label: "किसके पास", cell: rowAssignee },
-  { label: "समय", cell: (row) => formatDate(row.createdAt, dateOptions) },
+  { label: "समय", cell: (row) => formatDateTime(row.createdAt, "short") },
   { label: "कार्रवाई", cell: (row) => <Link href={`/admin/inbox/${row.id}`} aria-label={`${row.reference} खोलें`}
     className="inline-flex min-h-11 items-center font-bold text-newspaper-red underline underline-offset-4">देखें</Link>, plain: true },
 ];

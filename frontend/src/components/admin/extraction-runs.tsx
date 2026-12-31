@@ -9,10 +9,10 @@ import { StatusChip } from "@/components/ui/chip";
 import { useToast } from "@/components/ui/toast";
 import { api, errorMessage } from "@/lib/api";
 import { isActive, runStates } from "@/lib/desk";
+import { formatDateTime } from "@/lib/issues";
 import { usePermissions } from "@/lib/use-permissions";
 import type { Id, RunListItem } from "@/types/api";
 
-const when = new Intl.DateTimeFormat("hi-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" });
 
 /** Extraction runs of one READY file: start, watch, cancel, retry, open the proof desk. */
 export default function ExtractionRuns({ fileId }: { fileId: Id }) {
@@ -80,7 +80,7 @@ export default function ExtractionRuns({ fileId }: { fileId: Id }) {
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-bold">निष्कर्षण {r.id}</h3>
                 <StatusChip status={chip}>{label}</StatusChip>
-                <span className="text-meta text-muted">{when.format(new Date(r.createdAt))}</span>
+                <span className="text-meta text-muted">{formatDateTime(r.createdAt)}</span>
               </div>
               <p>
                 पन्ने: {r.pagesDone}/{r.pageCount} पढ़े गए

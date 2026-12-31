@@ -11,7 +11,7 @@ import { api, errorMessage, errorStatus } from "@/lib/api";
 import { owesMfa, useAuth } from "@/lib/auth";
 import { sessionAccess } from "@/lib/auth-access";
 import { afterLogin, loginPath } from "@/lib/next-path";
-import { formatDate } from "@/lib/issues";
+import { formatDateTime } from "@/lib/issues";
 import { focusFirstInvalid } from "@/lib/use-unsaved";
 
 type Invitation = { email: string; roleLabelHi: string; expiresAt: string; hasAccount: boolean };
@@ -101,7 +101,7 @@ export default function InviteClient({ next }: { next: string | null }) {
     <form noValidate onSubmit={submit} className="flex flex-col gap-4">
       <p className="break-all">ईमेल <strong>{invitation.email}</strong></p>
       <p>भूमिका <strong>{invitation.roleLabelHi}</strong></p>
-      <p>अंतिम समय {formatDate(invitation.expiresAt, { dateStyle: "medium", timeStyle: "short" })}</p>
+      <p>अंतिम समय {formatDateTime(invitation.expiresAt)}</p>
       {error && <Notice tone="error">{error}</Notice>}
       {!invitation.hasAccount && (
         <Field label="नाम (वैकल्पिक)">

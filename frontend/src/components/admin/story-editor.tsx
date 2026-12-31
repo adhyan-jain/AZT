@@ -12,7 +12,7 @@ import { StatusChip, type Status } from "@/components/ui/chip";
 import { Field, Input, Textarea } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/toast";
 import { api, ApiError, errorMessage, getImageUrl, uploadFile } from "@/lib/api";
-import { formatDate } from "@/lib/issues";
+import { formatDateTime } from "@/lib/issues";
 import { articleHtml } from "@/lib/sanitize";
 import { stateChip } from "@/lib/state-chip";
 import { toHtml } from "@/lib/text";
@@ -319,7 +319,7 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
       )}
       {working?.publishAt && working.state === "SCHEDULED" && (
         <div className="mb-4">
-          <Notice tone="info">{formatDate(working.publishAt, { dateStyle: "long", timeStyle: "short" })} पर प्रकाशित होगी।</Notice>
+          <Notice tone="info">{formatDateTime(working.publishAt, "long")} पर प्रकाशित होगी।</Notice>
         </div>
       )}
 

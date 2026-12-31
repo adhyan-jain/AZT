@@ -1,4 +1,4 @@
-import { formatDate } from "@/lib/issues";
+import { formatDateTime } from "@/lib/issues";
 import type { Id } from "@/types/api";
 
 export const statuses = { INVITED: "निमंत्रित", ACTIVE: "सक्रिय", SUSPENDED: "निलंबित", DEACTIVATED: "निष्क्रिय" };
@@ -43,7 +43,7 @@ export type Invitation = Scope & {
   status: "PENDING" | "ACCEPTED" | "EXPIRED" | "REVOKED";
 };
 
-export const dateTime = (value: string) => formatDate(value, { dateStyle: "medium", timeStyle: "short" });
+export const dateTime = (value: string) => formatDateTime(value);
 export const scopeLabel = ({ scopeType, scopeId }: Scope) => scopeId ? `${scopes[scopeType]} · ${scopeId}` : scopes[scopeType];
 export const roleLabel = (catalog: Catalog, key: string | null) =>
   catalog.roles.find((role) => role.key === key)?.labelHi ?? "भूमिका";
