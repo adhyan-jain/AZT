@@ -1,10 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import type { Readable } from "node:stream";
-import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { NextFunction, Request, Response, Router } from "express";
 import multer from "multer";
-import sharp from "sharp";
 import prisma from "@/utils/prisma";
 import { assertCan } from "@/lib/authorise";
 import { writeAudit, commandContext } from "@/lib/command";
@@ -12,26 +10,13 @@ import { ApiError } from "@/lib/errors";
 import { asyncHandler } from "@/lib/http";
 import { s3Bucket as Bucket, s3Client } from "@/lib/s3";
 import { authenticate, optionalAuthenticate, requireMfa } from "@/middleware/auth";
-import { can } from "@/policy";
+import { storyViewDecision } from "@/modules/stories/model";
+import { can, UserActor } from "@/policy";
+import { imageUrl, MAX_IMAGE_BYTES, newImageName, notAnImage, putImage, toWebp } from "./store";
 
-const FORMATS = new Set(["jpeg", "png", "webp"]);
-const notAnImage = () =>
-  new ApiError("VALIDATION", "Send a JPEG, PNG or WebP picture of up to 15 MB", "15 MB तक की JPEG, PNG या WebP तस्वीर भेजें");
-
-const single = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 1 } }).single("file");
+const single = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_IMAGE_BYTES, files: 1 } }).single("file");
 const receive = (req: Request, res: Response, next: NextFunction) =>
   single(req, res, (error: unknown) => next(error ? notAnImage() : undefined));
-
-/** Decodes and re-encodes, so nothing but pixels survives: no EXIF, no payload. */
-async function toWebp(input: Buffer) {
-  try {
-    const image = sharp(input, { limitInputPixels: 40_000_000 });
-    if (!FORMATS.has((await image.metadata()).format ?? "")) throw notAnImage();
-    return await image.rotate().resize({ width: 2400, height: 2400, fit: "inside", withoutEnlargement: true }).webp().toBuffer();
-  } catch {
-    throw notAnImage();
-  }
-}
 
 export const uploadImage = [
   authenticate,
@@ -44,21 +29,30 @@ export const uploadImage = [
   receive,
   asyncHandler(async (req: Request, res: Response) => {
     if (!req.file) throw notAnImage();
-    const name = `${randomUUID()}.webp`;
-    await s3Client.send(
-      new PutObjectCommand({ Bucket, Key: `media/${name}`, Body: await toWebp(req.file.buffer), ContentType: "image/webp" }),
-    );
+    const name = newImageName();
+    await putImage(name, await toWebp(req.file.buffer));
     await writeAudit(prisma, req.auth!.actor.id, commandContext(req).correlationId, {
       action: "media.upload",
       resourceType: "Media",
       resourceId: name,
     });
-    const url = `/api/media/${name}`;
+    const url = imageUrl(name);
     res.status(201).json({ url, data: { url } });
   }),
 ];
 
 const router = Router();
+
+/** True if some revision showing the picture belongs to a story this person may open. */
+async function usedInAStoryOf(actor: UserActor, url: string) {
+  // Opening a story takes the second factor, so seeing its pictures does too.
+  if (actor.mfaPending) return false;
+  const stories = await prisma.article.findMany({
+    where: { revisions: { some: { OR: [{ featuredImage: url }, { content: { contains: url } }] } } },
+    select: { createdById: true, editionId: true, workingRevision: { select: { state: true } } },
+  });
+  return stories.some((story) => storyViewDecision(actor, story).allowed);
+}
 
 // Public only while a live story shows it; otherwise staff only.
 router.get(
@@ -74,7 +68,7 @@ router.get(
     }));
     const actor = req.auth?.actor;
     const staff = !!actor && (can(actor, "media.upload").allowed || can(actor, "revision.view").allowed);
-    if (!live && !staff) throw new ApiError("NOT_FOUND");
+    if (!live && !staff && !(actor && (await usedInAStoryOf(actor, url)))) throw new ApiError("NOT_FOUND");
 
     const object = await s3Client.send(new GetObjectCommand({ Bucket, Key: `media/${name}` })).catch((error: Error) => {
       if (error.name === "NoSuchKey") throw new ApiError("NOT_FOUND");

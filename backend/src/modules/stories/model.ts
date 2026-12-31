@@ -7,7 +7,7 @@ import { ApiError } from "@/lib/errors";
 import { REVISION_TRANSITIONS } from "@/lib/machines/story";
 import { assertTransition } from "@/lib/machines/transition";
 import { cancel } from "@/jobs/queue";
-import type { Resource } from "@/policy";
+import { can, Resource, UserActor } from "@/policy";
 
 export const storyNotFound = () => new ApiError("NOT_FOUND", "Article not found", "लेख नहीं मिला");
 
@@ -18,6 +18,15 @@ export const storyResource = (article: Pick<Article, "createdById" | "editionId"
   editionId: article.editionId ?? undefined,
   state,
 });
+
+/** Who may open a story in the newsroom: its creator, or `revision.view` on it. Callers check MFA. */
+export const storyViewDecision = (
+  actor: UserActor,
+  article: Pick<Article, "createdById" | "editionId"> & { workingRevision: { state: string } | null },
+) =>
+  article.createdById === actor.id
+    ? { allowed: true, reason: "", reasonHi: "" }
+    : can(actor, "revision.view", storyResource(article, article.workingRevision?.state));
 
 export const CONTENT_KEYS = [
   "title",

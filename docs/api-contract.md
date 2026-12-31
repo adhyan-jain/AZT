@@ -68,7 +68,7 @@ An `edition.prepare` job that dies leaves its file REJECTED with issue `PREPARE_
 | POST /articles/:id/withdraw | publication.withdraw | `{reason}` |
 | POST /articles/:id/publish-now | approval.grant and publication.publish | solo owner: submit, approve and release in one transaction, each step audited |
 | PUT /articles/:id/pages | article.classify | `{links: [{editionFileId, pageNumber, regions?: [{x,y,w,h}]}]}`; 0..1 page fractions; needs publication.correct if live. Releasing a replacement file marks old links unverified |
-| GET /media/:name | public while a live story shows it, else media.upload or revision.view | uploaded story pictures |
+| GET /media/:name | public while a live story shows it; else media.upload, revision.view, or signed in (second factor done) and able to open a story with a revision that uses it (its creator, or revision.view on it, as GET /admin/articles/:id) | uploaded story pictures; 404 otherwise; `private, no-store` unless live |
 | POST /upload/image | media.upload | JPEG, PNG or WebP up to 15 MB; re-encoded to WebP, metadata stripped; returns `{url: "/api/media/{uuid}.webp"}` |
 
 `expectedVersion` is required on draft save and optional on other story commands. There is no assignment model yet: a story's creator is its assignee. Public reads use only the live revision of a LIVE article. Withdrawn articles return 410 with no title or text. HTML is sanitised on write and again on render. A page link to an unreleased issue is omitted from public responses. Blockers (no title, no body, missing alt text, unverified page link) are returned as `[{code, message, messageHi}]` and stop approval.
@@ -115,7 +115,7 @@ Candidate    {id, runId, state, kind, title, byline, confidence, flags, order, a
 Block        {id, pageNumber, bbox: [x0, y0, x1, y1], role, text, source, confidence, order}
 counts       {total, needsReview, unresolved, ads, verified, excluded, drafted}
 flag         {code, message, messageHi, page?}
-Drafts       {runId, state, drafts: [{candidateId, articleId, slug, created}]}
+Drafts       {runId, state, drafts: [{candidateId, articleId, slug, created, missingImages}]}
 ```
 `bbox` is in fractions of the page, origin top left. `counts` leave out SPLIT and MERGED rows; `unresolved` is kind UNCERTAIN still NEEDS_REVIEW; `ads` is kind AD in any other state. A run's `candidates` include SPLIT and MERGED rows (history, hide them in the list); a page's do not. A candidate's `blocks` include those on other pages.
 
@@ -127,6 +127,7 @@ Drafts       {runId, state, drafts: [{candidateId, articleId, slug, created}]}
 - Split: `blockIds` is some, not all, of the item's blocks. Each part takes its title and byline from its own headline and byline blocks. Merge: blocks follow the order listed; kinds that differ become UNCERTAIN. Split and merge results are NEEDS_REVIEW, and `sourceIds` names the originals.
 - Drafts: each id must be a VERIFIED STORY, or nothing is made: 409 BLOCKED with `details: [{candidateId, code: NOT_VERIFIED|NOT_A_STORY, message, messageHi}]`. An id already drafted returns its article with `created: false`. Makes a DRAFT article (body from BODY and CAPTION blocks, summary from DECK, headline and byline from the candidate, nothing else filled in) with page links and regions. Never submits or publishes. The run must be REVIEW_READY, PARTIAL or COMPLETED; it becomes COMPLETED when a REVIEW_READY run has nothing left to review and no verified story undrafted.
 - A new run is separate: it never changes another run's candidates.
+- Drafts take the story's `IMAGE` blocks' crops in block order: the first becomes `featuredImage`, the rest are `<img>` after the body text, each followed by the `CAPTION` block printed after it (the main picture's caption stays in the text: there is no caption field). Alt text is left empty, so `MISSING_ALT` blocks release until staff write it. `missingImages` counts pictures that could not be brought (0 when `created` is false).
 
 ### Known gaps
 - A second run on the same file can draft a story that an earlier run already drafted.

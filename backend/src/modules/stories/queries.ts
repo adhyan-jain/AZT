@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/errors";
 import { canSeeUnpublished } from "@/middleware/auth";
 import { publicIssue } from "@/modules/issues/queries";
 import { can, Permission, UserActor } from "@/policy";
-import { blockers, storyNotFound, storyResource } from "./model";
+import { blockers, storyNotFound, storyResource, storyViewDecision } from "./model";
 import { queueQuery } from "./schemas";
 
 const DEFAULT_LIMIT = 12;
@@ -158,12 +158,9 @@ async function loadForStaff(actor: UserActor, id: number) {
     include: { workingRevision: true, pageLinks: { orderBy: { pageNumber: "asc" } } },
   });
   if (!article) throw storyNotFound();
-  const resource = storyResource(article, article.workingRevision?.state);
-  if (article.createdById !== actor.id) {
-    const decision = can(actor, "revision.view", resource);
-    if (!decision.allowed) throw new ApiError("FORBIDDEN", decision.reason, decision.reasonHi);
-  }
-  return { article, resource };
+  const decision = storyViewDecision(actor, article);
+  if (!decision.allowed) throw new ApiError("FORBIDDEN", decision.reason, decision.reasonHi);
+  return { article, resource: storyResource(article, article.workingRevision?.state) };
 }
 
 async function revisionViews(revisions: ArticleRevision[]) {

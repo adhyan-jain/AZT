@@ -1,8 +1,13 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
+import sharp from "sharp";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runDueJobs } from "@/jobs/runner";
+import { s3Bucket, s3Client } from "@/lib/s3";
+import { blockers } from "@/modules/stories/model";
 import { admin, app, prisma, resetDb, signedIn } from "./helpers";
 
 beforeEach(resetDb);
+afterEach(() => vi.restoreAllMocks());
 
 type Staff = Awaited<ReturnType<typeof admin>>;
 
@@ -25,7 +30,7 @@ async function file(owner: Staff, pages = 2, state: "READY" | "CHECKING" = "READ
   });
 }
 
-type Block = { role?: "HEADLINE" | "DECK" | "BYLINE" | "BODY"; text?: string; page?: number; bbox?: number[] };
+type Block = { role?: "HEADLINE" | "DECK" | "BYLINE" | "BODY" | "CAPTION" | "IMAGE"; text?: string; page?: number; bbox?: number[] };
 type Item = {
   state?: "NEEDS_REVIEW" | "VERIFIED" | "EXCLUDED";
   kind?: "STORY" | "AD" | "NOTICE" | "UNCERTAIN";
@@ -378,5 +383,200 @@ describe("the proof desk", () => {
     expect(last.body.data.state).toBe("COMPLETED");
     expect(await runState(run.id)).toBe("COMPLETED");
     expect(await actions("ImportRun", run.id)).toEqual(["import.drafts", "import.drafts", "import.drafts"]);
+  });
+});
+
+describe("printed photos", () => {
+  const picture = () =>
+    sharp({ create: { width: 8, height: 6, channels: 3, background: "#246" } })
+      .withExif({ IFD0: { Copyright: "secret-place" } })
+      .jpeg()
+      .toBuffer();
+
+  /** Stands in for the worker's crop of one IMAGE block. */
+  const crop = async (runId: number, page: number, key: string, body?: Buffer) =>
+    s3Client.send(
+      new PutObjectCommand({ Bucket: s3Bucket, Key: `derived/imports/${runId}/images/${page}/${key}.jpg`, Body: body ?? (await picture()) }),
+    );
+
+  const stored = async () =>
+    ((await s3Client.send(new ListObjectsV2Command({ Bucket: s3Bucket, Prefix: "media/" }))).Contents ?? []).map((o) => o.Key!);
+  const added = async (before: string[]) => (await stored()).filter((k) => !before.includes(k)).sort();
+  const keyOf = (url: string) => url.replace("/api/", "");
+
+  const story = (blocks: Block[]) => ({ kind: "STORY" as const, state: "VERIFIED" as const, title: "मेला", blocks });
+  const photo = (bbox: number[], page = 1): Block => ({ role: "IMAGE", bbox, page });
+  // bbox times 100000, rounded: the key both sides build.
+  const BOXES = [
+    { bbox: [0.1, 0.2, 0.5, 0.6], key: "10000-20000-50000-60000" },
+    { bbox: [0.00007, 0.29, 0.57, 1], key: "7-29000-57000-100000" },
+    { bbox: [0.2, 0.2, 0.3, 0.3], key: "20000-20000-30000-30000" },
+  ];
+  const draftsOf = (who: Staff, runId: number, candidateIds: number[]) => post(who, `/imports/${runId}/drafts`, { candidateIds });
+  const article = (id: number) => prisma.article.findUniqueOrThrow({ where: { id }, include: { workingRevision: true } });
+
+  it("brings them to the draft: first as the main picture, the rest after the text, still private", async () => {
+    const owner = await operator();
+    const [a, b] = BOXES;
+    const { run, items: made } = await assembled(owner, [
+      story([
+        photo(a.bbox),
+        { role: "CAPTION", text: "पहली तस्वीर का कैप्शन", bbox: a.bbox },
+        { text: "पाठ" },
+        photo(b.bbox, 2),
+        { role: "CAPTION", text: "दूसरी तस्वीर का कैप्शन", page: 2 },
+        { text: "आख़िरी अनुच्छेद", page: 2 },
+      ]),
+    ]);
+    await crop(run.id, 1, a.key);
+    await crop(run.id, 2, b.key);
+    const before = await stored();
+
+    const res = await draftsOf(owner, run.id, [made[0].id]);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data.drafts).toMatchObject([{ created: true, missingImages: 0 }]);
+    const draft = await article(res.body.data.drafts[0].articleId);
+    const main = draft.featuredImage!;
+    const inBody = /<img src="(\/api\/media\/[0-9a-f-]{36}\.webp)">/.exec(draft.content!)![1];
+    expect(draft.content).toBe(
+      `<p>पहली तस्वीर का कैप्शन</p><p>पाठ</p><p>आख़िरी अनुच्छेद</p><img src="${inBody}"><p>दूसरी तस्वीर का कैप्शन</p>`,
+    );
+    expect(draft.imageAlt).toBeNull();
+    expect(draft.workingRevision).toMatchObject({ featuredImage: main, content: draft.content });
+    expect(await added(before)).toEqual([keyOf(main), keyOf(inBody)].sort());
+    expect(await prisma.auditEvent.count({ where: { action: "media.upload", resourceId: { in: [main, inBody].map((u) => u.split("/").pop()!) } } })).toBe(2);
+    const object = await s3Client.send(new GetObjectCommand({ Bucket: s3Bucket, Key: keyOf(main) }));
+    const meta = await sharp(Buffer.from(await object.Body!.transformToByteArray())).metadata();
+    expect([meta.format, meta.exif]).toEqual(["webp", undefined]);
+    expect((await app().get(main)).status).toBe(404);
+    expect((await app().get(inBody)).status).toBe(404);
+
+    // The alt rule still applies, and the editor's save keeps the pictures.
+    expect((await blockers(prisma, draft.id, draft.workingRevision!)).map((x) => x.code)).toContain("MISSING_ALT");
+    const boss = await admin();
+    const saved = await app()
+      .put(`/api/articles/${draft.id}/draft`)
+      .set(boss.bearer)
+      .send({ content: draft.content, expectedVersion: draft.version });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect((await article(draft.id)).content).toContain(`<img src="${inBody}"`);
+
+    const again = await draftsOf(owner, run.id, [made[0].id]);
+    expect(again.body.data.drafts).toMatchObject([{ created: false, missingImages: 0 }]);
+    expect(await added(before)).toHaveLength(2);
+  });
+
+  it("drafts anyway when a crop is missing or bad, and counts them", async () => {
+    const owner = await operator();
+    const [a, b, c] = BOXES;
+    const { run, items: made } = await assembled(owner, [
+      story([photo(a.bbox), photo(b.bbox), photo(c.bbox)]),
+      story([{ text: "पाठ" }, photo(a.bbox, 2)]),
+    ]);
+    await crop(run.id, 1, b.key, Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>"));
+    await crop(run.id, 1, c.key);
+    const before = await stored();
+
+    // AWS answers AccessDenied, not NoSuchKey, for a missing key when listing is not allowed.
+    const real = s3Client.send.bind(s3Client) as (command: unknown) => Promise<never>;
+    vi.spyOn(s3Client, "send").mockImplementation((async (command: unknown) => {
+      if (command instanceof GetObjectCommand && command.input.Key!.endsWith(`${a.key}.jpg`)) {
+        throw Object.assign(new Error("invented"), { name: "AccessDenied" });
+      }
+      return real(command);
+    }) as never);
+    const res = await draftsOf(owner, run.id, made.map((m) => m.id));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data.drafts.map((d: { missingImages: number }) => d.missingImages)).toEqual([2, 1]);
+    const [first, second] = await Promise.all(res.body.data.drafts.map((d: { articleId: number }) => article(d.articleId)));
+    expect([keyOf(first.featuredImage!)]).toEqual(await added(before));
+    expect(second).toMatchObject({ featuredImage: null, content: "<p>पाठ</p>" });
+  });
+
+  it("leaves no pictures or half-made drafts behind on refusal, failure or double submit", async () => {
+    const owner = await operator();
+    const [a, b] = BOXES;
+    const { run, items: made } = await assembled(owner, [story([photo(a.bbox), photo(b.bbox)]), { kind: "STORY" }]);
+    await crop(run.id, 1, a.key);
+    await crop(run.id, 1, b.key);
+    const before = await stored();
+    const [id, unverified] = made.map((m) => m.id);
+    const nothing = async () => {
+      expect(await prisma.article.count()).toBe(0);
+      expect(await added(before)).toEqual([]);
+    };
+
+    expect((await draftsOf(owner, run.id, [id, unverified])).status).toBe(409);
+    await nothing();
+    expect((await draftsOf(await operator(), run.id, [id])).status).toBe(403);
+    await nothing();
+
+    // Storage fails on the second picture.
+    const real = s3Client.send.bind(s3Client) as (command: unknown) => Promise<never>;
+    let puts = 0;
+    const spy = vi.spyOn(s3Client, "send").mockImplementation((async (command: unknown) => {
+      if (command instanceof PutObjectCommand && ++puts === 2) throw new Error("invented storage failure");
+      return real(command);
+    }) as never);
+    expect((await draftsOf(owner, run.id, [id])).status).toBe(500);
+    spy.mockRestore();
+    await nothing();
+
+    // The database fails after the pictures were copied.
+    await prisma.$executeRawUnsafe(`ALTER TABLE "ArticlePageLink" ADD CONSTRAINT invented_failure CHECK (false) NOT VALID`);
+    try {
+      expect((await draftsOf(owner, run.id, [id])).status).toBe(500);
+    } finally {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "ArticlePageLink" DROP CONSTRAINT invented_failure`);
+    }
+    await nothing();
+
+    const both = await Promise.all([draftsOf(owner, run.id, [id]), draftsOf(owner, run.id, [id])]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    expect(both.map((r) => r.body.data.drafts[0].created).sort()).toEqual([false, true]);
+    expect(await prisma.article.count()).toBe(1);
+    expect(await added(before)).toHaveLength(2);
+  });
+
+  it("shows an unreleased picture to those who may open a story that uses it, and nobody else", async () => {
+    const owner = await operator();
+    const [a, b] = BOXES;
+    const { run, items: made } = await assembled(owner, [story([photo(a.bbox), photo(b.bbox)])]);
+    await crop(run.id, 1, a.key);
+    await crop(run.id, 1, b.key);
+    const desk = await operator("desk_editor");
+    // Drafting is not a desk editor's job.
+    expect((await draftsOf(desk, run.id, [made[0].id])).status).toBe(403);
+    const { articleId } = (await draftsOf(owner, run.id, [made[0].id])).body.data.drafts[0];
+    const draft = await article(articleId);
+    const pictures = [draft.featuredImage!, /src="([^"]+)"/.exec(draft.content!)![1]];
+    const unused = (await app().post("/api/upload/image").set((await admin()).bearer).attach("file", await picture(), "a.jpg")).body.url;
+
+    const sees = async (who: Staff | null, story: number, status: number) => {
+      for (const url of pictures) {
+        const res = who ? await app().get(url).set(who.bearer) : await app().get(url);
+        expect([url, res.status]).toEqual([url, status]);
+        if (status === 200) expect(res.headers["cache-control"]).toBe("private, no-store");
+      }
+      // The same answer as the story itself gives.
+      if (who) expect((await get(who, `/admin/articles/${story}`)).status === 200).toBe(status === 200);
+    };
+
+    await sees(owner, articleId, 200);
+    expect((await app().get(unused).set(owner.bearer)).status).toBe(404);
+    await sees(await operator(), articleId, 404);
+    await sees(await signedIn(), articleId, 404);
+    await sees(null, articleId, 404);
+    // Not theirs, so they cannot open it: there is no way to assign a story yet.
+    await sees(desk, articleId, 404);
+
+    await prisma.session.update({ where: { id: owner.sessionId }, data: { mfaVerifiedAt: null } });
+    for (const url of pictures) expect((await app().get(url).set(owner.bearer)).status).toBe(404);
+    await prisma.user.update({ where: { id: owner.user.id }, data: { status: "SUSPENDED" } });
+    for (const url of pictures) expect((await app().get(url).set(owner.bearer)).status).toBe(404);
+
+    await prisma.article.update({ where: { id: articleId }, data: { createdById: desk.user.id } });
+    await sees(desk, articleId, 200);
+    expect((await app().get(unused).set(desk.bearer)).status).toBe(404);
   });
 });

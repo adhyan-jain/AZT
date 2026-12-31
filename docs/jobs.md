@@ -147,6 +147,18 @@ One run has one `import.page` job per page, then one `import.assemble` job. The 
 transaction that writes, after the lease-owner check. Node takes the same lock to cancel, retry and
 edit candidates. If the state is not `QUEUED` or `RUNNING`, write nothing and complete the job.
 
+### Picture crops
+
+For every `IMAGE` block the worker stores a JPEG crop, longest side at most 1600 px, at
+
+```
+derived/imports/{runId}/images/{pageNumber}/{a}-{b}-{c}-{d}.jpg
+```
+
+`a`..`d` are the block's `bbox` values `x0, y0, x1, y1`, each as `Math.round(v * 100000)` (`bbox` has 5
+decimals, so both sides get the same integers). Node copies the crop into `media/` when it drafts the
+story; a missing or unreadable crop only adds to the draft's `missingImages`.
+
 ### `import.page {runId, pageNumber}`
 
 1. First transaction: lease check, lock the run, then

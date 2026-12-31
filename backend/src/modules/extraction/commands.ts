@@ -7,6 +7,7 @@ import { CANDIDATE_TRANSITIONS, RUN_TRANSITIONS } from "@/lib/machines/import";
 import { assertTransition } from "@/lib/machines/transition";
 import { enqueue } from "@/jobs/queue";
 import { assertVersion, issueResource } from "@/modules/issues/model";
+import { imageUrl } from "@/modules/media/store";
 import { newArticle } from "@/modules/stories/commands";
 import { contentOf } from "@/modules/stories/model";
 import type { Permission, UserActor } from "@/policy";
@@ -23,6 +24,7 @@ import {
   runNotFound,
   withBlocks,
 } from "./model";
+import { copyPhotos, discardPhotos } from "./photos";
 import * as schemas from "./schemas";
 
 const audit = (resourceType: string, action: string, id: number, extra: { reason?: string; diff?: object } = {}) => ({
@@ -395,8 +397,36 @@ function pageLinks(blocks: CandidateBlock[]) {
   }));
 }
 
-async function draftFrom(tx: Tx, actor: UserActor, run: Run, candidate: FullCandidate) {
+/**
+ * The first copied photo is the main picture; the rest follow the text, each
+ * with the caption printed after it. No alt text: staff must write it.
+ */
+function layOut(blocks: FullCandidate["blocks"], photos: Map<number, string>) {
+  const images = blocks.filter((b) => b.role === "IMAGE");
+  const names = images.flatMap((b) => photos.get(b.id) ?? []);
+  const inBody = images.filter((b) => photos.has(b.id)).slice(1);
+  const captions = new Map(
+    inBody.flatMap((image) => {
+      const next = blocks[blocks.indexOf(image) + 1];
+      return next?.role === "CAPTION" && next.pageNumber === image.pageNumber ? [[image.id, next] as const] : [];
+    }),
+  );
+  const moved = new Set<CandidateBlock>(captions.values());
+  const pictures = inBody.map((image) => {
+    const caption = captions.get(image.id);
+    return `<img src="${imageUrl(photos.get(image.id)!)}">${(caption && bodyHtml([caption])) ?? ""}`;
+  });
+  return {
+    featuredImage: names[0] ? imageUrl(names[0]) : null,
+    content: [bodyHtml(blocks.filter((b) => !moved.has(b))), ...pictures].join("") || null,
+    names,
+    missingImages: images.length - names.length,
+  };
+}
+
+async function draftFrom(tx: Tx, actor: UserActor, run: Run, candidate: FullCandidate, photos: Map<number, string>) {
   const links = pageLinks(candidate.blocks);
+  const { featuredImage, content, names, missingImages } = layOut(candidate.blocks, photos);
   const article = await newArticle(
     tx,
     actor,
@@ -404,7 +434,8 @@ async function draftFrom(tx: Tx, actor: UserActor, run: Run, candidate: FullCand
       title: candidate.title ?? "",
       excerpt: textOf(candidate.blocks, "DECK")?.slice(0, 1000).normalize("NFC") ?? null,
       author: candidate.byline,
-      content: bodyHtml(candidate.blocks),
+      content,
+      featuredImage,
     }),
     { editionId: run.editionFile.editionId, pdfPageNumber: links[0]?.pageNumber ?? null },
   );
@@ -417,7 +448,7 @@ async function draftFrom(tx: Tx, actor: UserActor, run: Run, candidate: FullCand
       verified: run.editionFile.state === "READY",
     })),
   });
-  return article;
+  return { article, names, missingImages };
 }
 
 const problem = (candidateId: number, code: string, message: string, messageHi: string) => ({
@@ -428,8 +459,29 @@ const problem = (candidateId: number, code: string, message: string, messageHi: 
 });
 
 /** Makes DRAFT stories. Never submits, approves or publishes. */
-export function createDrafts(actor: UserActor, runId: number, body: unknown, ctx: CommandContext) {
+export async function createDrafts(actor: UserActor, runId: number, body: unknown, ctx: CommandContext) {
   const input = schemas.draftsInput.parse(body);
+  // Storage work stays outside the transaction. Whatever it does not keep is deleted.
+  const photos = await copyPhotos(actor, runId, input.candidateIds);
+  const attached: string[] = [];
+  let kept: string[] = [];
+  try {
+    const result = await draftsCommand(actor, runId, input, ctx, photos, attached);
+    kept = attached;
+    return result;
+  } finally {
+    await discardPhotos([...photos.values()].filter((name) => !kept.includes(name)));
+  }
+}
+
+function draftsCommand(
+  actor: UserActor,
+  runId: number,
+  input: { candidateIds: number[] },
+  ctx: CommandContext,
+  photos: Map<number, string>,
+  attached: string[],
+) {
   return runCommand({ name: "import.drafts", actorId: actor.id, input: { runId, ...input }, ctx }, async (tx) => {
     const run = await lockRun(tx, runId);
     need(actor, run, "draft.prepare");
@@ -470,9 +522,16 @@ export function createDrafts(actor: UserActor, runId: number, body: unknown, ctx
     for (const candidate of candidates) {
       let article: { id: number; slug: string } | undefined = existing(candidate);
       const created = !article;
+      let missingImages = 0;
       if (!article) {
         if (candidate.state === "VERIFIED") assertTransition(CANDIDATE_TRANSITIONS, candidate.state, "DRAFT_CREATED");
-        article = await draftFrom(tx, actor, run, candidate);
+        const draft = await draftFrom(tx, actor, run, candidate, photos);
+        article = draft.article;
+        missingImages = draft.missingImages;
+        for (const name of draft.names) {
+          await writeAudit(tx, actor.id, ctx.correlationId, { action: "media.upload", resourceType: "Media", resourceId: name });
+        }
+        attached.push(...draft.names);
         await tx.candidate.update({
           where: { id: candidate.id },
           data: { state: "DRAFT_CREATED", articleId: article.id, ...touch() },
@@ -484,7 +543,7 @@ export function createDrafts(actor: UserActor, runId: number, body: unknown, ctx
           diff: { candidateId: candidate.id },
         });
       }
-      drafts.push({ candidateId: candidate.id, articleId: article.id, slug: article.slug, created });
+      drafts.push({ candidateId: candidate.id, articleId: article.id, slug: article.slug, created, missingImages });
     }
 
     let state = run.state;
