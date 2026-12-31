@@ -1211,4 +1211,16 @@ The named home, topic group, krantikari, gallery, achievements, team and gallery
 
 Quark project files cannot be read natively. Upload the PDF exported from QuarkXPress to start processing. An uploaded Quark project stays private and the exported PDF continues its waiting import.
 
-`python -m unittest discover -s tests -p test_intake_offline.py` passed all 6 cases from `worker/`. Direct assertions passed 23 geometry-only layout cases and 43 legacy-font cases. The reviewer still needs to rerun the real PDF/OCR and Postgres suites. Neither real issue was available for the production accuracy comparison.
+`python -m unittest discover -s tests -p test_intake_offline.py` passed all 6 cases from `worker/`. Direct assertions passed 23 geometry-only layout cases and 43 legacy-font cases. The reviewer later ran the full worker suite against Postgres and local storage (153 passed at S7) and uploaded one real issue, Quark file plus PDF, through the browser. The other sample issues were not run again after P1.
+
+## S7 implementation record
+
+Work dashboard, notifications, change history, reader counts, system status, checks, unused-file review and restore screens. Routes are in `docs/api-contract.md` and recovery steps in `docs/operations-recovery.md`. Verified with 278 backend tests, 153 worker tests and a browser run of each screen. No backup has been taken yet; the status screen says so.
+
+## S8 implementation record
+
+Name directory, pages for people, organisations and places, wider search, archive filters and paper reading. A subject with no public story has no public page. Verified with 290 backend tests, 49 frontend tests, a production build and browser checks.
+
+## Button and link check
+
+Every button and link on the public and staff screens that existed after S8 was pressed in a browser against the local database. Screens added later need the same check. The complete `./check.sh` run is still to be done at the end.
