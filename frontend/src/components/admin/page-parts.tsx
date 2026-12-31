@@ -52,6 +52,8 @@ export type Column<T> = {
   cell: (row: T) => ReactNode;
   /** Shown without a "label :" prefix on phones. */
   plain?: boolean;
+  /** Shares a line with its neighbours on phones. */
+  inline?: boolean;
   className?: string;
 };
 
@@ -93,9 +95,9 @@ export function DataTable<T>({
       </thead>
       <tbody className="block lg:table-row-group">
         {rows.map((row) => (
-          <tr key={rowKey(row)} className="mb-3 block border border-border-dark bg-paper p-3 lg:table-row lg:border-0 lg:border-b lg:p-0">
+          <tr key={rowKey(row)} className="mb-3 flex flex-wrap items-center gap-x-3 border border-border-dark bg-paper p-3 lg:table-row lg:border-0 lg:border-b lg:p-0">
             {columns.map((c) => (
-              <td key={c.label} className={cn("block py-0.5 lg:table-cell lg:px-3 lg:py-3 lg:align-middle", c.className)}>
+              <td key={c.label} className={cn("block py-0.5", !c.inline && "basis-full", "lg:table-cell lg:px-3 lg:py-3 lg:align-middle", c.className)}>
                 {!c.plain && <span className="text-muted lg:hidden">{c.label} : </span>}
                 {c.cell(row)}
               </td>

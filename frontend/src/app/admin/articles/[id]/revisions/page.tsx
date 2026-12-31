@@ -16,7 +16,7 @@ import { allows } from "@/lib/workflow";
 import type { AdminArticle, Draft, Revision } from "@/types/api";
 
 const when = (r: Revision) => r.createdAt ? formatDateTime(r.createdAt) : "";
-const label = (r: Revision) => `प्रति ${r.number ?? r.id} · ${when(r)}${r.actor?.name ? ` · ${r.actor.name}` : ""}`;
+const label = (r: Revision) => `प्रति ${r.number ?? r.id}, ${when(r)}${r.actor?.name ? `, ${r.actor.name}` : ""}`;
 const value = (r: Revision, key: keyof Draft) => {
   const field = r[key];
   return Array.isArray(field) ? field.join(", ") : field ?? "";

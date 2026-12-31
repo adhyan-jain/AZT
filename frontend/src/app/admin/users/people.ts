@@ -44,7 +44,7 @@ export type Invitation = Scope & {
 };
 
 export const dateTime = (value: string) => formatDateTime(value);
-export const scopeLabel = ({ scopeType, scopeId }: Scope) => scopeId ? `${scopes[scopeType]} · ${scopeId}` : scopes[scopeType];
+export const scopeLabel = ({ scopeType, scopeId }: Scope) => scopeId ? `${scopes[scopeType]}: ${scopeId}` : scopes[scopeType];
 export const roleLabel = (catalog: Catalog, key: string | null) =>
   catalog.roles.find((role) => role.key === key)?.labelHi ?? "भूमिका";
 export const permissionLabel = (catalog: Catalog, key: string | null) =>

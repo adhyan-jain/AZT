@@ -98,7 +98,7 @@ export default function PersonDetail({ person, catalog, self, manageRole, onChan
               return (
                 <li key={grant.id} className="space-y-2 py-3">
                   <h3 className="font-semibold">
-                    {effects[grant.effect]} · {grant.roleKey ? roleLabel(catalog, grant.roleKey) : permissionLabel(catalog, grant.permission)}
+                    {effects[grant.effect]}: {grant.roleKey ? roleLabel(catalog, grant.roleKey) : permissionLabel(catalog, grant.permission)}
                   </h3>
                   <p>{scopeLabel(grant)}</p>
                   {grant.expiresAt && <p>अंतिम समय {dateTime(grant.expiresAt)}</p>}
@@ -229,10 +229,10 @@ function diffText(diff: unknown, catalog: Catalog, field = ""): string {
     .filter(([key]) => Object.hasOwn(diffLabels, key))
     .map(([key, value]) => {
       const text = diffText(value, catalog, key === "from" || key === "to" ? field : key);
-      return text ? `${diffLabels[key]} · ${text}` : "";
+      return text ? `${diffLabels[key]}: ${text}` : "";
     })
     .filter(Boolean)
-    .join(" · ");
+    .join("; ");
 }
 
 function AccessHistory({ path, version, catalog }: { path: string; version: number; catalog: Catalog }) {
@@ -282,8 +282,8 @@ function AccessHistory({ path, version, catalog }: { path: string; version: numb
               <li key={entry.id} className="space-y-1 break-words py-3">
                 <h3 className="font-semibold">{eventLabels[entry.action] ?? "अधिकार में बदलाव"}</h3>
                 <p className="text-meta text-muted"><time dateTime={entry.occurredAt}>{dateTime(entry.occurredAt)}</time>
-                  {entry.actorEmail && ` · ${entry.actorEmail}`}</p>
-                {entry.reason && <p>कारण · {entry.reason}</p>}
+                  {entry.actorEmail && `, ${entry.actorEmail}`}</p>
+                {entry.reason && <p>कारण: {entry.reason}</p>}
                 {diff && <p>{diff}</p>}
               </li>
             );

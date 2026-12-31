@@ -47,27 +47,30 @@ export default function AdminEditionsPage() {
     </Link>
   );
   const columns: Column<Edition>[] = [
-    { label: "अंक", plain: true, cell: (e) => <span className="font-heading text-headline-list">{e.title}</span> },
-    { label: "अवधि", cell: (e) => (e.startDate && e.endDate ? issueRange(e) : "तारीख तय नहीं") },
     {
-      label: "स्थिति",
-      cell: (e) =>
-        e.publication === "LIVE" ? <StatusChip status="published" /> : e.publication === "WITHDRAWN" ? <StatusChip status="withdrawn" /> : <StatusChip status="draft">अप्रकाशित</StatusChip>,
+      label: "अंक",
+      plain: true,
+      className: "lg:w-full",
+      cell: (e) => {
+        const range = e.startDate && e.endDate ? issueRange(e) : "तारीख तय नहीं";
+        return <>
+          <Link href={`/admin/editions/${e.id}`} className="inline-flex min-h-11 items-center font-heading text-headline-list hover:text-newspaper-red">{e.title}</Link>
+          {range !== e.title && <p className="text-meta text-muted">{range}</p>}
+        </>;
+      },
     },
     {
-      label: "काम",
+      label: "स्थिति",
       plain: true,
-      cell: (e) => (
-        <Link href={`/admin/editions/${e.id}`} className={buttonClass("secondary")} aria-label={`${e.title} खोलें`}>
-          खोलें
-        </Link>
-      ),
+      inline: true,
+      cell: (e) =>
+        e.publication === "LIVE" ? <StatusChip status="published" /> : e.publication === "WITHDRAWN" ? <StatusChip status="withdrawn" /> : <StatusChip status="draft">अप्रकाशित</StatusChip>,
     },
   ];
 
   return (
     <>
-      <PageHeader title="प्रकाशन">{upload}</PageHeader>
+      <PageHeader title="अंकों की सूची">{upload}</PageHeader>
       {error ? (
         <ErrorState message={error} onRetry={load} />
       ) : (

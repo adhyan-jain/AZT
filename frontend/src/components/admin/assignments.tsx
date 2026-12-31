@@ -67,7 +67,7 @@ export default function Assignments({ assignments, id, kind, edit, write }: {
         {assignments.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center gap-3">
             <div>
-              <p>{a.user.name || `कर्मचारी ${a.userId}`}{a.role && ` · ${assignmentRoles[a.role]}`}</p>
+              <p>{a.user.name || `कर्मचारी ${a.userId}`}{a.role && `, ${assignmentRoles[a.role]}`}</p>
               {a.dueAt && <p className="text-meta">समय सीमा {formatDateTime(a.dueAt)}</p>}
               {a.note && <p className="text-meta">{a.note}</p>}
               {a.user.status !== "ACTIVE" && <p className="text-meta text-newspaper-red">नया ज़िम्मेदार चुनें</p>}

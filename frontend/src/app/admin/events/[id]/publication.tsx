@@ -84,7 +84,7 @@ function ResultForm({ event, entry, refresh }: { event: StaffEvent; entry: Entry
     <form className="grid gap-3 border border-border-dark bg-paper p-4" onSubmit={submit}>
       <h3 className="font-heading text-headline-list">{entry.participantName}</h3>
       <p className="text-meta">{entry.publishResultConsentAt ? "प्रकाशन की सहमति मिली" : "प्रकाशन की सहमति बाकी"}
-        {entry.isMinor && !entry.guardianConsentAt && " · अभिभावक की सहमति बाकी"}</p>
+        {entry.isMinor && !entry.guardianConsentAt && ", अभिभावक की सहमति बाकी"}</p>
       {message && <Notice tone={success ? "success" : "error"}>{message}</Notice>}
       <Field label="क्रम" error={errors.resultRank}>
         {(p) => <Input {...p} name="resultRank" type="number" min={1} max={2147483647} defaultValue={entry.resultRank ?? ""} />}
@@ -126,7 +126,7 @@ export function Gallery({ event, change, refresh }: { event: StaffEvent; change:
         <ul className="list-disc pl-5">{held.map(({ photoId, entryIds }) => (
           <li key={photoId}>
             {event.photos.find(({ id }) => id === photoId)?.altText || `तस्वीर ${photoId}`}
-            {" · "}{entryIds.map((id) => event.entries.find((entry) => entry.id === id)?.participantName || `पंजीकरण ${id}`).join(", ")}
+            {": "}{entryIds.map((id) => event.entries.find((entry) => entry.id === id)?.participantName || `पंजीकरण ${id}`).join(", ")}
           </li>
         ))}</ul>
       </Notice>}
@@ -238,7 +238,7 @@ function PhotoForm({ photo, event, refresh }: { photo?: Photo; event: StaffEvent
             <label key={entry.id} className="flex min-h-11 items-center gap-3">
               <input name="entryIds" value={entry.id} type="checkbox" className="size-5 shrink-0 accent-newspaper-red"
                 defaultChecked={photo?.entryIds.includes(entry.id)} />
-              {entry.participantName || `पंजीकरण ${entry.id}`} · {entry.publishPhotoConsentAt ? "सहमति मिली" : "सहमति बाकी"}
+              {entry.participantName || `पंजीकरण ${entry.id}`}: {entry.publishPhotoConsentAt ? "सहमति मिली" : "सहमति बाकी"}
             </label>
           ))}
           <EventCheck name="noParticipants" defaultChecked={!!photo && !photo.entryIds.length}>तस्वीर में कोई पंजीकृत प्रतिभागी नहीं है</EventCheck>

@@ -167,7 +167,7 @@ function EntryCard({ event, entry, disabled, picked, choose, selectionFull, name
             {(p) => <select {...p} className={controlClass} value={original} disabled={disabled} onChange={(e) => setOriginal(e.target.value)}>
               <option value="">चुनें</option>
               {event.entries.filter((item) => item.id !== entry.id && !item.duplicateOfId && !item.redactedAt).map((item) => (
-                <option key={item.id} value={item.id}>{item.participantName} · {item.reference}</option>
+                <option key={item.id} value={item.id}>{item.participantName} ({item.reference})</option>
               ))}
             </select>}
           </Field>

@@ -60,7 +60,7 @@ export default function InboxPage() {
 
   return <>
     <PageHeader title="पाठक संदेश" />
-    <form className="mb-5 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_1fr_auto]" onSubmit={(event) => {
+    <form className="mb-5 grid grid-cols-2 items-end gap-3 *:first:col-span-2 xl:*:first:col-span-1 xl:grid-cols-[2fr_1fr_1fr_1fr_auto]" onSubmit={(event) => {
       event.preventDefault();
       load({ ...draft, q: draft.q.trim(), page: 1, attempt: query.attempt + 1 });
     }}>

@@ -61,7 +61,7 @@ function Bin({ options }: { options: readonly (typeof tabs)[number][] }) {
         { label: "रिकॉर्ड", cell: (row) => <span className="wrap-anywhere">{row.title}</span> },
         { label: "कब हटाया", cell: (row) => row.at ? dateText(row.at) : "—" },
         { label: "वापस लाने का असर", cell: (row) => <>{row.impact}{row.references && <p>{Object.entries(row.references)
-          .filter(([, count]) => count > 0).map(([key, count]) => `${count} ${related[key]}`).join(" · ")}</p>}</> },
+          .filter(([, count]) => count > 0).map(([key, count]) => `${count} ${related[key]}`).join(", ")}</p>}</> },
         { label: "काम", plain: true, cell: (row) => row.endpoint ? <Button variant="secondary" onClick={() => setSelected(row)}>वापस लाएँ</Button>
           : <Link className={buttonClass("secondary")} href={row.href}>रिकॉर्ड खोलें</Link> },
       ]} />

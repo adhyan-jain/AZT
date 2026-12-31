@@ -122,21 +122,21 @@ function Queue({ params, bin }: { params: string; bin: boolean }) {
   const hasBulk = !bin && page?.data.some((a) => ["draft.submit", "approval.request", "article.assign", "article.classify"].some((p) => allows(a.allowedActions, p)));
   const columns: Column<QueueRow>[] = [
     ...(hasBulk ? [{
-      label: "चुनें", plain: true, cell: (a: QueueRow) => <Checkbox label={<span className="sr-only">{a.title || "बिना शीर्षक की खबर"}</span>}
+      label: "चुनें", plain: true, inline: true, className: "order-last ml-auto", cell: (a: QueueRow) => <Checkbox label={<span className="sr-only">{a.title || "बिना शीर्षक की खबर"}</span>}
         checked={selection.includes(a.id)} disabled={busy}
         onCheckedChange={(on) => setSelection((old) => on ? [...old, a.id] : old.filter((id) => id !== a.id))} />,
     }] : []),
-    { label: "स्थिति", plain: true, cell: (a) => {
+    { label: "स्थिति", plain: true, inline: true, cell: (a) => {
       const [status, label] = a.publication === "WITHDRAWN" ? (["withdrawn", undefined] as const) : stateChip(a.state);
       return <StatusChip status={status}>{label}</StatusChip>;
     } },
-    { label: "खबर", plain: true, cell: (a) => <Link href={`/admin/articles/${a.id}`} className="inline-flex min-h-11 items-center font-heading text-headline-list hover:text-newspaper-red">{a.title || "बिना शीर्षक की खबर"}</Link> },
-    { label: "ज़िम्मेदार", plain: true, cell: (a) => <div>
+    { label: "खबर", plain: true, className: "order-first lg:w-full", cell: (a) => <Link href={`/admin/articles/${a.id}`} className="inline-flex min-h-11 items-center font-heading text-headline-list hover:text-newspaper-red">{a.title || "बिना शीर्षक की खबर"}</Link> },
+    { label: "ज़िम्मेदार", plain: true, inline: true, className: "text-meta lg:whitespace-nowrap", cell: (a) => <div>
       {a.assignments.map((work) => <p key={work.id}>{work.user.name || `कर्मचारी ${work.userId}`}</p>)}
       {!a.assignments.length && <p>तय नहीं</p>}
       {a.needsOwner && <p className="text-newspaper-red">नया ज़िम्मेदार चुनें</p>}
     </div> },
-    { label: bin ? "कूड़ेदान में भेजी" : "बदलाव", cell: (a) =>
+    { label: bin ? "कूड़ेदान में भेजी" : "बदलाव", plain: true, inline: true, className: "whitespace-nowrap text-meta", cell: (a) =>
       formatDateTime(a.deletedAt || a.updatedAt) },
   ];
 
@@ -233,12 +233,10 @@ function Queue({ params, bin }: { params: string; bin: boolean }) {
   return <>
     <PageHeader title={bin ? "खबरों का कूड़ेदान" : "खबरों की सूची"}>
       {bin ? <Link href="/admin/articles" className={buttonClass("secondary")}>कतार पर लौटें</Link> :
-        (can("draft.edit") || can("article.purge")) && <Link href="/admin/articles/bin" className={buttonClass("secondary")}>कूड़ेदान</Link>}
+        (can("draft.edit") || can("article.purge")) && <Link href="/admin/articles/bin" className={buttonClass("link")}>कूड़ेदान</Link>}
+      {!bin && can("draft.create") && <Link href="/admin/articles/new" className={buttonClass("primary")}><PenLine aria-hidden />नई खबर</Link>}
+      {!bin && can("edition.manage") && <Link href="/admin/editions/new" className={buttonClass("dark")}><FileUp aria-hidden />अंक अपलोड</Link>}
     </PageHeader>
-    {!bin && <div className="mb-5 flex flex-wrap gap-3">
-      {can("draft.create") && <Link href="/admin/articles/new" className={buttonClass("primary", "!justify-start")}><PenLine aria-hidden />नई खबर लिखें</Link>}
-      {can("edition.manage") && <Link href="/admin/editions/new" className={buttonClass("dark", "!justify-start")}><FileUp aria-hidden />नया अंक अपलोड करें</Link>}
-    </div>}
     {tabs}
     {form}
     {listControlsError && <Notice tone="warning">{listControlsError}</Notice>}
@@ -266,7 +264,7 @@ function Queue({ params, bin }: { params: string; bin: boolean }) {
     {notice && <p role="status">{notice}</p>}
     {selected.length > 0 && <BulkControls key={selected.map((a) => a.id).join(",")} rows={selected} options={options} busy={busy} run={bulk} />}
     {results.length > 0 && <div className="my-3"><Notice tone={results.every((r) => r.ok) ? "success" : "warning"}>
-      <ul>{results.map((result) => <li key={result.id}>{page?.data.find((row) => Number(row.id) === result.id)?.title || `खबर ${result.id}`} · {result.ok ? "काम हो गया" : result.error?.messageHi}</li>)}</ul>
+      <ul>{results.map((result) => <li key={result.id}>{page?.data.find((row) => Number(row.id) === result.id)?.title || `खबर ${result.id}`}: {result.ok ? "काम हो गया" : result.error?.messageHi}</li>)}</ul>
     </Notice></div>}
     {error ? <ErrorState message={error} onRetry={() => void load()} /> : <>
       {page && <p className="mb-2 text-meta">{page.total} खबरें</p>}

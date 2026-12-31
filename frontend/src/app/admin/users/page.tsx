@@ -155,7 +155,7 @@ export default function AdminUsersPage() {
         </div>
       ) : snapshot && catalog && (
         <div className="space-y-5">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 *:first:col-span-2 sm:grid-cols-3 sm:*:first:col-span-1">
             <Field label="नाम या ईमेल खोजें">
               {(p) => <Input {...p} type="search" value={search} onChange={(event) => setSearch(event.target.value)} />}
             </Field>
@@ -179,7 +179,7 @@ export default function AdminUsersPage() {
                   <li key={invitation.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
                     <div className="min-w-0 break-words">
                       <strong className="break-all">{invitation.email}</strong>
-                      <p>{roleLabel(catalog, invitation.roleKey)} · {scopeLabel(invitation)}</p>
+                      <p>{roleLabel(catalog, invitation.roleKey)}, {scopeLabel(invitation)}</p>
                       <p>अंतिम समय {dateTime(invitation.expiresAt)}</p>
                     </div>
                     <Button variant="danger" aria-label={`${invitation.email} का निमंत्रण रद्द करें`} onClick={() => ask({

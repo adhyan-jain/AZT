@@ -145,7 +145,7 @@ export default function InboxDetailPage() {
         {next && <Button disabled={busy || conflict} onClick={() => choose(next)}>{label(next)}</Button>}
         {item.convertedArticle && <Link href={`/admin/articles/${item.convertedArticle.id}`} className={buttonClass("secondary")}>मसौदा खोलें</Link>}
       </div>
-      {item.conversionWhy && !item.convertedArticle && <p className="text-muted">मसौदा रुका है · {item.conversionWhy}</p>}
+      {item.conversionWhy && !item.convertedArticle && <p className="text-muted">मसौदा रुका है: {item.conversionWhy}</p>}
       {other.length > 0 && <div className="flex flex-wrap gap-2">{other.map((action) => <Button key={action}
         variant={action === "redact" ? "danger" : "secondary"} disabled={busy || conflict} onClick={() => choose(action)}>{label(action)}</Button>)}</div>}
       {choice && <form ref={actionForm} tabIndex={-1} onSubmit={run} noValidate className="grid max-w-xl gap-3 border border-border-dark bg-paper p-4">
@@ -184,10 +184,10 @@ export default function InboxDetailPage() {
       <h2 className="font-heading text-section">निजी संपर्क</h2>
       {item.redactedAt ? <p>निजी जानकारी हटा दी गई है।</p> : <div className="space-y-2">
         <p>{item.name}</p>
-        {item.phone && <p>मोबाइल · <span dir="ltr">{item.phone}</span></p>}
-        {item.email && <p className="break-all">ईमेल · <span dir="ltr">{item.email}</span></p>}
+        {item.phone && <p>मोबाइल: <span dir="ltr">{item.phone}</span></p>}
+        {item.email && <p className="break-all">ईमेल: <span dir="ltr">{item.email}</span></p>}
         <p>{item.contactPermission ? "संपर्क की अनुमति है।" : "संपर्क की अनुमति नहीं है।"}{item.whatsappOk ? " WhatsApp की अनुमति है।" : ""}</p>
-        <p className="text-meta text-muted">फ़ॉर्म की सहमति · {formatDateTime(item.consentAt)}</p>
+        <p className="text-meta text-muted">फ़ॉर्म की सहमति: {formatDateTime(item.consentAt)}</p>
       </div>}
     </section>
     <section className="grid gap-3">
@@ -208,7 +208,7 @@ export default function InboxDetailPage() {
       <h2 className="font-heading text-section">बातचीत और टिप्पणियाँ</h2>
       {item.messages.length ? <ol className="grid gap-3">{item.messages.map((message) => <li key={message.id}
         className={`border border-border-dark p-4 ${message.direction === "INTERNAL" ? "bg-cream-dark" : "bg-paper"}`}>
-        <p className="text-meta font-semibold">{threadLabel[message.direction]} · {formatDateTime(message.createdAt)}</p>
+        <p className="text-meta font-semibold">{threadLabel[message.direction]}, {formatDateTime(message.createdAt)}</p>
         <p className="mt-1 whitespace-pre-wrap break-words">{message.text}</p>
       </li>)}</ol> : <p className="text-muted">अभी कोई बातचीत नहीं हुई है।</p>}
     </section>

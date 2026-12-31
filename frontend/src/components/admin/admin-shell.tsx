@@ -27,7 +27,7 @@ const items: Record<AdminMenuHref, { label: string; short?: string; icon: Lucide
   "/admin/timeline": { label: "उपलब्धियाँ और टीम", icon: Users },
   "/admin/editions/new": { label: "अंक अपलोड", icon: FileUp },
   "/admin/checks": { label: "अधूरी जानकारी", short: "अधूरी", icon: ScanSearch },
-  "/admin/editions": { label: "अंकों की सूची", short: "प्रकाशन", icon: Send },
+  "/admin/editions": { label: "अंकों की सूची", short: "अंक", icon: Send },
   "/admin/changes": { label: "बदलाव", icon: History },
   "/admin/directory": { label: "छपी निर्देशिकाएँ", icon: Newspaper },
   "/admin/listings": { label: "निर्देशिका के नाम", icon: Users },
