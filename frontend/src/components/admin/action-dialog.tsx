@@ -39,6 +39,8 @@ function Body({ ask, onClose }: { ask: Ask; onClose: () => void }) {
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
+        // React bubbles a portal's submit to the form that opened the dialog.
+        e.stopPropagation();
         if ((ask.field && !value.trim()) || (ask.note && !note.trim())) return setMissing(true);
         onClose();
         ask.run(value.trim(), note.trim());
