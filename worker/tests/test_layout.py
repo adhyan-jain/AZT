@@ -1,0 +1,151 @@
+"""Layout and continuation rules on hand-built pages with invented content."""
+
+from azt_worker.imports import join_pages
+from azt_worker.layout import Graphics, analyse_page
+
+W, H = 600, 900
+BLACK, RED = "#241f1f", "#cc0000"
+SENTENCE = "नगर में सफाई का काम पूरा हुआ और लोगों ने राहत की बात कही।"
+PHONE = "संपर्क करें 9000000000"
+MAIL = "shop@example.invalid"
+
+
+def region(x, y, texts, *, size=11, color=BLACK, width=270, source="text"):
+    lines = [{"bbox": [x / W, (y + i * size * 1.2) / H, (x + width) / W, (y + i * size * 1.2 + size) / H],
+              "text": t, "size_pt": size, "color": color} for i, t in enumerate(texts)]
+    return {"method": "converted", "confidence": 0.9, "angle": 0, "source": source, "lines": lines}
+
+
+def analyse(*regions, number=2, rules=(), boxes=(), pictures=(), warnings=()):
+    result = {"page": number, "geometry": {"width_pt": W, "height_pt": H}, "regions": list(regions),
+              "warnings": list(warnings)}
+    wide = [(20, 580, 40)]  # the line under the running head
+    return analyse_page(result, Graphics(wide + list(rules), [], list(boxes), list(pictures)))["items"]
+
+
+def story(x, y, title, *, byline="रमेश कुमार", width=270):
+    return [region(x, y, [title], size=28, width=width), region(x, y + 40, [byline], size=11, color=RED, width=70),
+            region(x, y + 60, [SENTENCE] * 5, width=width)]
+
+
+def texts(items):
+    return "\n".join(b["text"] for i in items for b in i["blocks"])
+
+
+def only(items, **want):
+    found = [i for i in items if all(i[k] == v for k, v in want.items())]
+    assert len(found) == 1, [(i["kind"], i["excluded"], i["title"]) for i in items]
+    return found[0]
+
+
+def test_two_columns_and_a_story_below_a_rule():
+    items = analyse(region(30, 15, ["दैनिक समाचार"], width=100), *story(30, 60, "पानी की नई लाइन"),
+                    *story(310, 60, "बाग में आम के पेड"), *story(30, 420, "नगर में नया बाजार", width=550),
+                    rules=[(20, 580, 400)])
+    assert only(items, excluded="FOLIO")["blocks"][0]["text"] == "दैनिक समाचार"
+    stories = [i for i in items if i["kind"] == "STORY"]
+    assert [s["title"] for s in stories] == ["पानी की नई लाइन", "बाग में आम के पेड", "नगर में नया बाजार"]
+    for s in stories:
+        assert s["byline"] == "रमेश कुमार"
+        assert [b["role"] for b in s["blocks"]] == ["HEADLINE", "BYLINE", "BODY"]
+    # Nothing vanishes and nothing appears twice.
+    assert texts(items).count("पानी की नई लाइन") == 1 and texts(items).count(SENTENCE) == 15
+
+
+def test_boxed_advert_is_not_a_story():
+    items = analyse(*story(30, 60, "पानी की नई लाइन", width=550),
+                    region(60, 520, ["नया बाजार"], size=30, width=400),
+                    region(60, 570, [PHONE, MAIL], size=14, width=400), boxes=[(40, 500, 560, 700)])
+    assert only(items, kind="STORY")["title"] == "पानी की नई लाइन"
+    ad = only(items, kind="AD")
+    assert "नया बाजार" in texts([ad]) and PHONE in texts([ad])
+
+
+def test_prose_with_a_phone_number_and_no_byline_is_uncertain():
+    items = analyse(region(30, 60, ["पानी की नई लाइन"], size=28), region(30, 100, [SENTENCE] * 5 + [PHONE]))
+    assert [i["kind"] for i in items] == ["UNCERTAIN"]
+
+
+def test_advertisement_page_has_no_stories():
+    items = analyse(region(250, 15, ["विज्ञापन"], width=60), *story(30, 60, "पानी की नई लाइन"))
+    assert {i["kind"] for i in items if not i["excluded"]} == {"AD"}
+
+
+def test_lettering_on_a_picture_stays_with_the_picture():
+    banner = region(60, 130, ["हार्दिक शुभकामना बैनर"], size=30, source="image")
+    items = analyse(*story(30, 40, "पानी की नई लाइन")[:1], banner, region(30, 340, [SENTENCE] * 5),
+                    pictures=[(30, 90, 300, 320)])
+    only_story = only(items, kind="STORY")
+    assert only_story["title"] == "पानी की नई लाइन"
+    [image] = [b for b in only_story["blocks"] if b["role"] == "IMAGE"]
+    assert image["text"] == "हार्दिक शुभकामना बैनर" and len(items) == 1
+
+
+def test_a_picture_that_is_an_advert():
+    lettering = region(60, 560, [PHONE, MAIL], size=20, source="image")
+    items = analyse(*story(30, 60, "पानी की नई लाइन", width=550), lettering, pictures=[(40, 500, 560, 700)])
+    assert only(items, kind="AD")["blocks"][0]["role"] == "IMAGE"
+    assert only(items, kind="STORY")["title"] == "पानी की नई लाइन"
+
+
+def test_a_scanned_page_is_read_as_text():
+    regions = [r | {"source": "image", "method": "ocr"} for r in story(30, 60, "पानी की नई लाइन", width=550)]
+    items = analyse(*regions, pictures=[(0, 0, W, H)], warnings=[{"code": "NO_NATIVE_TEXT"}])
+    assert only(items, kind="STORY")["title"] == "पानी की नई लाइन"
+
+
+def test_one_caption_line_under_two_pictures():
+    items = analyse(region(30, 60, ["पानी की नई लाइन"], size=28, width=550), region(30, 300, ["अमर और कमल"], width=520),
+                    region(30, 370, [SENTENCE] * 5, width=550), pictures=[(30, 100, 280, 295), (310, 100, 580, 295)])
+    [found] = items
+    assert [b["role"] for b in found["blocks"]] == ["HEADLINE", "IMAGE", "IMAGE", "CAPTION", "BODY"]
+
+
+def pages(first_extra=(), second_extra=(), second_page=7):
+    first = analyse(*story(30, 60, "पानी की नई लाइन"), region(30, 200, [*first_extra], width=270), number=2)
+    second = analyse(region(30, 60, ["पानी की लाइन का काम"], size=28), region(30, 100, [*second_extra]),
+                     region(30, 130, [SENTENCE] * 5), number=second_page)
+    return join_pages([{"page": second_page, "items": second}, {"page": 2, "items": first}])
+
+
+def test_a_continued_story_is_joined():
+    [joined] = pages(["शेष पृष्ठ 7 पर"], ["पृष्ठ 2 से आगे"])
+    assert joined["page"] == 2 and {b["page"] for b in joined["blocks"]} == {2, 7}
+    assert [b["role"] for b in joined["blocks"]].count("HEADLINE") == 1 and joined["flags"] == []
+
+
+def test_a_join_on_the_title_alone_is_flagged():
+    [joined] = pages(["शेष पृष्ठ ७ पर"])
+    assert [f["code"] for f in joined["flags"]] == ["CONTINUATION_DOUBTFUL"] and joined["confidence"] <= 0.5
+
+
+def test_a_continuation_that_is_not_there_is_flagged():
+    first, second = pages(["शेष पृष्ठ 9 पर"])
+    assert [f["code"] for f in first["flags"]] == ["CONTINUATION_UNMATCHED"]
+    assert second["flags"] == []
+
+
+def test_a_line_repeated_on_many_pages_is_furniture():
+    layouts = [{"page": n, "items": analyse(region(30, 60, ["सबकी आवाज"], width=90), number=n)} for n in range(1, 6)]
+    assert {i["excluded"] for i in join_pages(layouts)} == {"FOLIO"}
+
+
+def test_a_coloured_subheading_between_paragraphs_is_not_a_byline():
+    items = analyse(region(30, 60, ["पानी की नई लाइन"], size=28), region(30, 100, [SENTENCE] * 5),
+                    region(30, 180, ["दूसरा भाग"], size=11, color=RED, width=70), region(30, 200, [SENTENCE] * 5))
+    assert [(i["kind"], i["byline"]) for i in items] == [("STORY", None)]
+
+
+def test_a_column_beside_a_storys_photo_joins_it():
+    photo = (30, 100, 300, 300)
+    items = analyse(region(30, 60, ["पानी की नई लाइन"], size=28, width=270),
+                    region(312, 110, [SENTENCE] * 5, width=260), pictures=[photo])
+    assert [(i["kind"], [b["role"] for b in i["blocks"]]) for i in items] == [("STORY", ["HEADLINE", "IMAGE", "BODY"])]
+    assert [f["code"] for f in items[0]["flags"]] == ["ASSIGNED_BY_NEIGHBOUR"]
+
+
+def test_a_page_where_nothing_was_read_is_still_listed():
+    items = analyse(region(30, 10, ["ऑल जोन टाइम्स"]))
+    left = only(items, excluded=None)
+    assert [f["code"] for f in left["flags"]] == ["NOTHING_READ"]
+    assert left["kind"] == "UNCERTAIN"

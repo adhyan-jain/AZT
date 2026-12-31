@@ -191,3 +191,14 @@ def test_zero_glyph_width_does_not_split_words(tmp_path, monkeypatch):
     monkeypatch.setattr(spans.raw, "FPDFFont_GetGlyphWidth", no_width)
     path = fixtures.pdf(tmp_path / "z.pdf", lambda c: fixtures.draw_lines(c, ["fifth floor"], "Helvetica"))
     assert all_text(extract_page(path, 1)) == "fifth floor"
+
+
+def test_a_line_does_not_cross_a_drawn_column_rule(tmp_path):
+    def page(c):
+        c.setFont("Helvetica", 20)
+        c.drawString(40, 300, "left side words ")  # the trailing space reaches past the rule
+        c.drawString(c.stringWidth("left side words") + 49, 300, "right side words")
+        c.line(c.stringWidth("left side words") + 44, 280, c.stringWidth("left side words") + 44, 340)
+
+    result = extract_page(fixtures.pdf(tmp_path / "r.pdf", page), 1)
+    assert sorted(l["text"] for r in result["regions"] for l in r["lines"]) == ["left side words", "right side words"]

@@ -89,3 +89,8 @@ def test_unregistered_legacy_family_has_no_table():
 
 def test_stray_sign_is_flagged():
     assert convert("dk f")[2] == ["MATRA_UNPLACED"]
+
+
+def test_symbol_font_letters_are_list_markers():
+    text, unmapped, warnings = legacy.convert([("ABCDEF+CommonBullets", "6 "), ("Webdings", "n")])
+    assert text == "• •" and not unmapped and not warnings

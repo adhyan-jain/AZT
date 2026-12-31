@@ -4,7 +4,7 @@ Everything runs against local Docker. Never use `backend/.env` or `frontend/.env
 
 ## Backend (port 4000)
 ```sh
-docker compose up -d --wait
+docker compose up -d --wait postgres storage
 cd backend
 cp -n .env.development.example .env.development.local
 npm install
@@ -19,7 +19,18 @@ An admin must set up an authenticator app at first sign-in. To skip that locally
 
 The seed creates one live issue (3 pages), tags, and six stories: four live, one in review, one draft.
 
-`npm run dev` also runs scheduled story releases. `edition.prepare` jobs (uploaded PDFs) need the Python worker.
+`npm run dev` also runs scheduled story releases.
+
+## Worker
+The Python worker is what processes uploaded PDFs: page previews, page text and story extraction.
+Without it an upload stays in "checking". Run the backend's `npm run db:migrate` first, then from the
+repository root:
+```sh
+docker compose up -d --build --wait worker   # build and start; run again after changing worker/
+docker compose logs -f worker                # one line per job and file
+docker compose stop worker
+```
+It uses the `azt_dev` database and local storage, and publishes no port.
 
 ## Frontend (port 3000)
 ```sh
@@ -31,4 +42,5 @@ npm run dev          # proxies /api to BACKEND_URL, default http://localhost:400
 ## Checks
 ```sh
 ./check.sh backend
+./check.sh worker
 ```

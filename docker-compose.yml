@@ -39,6 +39,35 @@ services:
       timeout: 3s
       retries: 30
 
+  # Python job worker (worker/). Runs jobs from azt_dev; publishes no ports.
+  worker:
+    build: ./worker
+    command: ["work"]
+    init: true
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://azt:azt-local-only@postgres:5432/azt_dev
+      S3_ENDPOINT: http://storage:7070
+      S3_BUCKET_NAME: azt-dev
+      AWS_ACCESS_KEY_ID: azt-local
+      AWS_SECRET_ACCESS_KEY: azt-local-secret
+      AWS_REGION: us-east-1
+      WORKER_CACHE_DIR: /cache
+    volumes:
+      - worker-cache:/cache
+    mem_limit: 2g
+    memswap_limit: 2g
+    cpus: 2
+    pids_limit: 256
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+
 volumes:
+  worker-cache:
   postgres-data:
   storage-data:

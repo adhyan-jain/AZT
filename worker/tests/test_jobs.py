@@ -1,0 +1,519 @@
+"""The job loop and edition.prepare against the local Postgres and object storage.
+
+Needs TEST_DATABASE_URL (any database on the server, with CREATE rights),
+TEST_S3_ENDPOINT and the backend migrations; ./check.sh worker provides them.
+A throwaway database is created for the run and dropped afterwards.
+"""
+
+import hashlib
+import os
+import secrets
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from botocore.exceptions import ClientError
+
+from azt_worker import __version__, config, imports, jobs, prepare
+from azt_worker.db import connect, one, transaction
+from azt_worker.storage import Storage
+
+from fixtures import UNICODE_LINES, image_of, pdf, unicode_page
+
+MIGRATIONS = Path(os.environ.get("MIGRATIONS_DIR", "/app/migrations"))
+BUCKET = "azt-worker-test"
+
+
+@pytest.fixture(scope="session")
+def database():
+    env = {
+        "DATABASE_URL": os.environ["TEST_DATABASE_URL"], "S3_ENDPOINT": os.environ["TEST_S3_ENDPOINT"],
+        "S3_BUCKET_NAME": BUCKET, "AWS_ACCESS_KEY_ID": "azt-local", "AWS_SECRET_ACCESS_KEY": "azt-local-secret",
+    }
+    admin_settings = config.load(env)
+    name = f"azt_worker_test_{secrets.token_hex(4)}"
+    admin = connect(admin_settings)
+    admin.run(f'CREATE DATABASE "{name}"')
+    settings = replace(admin_settings, db_name=name)
+    try:
+        con = connect(settings)
+        files = sorted(MIGRATIONS.glob("*/migration.sql"))
+        assert files, "no migrations mounted"
+        for migration in files:
+            con.run(migration.read_text(encoding="utf-8"))
+        con.close()
+        try:
+            Storage(settings).client.create_bucket(Bucket=BUCKET)
+        except ClientError as e:
+            assert "BucketAlready" in e.response["Error"]["Code"]
+        yield settings
+    finally:
+        admin.run(f'DROP DATABASE "{name}" WITH (FORCE)')
+        admin.close()
+
+
+@pytest.fixture
+def db(database):
+    con = connect(database)
+    con.run('TRUNCATE "Job", "Edition" RESTART IDENTITY CASCADE')
+    yield con
+    con.close()
+
+
+@pytest.fixture(scope="session")
+def issue_pdf(tmp_path_factory):
+    path = tmp_path_factory.mktemp("jobs") / "issue.pdf"
+    return Path(pdf(path, unicode_page(), unicode_page(UNICODE_LINES[::-1]), unicode_page(UNICODE_LINES[:2])))
+
+
+def upload(database, db, path, *, sha=None):
+    """What the API does: a row in CHECKING, the object in storage and a job."""
+    data = Path(path).read_bytes()
+    edition = one(db, 'INSERT INTO "Edition" (title, slug) VALUES (:t, :t) RETURNING id', t=secrets.token_hex(6))["id"]
+    file_id = one(db, """INSERT INTO "EditionFile" ("editionId", name, size, sha256, state)
+        VALUES (:e, 'x.pdf', :size, :sha, 'CHECKING') RETURNING id""",
+        e=edition, size=len(data), sha=sha or hashlib.sha256(data).hexdigest())["id"]
+    # Ids restart with every test while the bucket stays, so always overwrite.
+    Storage(database).client.put_object(Bucket=BUCKET, Key=f"editions/{edition}/files/{file_id}/source.pdf", Body=data)
+    db.run("""INSERT INTO "Job" (type, "dedupeKey", payload)
+        VALUES ('edition.prepare', :key, CAST(:payload AS jsonb))""",
+        key=f"edition.prepare:{file_id}", payload=f'{{"fileId": {file_id}}}')
+    return edition, file_id
+
+
+def run_next(settings, db, worker="py-test"):
+    job = jobs.claim(db, ["edition.prepare"], worker)
+    assert job, "nothing to claim"
+    assert jobs.run_job(settings, job, worker, every=0.2)
+    return job
+
+
+def file_row(db, file_id):
+    return one(db, 'SELECT state, "pageCount", issues, "checkedAt" FROM "EditionFile" WHERE id = :id', id=file_id)
+
+
+def pages(db, file_id):
+    return db.run('SELECT "pageNumber", state, "textContent", "textQuality", "widthPt", "heightPt", rotation '
+                  'FROM "EditionPage" WHERE "fileId" = :id ORDER BY "pageNumber"', id=file_id)
+
+
+def job_row(db):
+    return one(db, 'SELECT status, attempts, "leasedBy", "lastError", "finishedAt", '
+                   'extract(epoch FROM "runAfter" - now()) AS wait FROM "Job"')
+
+
+def stored(database, key):
+    try:
+        return Storage(database).client.head_object(Bucket=BUCKET, Key=key)
+    except ClientError:
+        return None
+
+
+def steal(database):
+    other = connect(database)
+    other.run("""UPDATE "Job" SET "leasedBy" = 'someone-else'""")
+    other.close()
+
+
+def test_success_previews_come_before_text(database, db, issue_pdf, monkeypatch):
+    edition, file_id = upload(database, db, issue_pdf)
+    seen = []
+    real = prepare.extract_page
+
+    def spy(*args, **kwargs):
+        if not seen:  # the first text read: every preview must already be served
+            other = connect(database)
+            seen.append((file_row(other, file_id), pages(other, file_id)))
+            other.close()
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(prepare, "extract_page", spy)
+    run_next(database, db)
+
+    early_file, early_pages = seen[0]
+    assert early_file["state"] == "CHECKING" and early_file["pageCount"] == 3
+    assert [(p[1], p[3]) for p in early_pages] == [("READY", None)] * 3
+
+    result = file_row(db, file_id)
+    assert result["state"] == "READY" and result["checkedAt"] and result["pageCount"] == 3
+    assert [i["severity"] for i in result["issues"]] == ["warning"] * len(result["issues"])
+    rows = pages(db, file_id)
+    assert [p[0] for p in rows] == [1, 2, 3]
+    assert [(p[1], p[3], p[4], p[5]) for p in rows] == [("READY", "TEXT", 400, 600)] * 3
+    assert UNICODE_LINES[0] in rows[0][2]
+    for n in (1, 2, 3):
+        for kind in ("preview", "thumb"):
+            head = stored(database, f"editions/{edition}/files/{file_id}/pages/{n}/{kind}.jpg")
+            assert head and head["ContentType"] == "image/jpeg"
+    assert job_row(db)["status"] == "SUCCEEDED"
+
+
+@pytest.mark.parametrize("content, code", [
+    (b"%PDF-1.7\n" + b"garbage" * 200, "CORRUPT"),
+    (b"this is a picture, not a PDF", "NOT_A_PDF"),
+])
+def test_bad_file_is_rejected_and_the_job_succeeds(database, db, tmp_path, content, code):
+    path = tmp_path / "bad.pdf"
+    path.write_bytes(content)
+    _, file_id = upload(database, db, path)
+    run_next(database, db)
+    result = file_row(db, file_id)
+    assert result["state"] == "REJECTED"
+    [found] = result["issues"]
+    assert found["code"] == code and found["severity"] == "error" and found["page"] is None
+    assert found["message"] and any("\u0900" <= c <= "\u097f" for c in found["messageHi"])
+    assert job_row(db)["status"] == "SUCCEEDED" and pages(db, file_id) == []
+
+
+def test_changed_bytes_are_rejected(database, db, issue_pdf):
+    _, file_id = upload(database, db, issue_pdf, sha="0" * 64)
+    run_next(database, db)
+    assert [i["code"] for i in file_row(db, file_id)["issues"]] == ["CHECKSUM_MISMATCH"]
+    assert file_row(db, file_id)["state"] == "REJECTED"
+
+
+def test_one_bad_page_leaves_the_rest_ready(database, db, issue_pdf, monkeypatch):
+    real_render, real_extract = prepare.render_pages, prepare.extract_page
+
+    def render(path, out, numbers):
+        if numbers == [2]:
+            raise ValueError("broken page")
+        return real_render(path, out, numbers)
+
+    def extract(path, n, **kwargs):
+        if n == 3:
+            raise ValueError("broken text")
+        return real_extract(path, n, **kwargs)
+
+    monkeypatch.setattr(prepare, "render_pages", render)
+    monkeypatch.setattr(prepare, "extract_page", extract)
+    _, file_id = upload(database, db, issue_pdf)
+    run_next(database, db)
+    result = file_row(db, file_id)
+    assert result["state"] == "READY"
+    assert [(i["code"], i["page"]) for i in result["issues"] if i["code"] != "NO_TRIM_BOX"] == [
+        ("PAGE_NOT_RENDERED", 2), ("TEXT_NOT_READ", 3)]
+    assert [(p[1], p[3]) for p in pages(db, file_id)] == [("READY", "TEXT"), ("FAILED", None), ("READY", "NONE")]
+
+
+def test_image_only_page_is_read_by_ocr(database, db, issue_pdf, tmp_path):
+    picture = tmp_path / "scan.png"
+    image = image_of(str(issue_pdf))
+    image.save(picture)
+    scan = pdf(tmp_path / "scan.pdf", lambda c: c.drawImage(str(picture), 0, 0, 400, 600))
+    _, file_id = upload(database, db, scan)
+    run_next(database, db)
+    [page] = pages(db, file_id)
+    assert page[3] == "OCR" and page[2]
+
+
+def test_storage_failure_retries_then_dies(database, db, issue_pdf):
+    _, file_id = upload(database, db, issue_pdf)
+    broken = replace(database, s3_endpoint="http://127.0.0.1:1")
+    waits = []
+    for attempt in range(1, 6):
+        run_next(broken, db)
+        job = job_row(db)
+        assert job["attempts"] == attempt and job["leasedBy"] is None
+        assert job["lastError"] == "EndpointConnectionError"
+        waits.append(round(float(job["wait"]) / 30))
+        assert job["status"] == ("DEAD" if attempt == 5 else "QUEUED")
+        assert jobs.claim(db, ["edition.prepare"], "py-test") is None  # backing off, or dead
+        db.run('UPDATE "Job" SET "runAfter" = now()')
+    assert waits == [2, 4, 8, 16, 32] and job["finishedAt"]
+    # The worker leaves the file alone; the Node runner rejects it.
+    assert file_row(db, file_id)["state"] == "CHECKING"
+
+
+@pytest.mark.parametrize("stage", ["download", "text"])
+def test_lost_lease_writes_nothing_more(database, db, issue_pdf, monkeypatch, stage):
+    _, file_id = upload(database, db, issue_pdf)
+    if stage == "download":
+        real = Storage.download
+
+        def download(self, key, path):
+            real(self, key, path)
+            steal(database)
+
+        monkeypatch.setattr(Storage, "download", download)
+    else:
+        real_extract = prepare.extract_page
+
+        def extract(*args, **kwargs):
+            steal(database)
+            return real_extract(*args, **kwargs)
+
+        monkeypatch.setattr(prepare, "extract_page", extract)
+    run_next(database, db)
+    job = job_row(db)
+    assert (job["status"], job["leasedBy"], job["lastError"]) == ("RUNNING", "someone-else", None)
+    result = file_row(db, file_id)
+    assert result["state"] == "CHECKING" and result["issues"] == [] and result["checkedAt"] is None
+    if stage == "download":
+        assert result["pageCount"] is None and pages(db, file_id) == []
+    else:  # the previews were written while the lease was still ours, the text was not
+        assert [p[2] for p in pages(db, file_id)] == [None] * 3
+
+
+def test_heartbeat_extends_the_lease_and_notices_its_loss(database, db, issue_pdf):
+    upload(database, db, issue_pdf)
+    job = jobs.claim(db, ["edition.prepare"], "py-a")
+    db.run("""UPDATE "Job" SET "leaseUntil" = now() + interval '1 second'""")
+    assert jobs.heartbeat(db, job["id"], "py-a")
+    assert one(db, 'SELECT "leaseUntil" > now() + interval \'100 seconds\' AS ok FROM "Job"')["ok"]
+    assert not jobs.heartbeat(db, job["id"], "py-b")
+
+
+def test_cancelled_file_stops_the_job(database, db, issue_pdf, monkeypatch):
+    _, file_id = upload(database, db, issue_pdf)
+    real = prepare.extract_page
+
+    def extract(*args, **kwargs):
+        other = connect(database)
+        other.run("""UPDATE "EditionFile" SET state = 'CANCELLED'""")
+        other.close()
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(prepare, "extract_page", extract)
+    run_next(database, db)
+    assert job_row(db)["status"] == "SUCCEEDED"
+    assert [p[2] for p in pages(db, file_id)] == [None] * 3
+
+
+def test_rerun_is_idempotent(database, db, issue_pdf):
+    _, file_id = upload(database, db, issue_pdf)
+    run_next(database, db)
+    first = pages(db, file_id), file_row(db, file_id)["issues"]
+    requeue = """UPDATE "Job" SET status = 'QUEUED', attempts = 0, "runAfter" = now(), "finishedAt" = NULL"""
+    db.run(requeue)
+    db.run("""UPDATE "EditionFile" SET state = 'CHECKING', issues = '[]', "checkedAt" = NULL""")
+    run_next(database, db)
+    assert (pages(db, file_id), file_row(db, file_id)["issues"]) == first
+    # A duplicate delivery for a finished file changes nothing.
+    checked = file_row(db, file_id)["checkedAt"]
+    db.run(requeue)
+    run_next(database, db)
+    assert file_row(db, file_id)["checkedAt"] == checked and job_row(db)["status"] == "SUCCEEDED"
+
+
+def test_two_workers_never_take_the_same_job(database, db):
+    db.run("""INSERT INTO "Job" (type, "dedupeKey") SELECT 'edition.prepare', 'k' || n FROM generate_series(1, 60) n""")
+    db.run("""INSERT INTO "Job" (type, "dedupeKey") VALUES ('article.release', 'other')""")
+    # While one claim is still open, another must skip that row, not wait for it.
+    first, second = connect(database), connect(database)
+    with transaction(first):
+        a = jobs.claim(first, ["edition.prepare"], "py-1")
+        b = jobs.claim(second, ["edition.prepare"], "py-2")
+    assert a["id"] != b["id"]
+    first.close()
+    second.close()
+
+    taken: list[int] = [a["id"], b["id"]]
+
+    def drain(name):
+        con = connect(database)
+        while job := jobs.claim(con, ["edition.prepare"], name):
+            taken.append(job["id"])
+        con.close()
+
+    threads = [threading.Thread(target=drain, args=(f"py-{i}",)) for i in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(taken) == len(set(taken)) == 60
+    # Other services' job types are never touched.
+    assert one(db, """SELECT status FROM "Job" WHERE type = 'article.release'""")["status"] == "QUEUED"
+
+
+def test_expired_lease_is_reclaimed_or_reaped(database, db):
+    db.run("""INSERT INTO "Job" (type, "dedupeKey", status, attempts, "leasedBy", "leaseUntil")
+        VALUES ('edition.prepare', 'again', 'RUNNING', 1, 'dead', now() - interval '1 second'),
+               ('edition.prepare', 'spent', 'RUNNING', 5, 'dead', now() - interval '1 second')""")
+    jobs.reap(db)
+    assert jobs.claim(db, ["edition.prepare"], "py-b")["dedupeKey"] == "again"
+    spent = one(db, """SELECT status, "lastError" FROM "Job" WHERE "dedupeKey" = 'spent'""")
+    assert spent == {"status": "DEAD", "lastError": "lease expired"}
+
+
+def test_sigterm_hands_the_job_back(database, db, issue_pdf):
+    upload(database, db, issue_pdf)
+    with socket.socket() as silent:  # storage that accepts and never answers
+        silent.bind(("127.0.0.1", 0))
+        silent.listen()
+        env = {
+            **os.environ,
+            "DATABASE_URL": f"postgresql://{database.db_user}:{database.db_password}"
+                            f"@{database.db_host}:{database.db_port}/{database.db_name}",
+            "S3_ENDPOINT": f"http://127.0.0.1:{silent.getsockname()[1]}", "S3_BUCKET_NAME": BUCKET,
+            "AWS_ACCESS_KEY_ID": "azt-local", "AWS_SECRET_ACCESS_KEY": "azt-local-secret",
+        }
+        process = subprocess.Popen([sys.executable, "-m", "azt_worker", "work"], env=env,
+                                   stdout=subprocess.PIPE, text=True)
+        try:
+            deadline = time.monotonic() + 20
+            while job_row(db)["status"] != "RUNNING" and time.monotonic() < deadline:
+                time.sleep(0.1)
+            time.sleep(1)
+            process.send_signal(signal.SIGTERM)
+            out, _ = process.communicate(timeout=8)
+        finally:
+            process.kill()
+    assert process.returncode == 0 and "released for shutdown" in out
+    job = job_row(db)
+    assert (job["status"], job["attempts"], job["leasedBy"]) == ("QUEUED", 0, None)
+
+
+@pytest.mark.parametrize("name, value", [
+    ("DATABASE_URL", "postgresql://u:secretpw@db.example.com/x"),
+    ("DATABASE_URL", "postgresql://u:secretpw@localhost/x?host=db.example.com"),
+    ("S3_ENDPOINT", "https://s3.amazonaws.com"),
+    ("S3_ENDPOINT", ""),
+])
+def test_guard_refuses_other_hosts(name, value):
+    env = {
+        "DATABASE_URL": "postgresql://u:p@127.0.0.1:55432/x", "S3_ENDPOINT": "http://storage:7070",
+        "S3_BUCKET_NAME": "b", "AWS_ACCESS_KEY_ID": "k", "AWS_SECRET_ACCESS_KEY": "s", name: value,
+    }
+    with pytest.raises(config.ConfigError) as error:
+        config.load(env)
+    assert "secretpw" not in str(error.value) and "example.com" not in str(error.value)
+
+
+# ------------------------------------------------------- import.page / assemble
+
+IMPORT_TYPES = ["import.page", "import.assemble"]
+
+
+def new_import(database, db, path, pages=3):
+    """What the API does: an uploaded file, a run, its pages and one job each."""
+    edition, file_id = upload(database, db, path)
+    db.run('TRUNCATE "Job"')
+    run_id = one(db, 'INSERT INTO "ImportRun" ("editionFileId", "updatedAt") VALUES (:f, now()) RETURNING id',
+                 f=file_id)["id"]
+    for n in range(1, pages + 1):
+        db.run('INSERT INTO "ImportPage" ("runId", "pageNumber") VALUES (:r, :n)', r=run_id, n=n)
+        db.run("""INSERT INTO "Job" (type, "dedupeKey", payload) VALUES ('import.page', :k,
+            jsonb_build_object('runId', CAST(:r AS int), 'pageNumber', CAST(:n AS int)))""",
+               k=f"import.page:{run_id}:{n}", r=run_id, n=n)
+    return run_id
+
+
+def drain(settings, db, types=IMPORT_TYPES):
+    while job := jobs.claim(db, types, "py-test"):
+        assert jobs.run_job(settings, job, "py-test", every=0.2)
+
+
+def run_row(db, run_id):
+    return one(db, 'SELECT state, "engineVersion" FROM "ImportRun" WHERE id = :r', r=run_id)
+
+
+def page_states(db, run_id):
+    return [tuple(r) for r in db.run('SELECT state, error FROM "ImportPage" WHERE "runId" = :r ORDER BY "pageNumber"',
+                                     r=run_id)]
+
+
+def candidates(db, run_id):
+    rows = db.run('SELECT id, state, kind, title, flags, "touchedAt" FROM "Candidate" WHERE "runId" = :r '
+                  'ORDER BY "order", id', r=run_id)
+    return [dict(zip(("id", "state", "kind", "title", "flags", "touched"), r)) for r in rows]
+
+
+def block_texts(db, run_id):
+    rows = db.run('SELECT b.text FROM "CandidateBlock" b JOIN "Candidate" c ON c.id = b."candidateId" '
+                  'WHERE c."runId" = :r', r=run_id)
+    return "\n".join(r[0] for r in rows)
+
+
+def assemble_jobs(db):
+    return db.run("""SELECT status, attempts FROM "Job" WHERE type = 'import.assemble'""")
+
+
+def test_import_reads_every_page_and_assembles_once(database, db, issue_pdf):
+    run_id = new_import(database, db, issue_pdf)
+    drain(database, db, ["import.page"])
+    assert run_row(db, run_id)["state"] == "RUNNING"
+    assert page_states(db, run_id) == [("DONE", None)] * 3
+    assert assemble_jobs(db) == [["QUEUED", 0]]
+    drain(database, db)
+    assert run_row(db, run_id) == {"state": "REVIEW_READY", "engineVersion": f"azt_worker/{__version__}"}
+    found = candidates(db, run_id)
+    assert found and all(c["state"] in ("NEEDS_REVIEW", "EXCLUDED") for c in found)
+    for line in UNICODE_LINES:
+        assert line in block_texts(db, run_id)
+    stats = one(db, 'SELECT stats FROM "ImportPage" WHERE "pageNumber" = 1')["stats"]
+    assert set(stats) == {"items", "stories", "excluded", "unresolved"}
+
+
+def test_two_last_pages_enqueue_assembly_exactly_once(database, db, issue_pdf):
+    run_id = new_import(database, db, issue_pdf, pages=2)
+    claimed = [jobs.claim(db, ["import.page"], f"py-{i}") for i in range(2)]
+    threads = [threading.Thread(target=jobs.run_job, args=(database, job, f"py-{i}"), kwargs={"every": 5})
+               for i, job in enumerate(claimed)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert page_states(db, run_id) == [("DONE", None)] * 2
+    assert assemble_jobs(db) == [["QUEUED", 0]]
+
+
+def test_a_failed_page_gives_a_partial_run_and_a_retry_completes_it(database, db, issue_pdf, monkeypatch):
+    real = imports.read_layout
+
+    def broken(path, number, *args):
+        if number == 2:
+            raise ValueError("unreadable")
+        return real(path, number, *args)
+
+    monkeypatch.setattr(imports, "read_layout", broken)
+    run_id = new_import(database, db, issue_pdf)
+    drain(database, db)
+    assert page_states(db, run_id) == [("DONE", None), ("FAILED", "LAYOUT_FAILED"), ("DONE", None)]
+    assert run_row(db, run_id)["state"] == "PARTIAL"
+    before = candidates(db, run_id)
+    assert before
+
+    # A person works on one candidate, then the backend retries the failed page.
+    db.run('UPDATE "Candidate" SET "touchedAt" = now(), title = \'edited\' WHERE id = :id', id=before[0]["id"])
+    monkeypatch.setattr(imports, "read_layout", real)
+    db.run('UPDATE "ImportRun" SET state = \'QUEUED\'')
+    db.run('UPDATE "ImportPage" SET state = \'PENDING\', error = NULL WHERE "pageNumber" = 2')
+    db.run("""UPDATE "Job" SET status = 'QUEUED', attempts = 0, "runAfter" = now(), "finishedAt" = NULL
+              WHERE "dedupeKey" = :k""", k=f"import.page:{run_id}:2")
+    drain(database, db)
+
+    after = candidates(db, run_id)
+    assert run_row(db, run_id)["state"] == "REVIEW_READY"
+    assert [c for c in after if c["id"] == before[0]["id"]][0]["title"] == "edited"
+    assert len(after) == 3, "the edited candidate is not repeated"
+    for line in UNICODE_LINES[:2]:
+        assert line in block_texts(db, run_id)
+
+
+def test_a_cancelled_run_is_left_alone(database, db, issue_pdf):
+    run_id = new_import(database, db, issue_pdf)
+    db.run('UPDATE "ImportRun" SET state = \'CANCELLED\'')
+    drain(database, db)
+    assert page_states(db, run_id) == [("PENDING", None)] * 3
+    assert candidates(db, run_id) == [] and assemble_jobs(db) == []
+    assert {r[0] for r in db.run('SELECT status FROM "Job"')} == {"SUCCEEDED"}
+
+
+def test_import_with_a_lost_lease_writes_nothing(database, db, issue_pdf, monkeypatch):
+    real = imports.read_layout
+
+    def stolen(*args):
+        steal(database)
+        return real(*args)
+
+    monkeypatch.setattr(imports, "read_layout", stolen)
+    run_id = new_import(database, db, issue_pdf, pages=1)
+    drain(database, db, ["import.page"])
+    assert page_states(db, run_id) == [("RUNNING", None)] and assemble_jobs(db) == []

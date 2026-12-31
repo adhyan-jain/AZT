@@ -60,6 +60,7 @@ _PER_FONT = {
 # face is rare. Anything else is read by OCR.
 VALIDATED_FONTS = frozenset(_PER_FONT)
 
+_SYMBOL_FONT = re.compile(r"bullet|dingbat|wingding|webding")  # list markers, typed as ordinary letters
 _LEGACY_FAMILY = re.compile(r"kruti|devlys|chanakya|bhartiya|shusha|walkman|shivaji|shreelipi|shree-dev|aps-c-dv")
 
 _C = "[\u0915-\u0939\u0958-\u095f]\u093c?"  # consonant, optional nukta
@@ -111,6 +112,9 @@ def convert(runs: list[tuple[str, str]]) -> tuple[str, list[dict], list[str]]:
     """
     out, unmapped, warnings = [], [], []
     for font, text in runs:
+        if _SYMBOL_FONT.search(font_key(font)):
+            out.append(re.sub(r"\S", "•", text))
+            continue
         table = legacy_table(font)
         if table is None:
             out.append(text)

@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 unset DATABASE_URL DIRECT_URL S3_ENDPOINT S3_PUBLIC_URL S3_BUCKET_NAME NODE_ENV MFA_REQUIRED
 
 check_backend() {
-  docker compose -f "$ROOT/docker-compose.yml" up -d --wait
+  docker compose -f "$ROOT/docker-compose.yml" up -d --wait postgres storage
   cd "$ROOT/backend"
   npm run prisma:generate
   npm run typecheck
@@ -22,7 +22,17 @@ check_frontend() {
 }
 
 check_worker() {
-  echo "worker: no checks wired yet"
+  cd "$ROOT"
+  docker compose up -d --wait postgres storage
+  docker build -q --target test -t azt-worker-test worker >/dev/null
+  # On the compose network, against a throwaway database the tests create and drop.
+  docker run --rm --network azt_default --memory 2g --memory-swap 2g --cpus 2 \
+    --user "$(id -u):$(id -g)" \
+    -v "$TMPDIR:/tmp" -v "$ROOT/backend/prisma/migrations:/app/migrations:ro" \
+    -e HOME=/tmp \
+    -e TEST_DATABASE_URL=postgresql://azt:azt-local-only@postgres:5432/postgres \
+    -e TEST_S3_ENDPOINT=http://storage:7070 \
+    azt-worker-test -q tests
 }
 
 targets=("$@")

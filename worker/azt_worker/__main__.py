@@ -2,9 +2,13 @@
 
 import argparse
 import json
+import logging
 import os
+import signal
 import sys
 
+from . import config as settings
+from . import jobs
 from .errors import WorkerError
 from .extract import Config, extract_page
 from .pdf import open_pdf, sha256_file
@@ -44,7 +48,11 @@ def run(argv: list[str]) -> int:
     p.add_argument("--out", required=True)
     p.add_argument("--preview-px", type=int, default=1600)
     p.add_argument("--thumb-px", type=int, default=320)
+    sub.add_parser("work", help="run queued jobs until SIGTERM")
     args = parser.parse_args(argv)
+
+    if args.command == "work":
+        return work()
 
     def emit(value, stream=sys.stdout):
         print(json.dumps(value, ensure_ascii=False), file=stream)
@@ -79,6 +87,22 @@ def run(argv: list[str]) -> int:
         else:
             emit(result)
     return status
+
+
+def work() -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
+    for noisy in ("boto3", "botocore", "s3transfer", "urllib3"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+    try:
+        loaded = settings.load()
+    except settings.ConfigError as e:
+        raise WorkerError("CONFIG", str(e)) from None
+    stop = []
+    for number in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(number, lambda *_: stop.append(True))
+    jobs.work(loaded, lambda: bool(stop))
+    sys.stdout.flush()
+    os._exit(0)  # do not wait for OCR threads of a released job
 
 
 def main() -> int:

@@ -14,10 +14,11 @@ from dataclasses import dataclass, field
 import pypdfium2.raw as raw
 
 from .geometry import Box, Geometry
+from .layout import read_graphics
 
 SPACE_GAP = 0.17  # fraction of the horizontal em, so condensed type keeps its spaces
 RUN_GAP = 2.0  # justified spacing between consecutive glyphs
-MERGE_GAP = 0.8  # between separately drawn pieces of one line; below a column gutter
+MERGE_GAP = 0.5  # between separately drawn pieces of one line; below a column gutter
 # Fake bold and tight shadows. A half form is only ~0.09 em wide before the next
 # stem, so anything larger would eat real letters.
 DUPLICATE_OFFSET = 0.06
@@ -211,24 +212,36 @@ def _bounds(obj) -> tuple | None:
     return (round(left), round(bottom), round(right), round(top))
 
 
-def group_lines(chars: list[Char]) -> list[Line]:
-    """`chars` must be in content order."""
+def group_lines(chars: list[Char], walls=()) -> list[Line]:
+    """`chars` must be in content order. `walls`: drawn vertical rules as (y0, y1, x); no line crosses one."""
+
+    def walled(left, right, c):
+        return c.angle == 0 and any(left - 1 <= x <= right + 1 and y0 <= c.v - 0.3 * c.size <= y1 for y0, y1, x in walls)
+
+    # A space may stick out past a rule, so walls are looked for between visible characters.
     runs: list[list[Char]] = []
     run: list[Char] = []
-    end = 0.0
+    end = inked = 0.0
     for c in chars:
         if run:
             last = run[-1]
-            size = max(c.size, last.size)
+            size = min(c.size, last.size)  # a headline must not reach into the next column's body text
+            reach = RUN_GAP if max(c.size, last.size) <= 1.5 * size else MERGE_GAP
             if (
                 c.angle != last.angle
                 or abs(c.v - last.v) > 0.3 * size
-                or c.u0 - end > RUN_GAP * size
+                or c.u0 - end > reach * size
+                or (c.text.strip() and walled(inked, c.u0, c))
                 or c.u0 < last.u0 - 1.5 * size
             ):
                 runs.append(run)
                 run = []
-        end = max(end, c.u1) if run else c.u1
+        if not run:
+            end, inked = c.u1, c.u1 if c.text.strip() else c.u0
+        else:
+            end = max(end, c.u1)
+            if c.text.strip():
+                inked = max(inked, c.u1)
         run.append(c)
     if run:
         runs.append(run)
@@ -239,9 +252,11 @@ def group_lines(chars: list[Char]) -> list[Line]:
     for r in runs:
         start = min(c.u0 for c in r)
         for m in reversed(merged[-12:]):
-            size = max(m[-1].size, r[0].size)
+            size = min(m[-1].size, r[0].size)
             gap = start - max(c.u1 for c in m)
-            if m[0].angle == r[0].angle and abs(m[0].v - r[0].v) <= 0.25 * size and -0.5 * size <= gap <= MERGE_GAP * size:
+            if m[0].angle == r[0].angle and abs(m[0].v - r[0].v) <= 0.25 * size and -0.5 * size <= gap <= MERGE_GAP * size \
+                    and not walled(max((c.u1 for c in m if c.text.strip()), default=start),
+                                   min((c.u0 for c in r if c.text.strip()), default=start), r[0]):
                 m.extend(r)
                 break
         else:
@@ -316,7 +331,7 @@ def read_page(page, geo: Geometry) -> PageText:
         chars, warnings = _chars(page, textpage, geo)
     finally:
         textpage.close()
-    lines, shadowed = drop_shadow_lines(group_lines(chars))
+    lines, shadowed = drop_shadow_lines(group_lines(chars, read_graphics(page).rules_v))
     if shadowed:
         warnings.append({"code": "DUPLICATE_TEXT_LAYER", "chars": shadowed, "objects": 0})
     return PageText(group_blocks(lines), warnings)

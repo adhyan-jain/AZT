@@ -24,7 +24,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY azt_worker ./azt_worker
-RUN useradd --uid 10001 --create-home worker
+RUN useradd --uid 10001 --create-home worker && install -d -o worker -g worker /cache
 USER 10001
 ENTRYPOINT ["python", "-m", "azt_worker"]
 
