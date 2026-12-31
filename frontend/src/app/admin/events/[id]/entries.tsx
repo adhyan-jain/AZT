@@ -90,7 +90,7 @@ export default function Entries({ event, refresh }: { event: StaffEvent; refresh
       </div>
       {report.length > 0 && (
         <Notice tone={report.some((item) => item.error) ? "warning" : "success"}>
-          <ul className="list-disc pl-4">{report.map(({ id, error }) => <li key={id}>{name(id)} · {error?.messageHi ?? "बदलाव सहेजा गया"}</li>)}</ul>
+          <ul className="list-disc pl-4">{report.map(({ id, error }) => <li key={id}>{name(id)}: {error?.messageHi ?? "बदलाव सहेजा गया"}</li>)}</ul>
         </Notice>
       )}
       {!visible.length && <EmptyState title="कोई पंजीकरण नहीं मिला" />}
@@ -129,7 +129,7 @@ function EntryCard({ event, entry, disabled, picked, choose, selectionFull, name
         {entry.email && <div className="min-w-0"><dt className="font-semibold">ईमेल</dt><dd className="break-all">{entry.email}</dd></div>}
         {band && <div><dt className="font-semibold">उम्र वर्ग</dt><dd>{band.label}</dd></div>}
         {entry.dateOfBirth && <div><dt className="font-semibold">जन्म तारीख</dt><dd>{showEventDate(entry.dateOfBirth, true)}</dd></div>}
-        {entry.guardianName && <div><dt className="font-semibold">अभिभावक</dt><dd>{entry.guardianName} · {entry.guardianPhone}</dd></div>}
+        {entry.guardianName && <div><dt className="font-semibold">अभिभावक</dt><dd>{entry.guardianName}, {entry.guardianPhone}</dd></div>}
         {entry.isMinor && <div><dt className="font-semibold">अभिभावक की सहमति</dt><dd>{entry.guardianConsentAt ? "मिली" : "बाकी"}</dd></div>}
         {entry.waitlistedAt && <div><dt className="font-semibold">प्रतीक्षा सूची का समय</dt><dd>{showEventDate(entry.waitlistedAt)}</dd></div>}
         {entry.duplicateOfId && <div><dt className="font-semibold">पहला पंजीकरण</dt><dd>{name(entry.duplicateOfId)}</dd></div>}

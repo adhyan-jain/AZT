@@ -28,11 +28,11 @@ const labels = Object.entries(blockLabels).map(([value, label]) => ({ value, lab
 function Links({ rows, set, field, errors }: { rows: NavItem[]; set: (rows: NavItem[]) => void; field: string; errors: Record<string, string> }) {
   const change = (index: number, patch: Partial<NavItem>) => set(rows.map((row, i) => i === index ? { ...row, ...patch } : row));
   return <div className="space-y-3">
-    {rows.map((row, i) => <div key={i} className="grid gap-2 border-l-2 border-border pl-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+    {rows.map((row, i) => <div key={i} className="grid gap-2 border-l-2 border-border pl-3 sm:grid-cols-[1fr_1fr_auto] sm:items-start">
       <Line label="लिंक का नाम" value={row.label} required onChange={(e) => change(i, { label: e.target.value })} error={errors[`${field}.${i}.label`]} />
       <Line label="लिंक" placeholder="/events या https://…" value={row.href} required onChange={(e) => change(i, { href: e.target.value })}
-        error={errors[`${field}.${i}.href`] ?? (row.href.trim() && rows.findIndex((other) => other.href.trim() === row.href.trim()) < i ? "यह लिंक ऊपर पहले से है।" : undefined)} />
-      <div className="flex flex-wrap gap-2">
+        error={errors[`${field}.${i}.href`] ? /^(\/|https:\/\/)/.test(row.href.trim()) ? errors[`${field}.${i}.href`] : "लिंक / या https:// से शुरू होना चाहिए।" : (row.href.trim() && rows.findIndex((other) => other.href.trim() === row.href.trim()) < i ? "यह लिंक ऊपर पहले से है।" : undefined)} />
+      <div className="flex flex-wrap gap-2 sm:pt-7">
         <Move label={row.label || "लिंक"} index={i} length={rows.length} onMove={(to) => set(move(rows, i, to))} />
         <Button type="button" variant="text" aria-label={`${row.label || "लिंक"} हटाएँ`} onClick={() => set(rows.filter((_, n) => n !== i))}>हटाएँ</Button>
       </div>

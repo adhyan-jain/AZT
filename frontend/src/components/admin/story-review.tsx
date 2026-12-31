@@ -61,9 +61,9 @@ export default function StoryReview({ article, write }: { article: AdminArticle;
         {article.annotations.map((a) => (
           <li key={a.id} className="border border-border p-3">
             <p className="font-bold">
-              {a.kind === "SUGGESTION" ? "सुझाव" : "टिप्पणी"} · {revisionFields[a.field as keyof Draft]} · {states[a.state]}
+              {revisionFields[a.field as keyof Draft]} पर {a.kind === "SUGGESTION" ? "सुझाव" : "टिप्पणी"} ({states[a.state]})
             </p>
-            <p className="text-meta">{a.author.name || "समीक्षक"}{a.blocking && " · मंज़ूरी से पहले ज़रूरी"}</p>
+            <p className="text-meta">{a.author.name || "समीक्षक"}{a.blocking && ", मंज़ूरी से पहले ज़रूरी"}</p>
             {a.revisionId !== article.working.id && <p className="text-meta">पुरानी प्रति पर</p>}
             {a.quote && <blockquote className="my-2 border-s-2 border-border-dark ps-3">{a.quote}</blockquote>}
             <p className="whitespace-pre-wrap">{a.text}</p>
