@@ -22,14 +22,14 @@ export const importsRouter = Router();
 importsRouter.use(authenticate, requireStaff, noStore);
 importsRouter.get("/:id", send((req) => queries.getRun(actor(req), id(req))));
 importsRouter.get("/:id/pages/:n", send((req) => queries.getRunPage(actor(req), id(req), idParam.parse(req.params.n))));
-importsRouter.post("/:id/cancel", send((req) => commands.cancelRun(actor(req), id(req), commandContext(req))));
-importsRouter.post("/:id/retry", send((req) => commands.retryRun(actor(req), id(req), commandContext(req))));
-importsRouter.post("/:id/drafts", send((req) => commands.createDrafts(actor(req), id(req), req.body, commandContext(req))));
+importsRouter.post("/:id/cancel", send((req) => commands.cancelRun(req.auth!, id(req), commandContext(req))));
+importsRouter.post("/:id/retry", send((req) => commands.retryRun(req.auth!, id(req), commandContext(req))));
+importsRouter.post("/:id/drafts", send((req) => commands.createDrafts(req.auth!, id(req), req.body, commandContext(req))));
 
 export const candidatesRouter = Router();
 candidatesRouter.use(authenticate, requireStaff, noStore);
-candidatesRouter.post("/merge", send((req) => commands.mergeCandidates(actor(req), req.body, commandContext(req))));
-candidatesRouter.patch("/:id", send((req) => commands.patchCandidate(actor(req), id(req), req.body, commandContext(req))));
+candidatesRouter.post("/merge", send((req) => commands.mergeCandidates(req.auth!, req.body, commandContext(req))));
+candidatesRouter.patch("/:id", send((req) => commands.patchCandidate(req.auth!, id(req), req.body, commandContext(req))));
 const actions = {
   split: commands.splitCandidate,
   exclude: commands.excludeCandidate,
@@ -37,11 +37,11 @@ const actions = {
   reopen: commands.reopenCandidate,
 };
 for (const [action, run] of Object.entries(actions)) {
-  candidatesRouter.post(`/:id/${action}`, send((req) => run(actor(req), id(req), req.body, commandContext(req))));
+  candidatesRouter.post(`/:id/${action}`, send((req) => run(req.auth!, id(req), req.body, commandContext(req))));
 }
 
 /** Mounted under /edition-files/:id/imports, after that router has authenticated. */
 export const fileImports = {
   list: [noStore, send((req) => queries.listRuns(actor(req), id(req)))],
-  create: send((req) => commands.createRun(actor(req), id(req), commandContext(req)), 201),
+  create: send((req) => commands.createRun(req.auth!, id(req), commandContext(req)), 201),
 };

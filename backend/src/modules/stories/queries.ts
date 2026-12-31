@@ -3,10 +3,11 @@ import type { Request } from "express";
 import type { ArticleRevision, Prisma } from "@/generated/prisma/client";
 import prisma from "@/utils/prisma";
 import { ApiError } from "@/lib/errors";
-import { canSeeUnpublished } from "@/middleware/auth";
+import { clock } from "@/lib/clock";
 import { publicIssue } from "@/modules/issues/queries";
 import { can, Permission, UserActor } from "@/policy";
-import { blockers, storyNotFound, storyResource, storyViewDecision } from "./model";
+import { blockers, publicStoryWhere, purgeAfter, removalReferences, storyNotFound, storyResource, storyScopeInclude } from "./model";
+import { editionAccessWhere, storyAccessWhere, storyAssignmentWhere } from "./access";
 import { queueQuery } from "./schemas";
 
 const DEFAULT_LIMIT = 12;
@@ -32,6 +33,7 @@ export function withoutInternals<T extends Record<string, any>>(article: T) {
     withdrawnAt,
     withdrawReason,
     version,
+    deletedAt,
     ...rest
   } = article;
   return rest;
@@ -64,8 +66,10 @@ const count = z.coerce.number().int().min(0).optional();
 const pagingQuery = z.object({ page: count, limit: count, skip: count, take: count });
 
 export async function listArticles(req: Request) {
-  const includeUnpublished = canSeeUnpublished(req) && req.query.includeUnpublished === "true";
-  const where = includeUnpublished ? {} : { isPublished: true };
+  const staff = req.query.includeUnpublished === "true" ? req.auth?.actor : undefined;
+  const where = staff
+    ? { deletedAt: null, OR: [publicStoryWhere, storyAccessWhere(staff)] }
+    : publicStoryWhere;
 
   const asked = pagingQuery.parse(req.query);
   const page = asked.page || 1;
@@ -83,7 +87,7 @@ export async function listArticles(req: Request) {
     }),
     prisma.article.count({ where }),
   ]);
-  const articles = rows.map((row) => serialize(row, includeUnpublished));
+  const articles = rows.map((row) => serialize(row, false));
   return { data: articles, articles, total, page, limit: take };
 }
 
@@ -96,71 +100,127 @@ class Gone extends ApiError {
 }
 
 export async function getArticle(req: Request) {
-  const staff = canSeeUnpublished(req);
-  const article = await prisma.article.findUnique({ where: { slug: req.params.slug as string }, include });
-  if (!article || (!article.isPublished && !staff)) {
-    throw article?.publication === "WITHDRAWN" ? new Gone() : storyNotFound();
+  const slug = req.params.slug as string;
+  const article = await prisma.article.findUnique({ where: { slug }, include });
+  if (!article) {
+    const alias = await prisma.storySlug.findUnique({
+      where: { slug },
+      select: { article: { select: { slug: true, isPublished: true, publication: true, deletedAt: true } } },
+    });
+    if (alias && !alias.article.deletedAt && (alias.article.isPublished || alias.article.publication === "WITHDRAWN")) {
+      return { redirect: alias.article.slug };
+    }
+    throw storyNotFound();
   }
-  return serialize(article, staff);
+  if (article.deletedAt) throw storyNotFound();
+  if (article.publication === "WITHDRAWN") throw new Gone();
+  const actor = req.auth?.actor;
+  const staff = !article.isPublished && !!actor && !!await prisma.article.count({
+    where: { id: article.id, AND: [storyAccessWhere(actor)] },
+  });
+  if (!article.isPublished && !staff) throw storyNotFound();
+  return { data: serialize(article, staff) };
 }
 
 const STAFF_ACTIONS: Permission[] = [
-  "draft.edit",
-  "draft.submit",
-  "approval.grant",
-  "article.classify",
-  "publication.schedule",
-  "publication.publish",
-  "publication.correct",
-  "publication.withdraw",
+  "draft.edit", "draft.submit", "approval.request", "approval.grant", "article.classify", "article.assign",
+  "revision.annotate", "suggestion.resolve", "article.purge",
+  "publication.schedule", "publication.publish", "publication.correct", "publication.withdraw",
 ];
 
-/** Those who may review see every story; other staff see their own. */
-export async function queue(actor: UserActor, query: unknown) {
-  const { state, editionId, q, mine, cursor } = queueQuery.parse(query);
-  const all = can(actor, "revision.view").allowed;
-  if (!all && !actor.grants.length) throw new ApiError("FORBIDDEN");
+const dateRange = (from?: string, to?: string) => ({ gte: from ? new Date(from) : undefined, lt: to ? new Date(to) : undefined });
 
+export async function queue(actor: UserActor, query: unknown) {
+  const filters = queueQuery.parse(query);
+  const { state, editionId, q, mine, cursor, page = 1, sort = "updated", bin, assignee, regionId, communityId, categoryId } = filters;
+  const search = q?.normalize("NFC");
+  const contains = { contains: search, mode: "insensitive" as const };
   const scope: Prisma.ArticleWhereInput = {
-    createdById: mine === "true" || !all ? actor.id : undefined,
+    AND: [
+      storyAccessWhere(actor),
+      ...(bin === "true" ? [storyAccessWhere(actor, ["draft.edit", "article.purge"])] : []),
+      ...(mine === "true" ? [{ OR: [storyAssignmentWhere(actor.id), { createdById: actor.id }] }] : []),
+      ...(assignee ? [{ OR: [{ assignments: { some: { userId: assignee, endedAt: null } } },
+        { createdById: assignee, workingRevision: { is: { state: { in: ["DRAFT", "CHANGES_REQUESTED"] as ("DRAFT" | "CHANGES_REQUESTED")[] } } } }] }] : []),
+    ],
+    deletedAt: bin === "true" ? { not: null } : null,
     editionId,
-    workingRevision: { is: q ? { title: { contains: q.normalize("NFC"), mode: "insensitive" } } : {} },
+    createdAt: dateRange(filters.createdFrom, filters.createdTo),
+    updatedAt: dateRange(filters.updatedFrom, filters.updatedTo),
+    workingRevision: { is: {
+      ...(search ? { OR: [{ title: contains }, { author: contains }, { content: contains }, { excerpt: contains }] } : {}),
+      regionIds: regionId ? { has: regionId } : undefined,
+      communityIds: communityId ? { has: communityId } : undefined,
+      categoryIds: categoryId ? { has: categoryId } : undefined,
+    } },
+  };
+  const where: Prisma.ArticleWhereInput = {
+    AND: [scope, { workingRevision: { is: { state, id: { gt: 0 } } } }],
+  };
+  const order: Record<typeof sort, Prisma.ArticleOrderByWithRelationInput> = {
+    updated: { updatedAt: "desc" }, created: { createdAt: "desc" }, oldest: { createdAt: "asc" },
+    title: { workingRevision: { title: "asc" } },
   };
   const size = 30;
-  const [rows, counts] = await Promise.all([
+  const [rows, counts, total, staff] = await Promise.all([
     prisma.article.findMany({
-      where: state ? { AND: [scope, { workingRevision: { is: { state } } }] } : scope,
-      include: { workingRevision: true },
-      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      where, include: storyScopeInclude,
+      orderBy: [order[sort], { id: "desc" }],
       take: size + 1,
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      ...(cursor ? { cursor: { id: cursor, ...where }, skip: 1 } : { skip: (page - 1) * size }),
     }),
     prisma.articleRevision.groupBy({ by: ["state"], where: { workingFor: { is: scope } }, _count: true }),
+    prisma.article.count({ where }),
+    prisma.user.findMany({
+      where: { storyWork: { some: { endedAt: null, article: { deletedAt: scope.deletedAt, AND: [storyAccessWhere(actor)] } } } },
+      select: { id: true, name: true }, orderBy: { id: "asc" },
+    }),
   ]);
-  const page = rows.slice(0, size);
   return {
-    data: page.map((a) => ({
-      id: a.id,
-      title: a.workingRevision!.title,
-      state: a.workingRevision!.state,
-      publication: a.publication,
-      author: a.workingRevision!.author,
-      updatedAt: a.updatedAt,
+    staff,
+    data: rows.slice(0, size).map((a) => ({
+      id: a.id, slug: a.slug, title: a.workingRevision!.title, state: a.workingRevision!.state,
+      publication: a.publication, author: a.workingRevision!.author, updatedAt: a.updatedAt,
+      version: a.version, deletedAt: a.deletedAt,
+      assignments: a.assignments,
+      needsOwner: a.assignments.some((x) => x.user.status !== "ACTIVE"),
+      allowedActions: STAFF_ACTIONS.filter((permission) => can(actor, permission, storyResource(a)).allowed),
     })),
+    total, page, limit: size,
     counts: Object.fromEntries(counts.map((c) => [c.state, c._count])),
-    nextCursor: rows.length > size ? String(page[page.length - 1].id) : null,
+    nextCursor: rows.length > size ? String(rows[size - 1].id) : null,
   };
 }
 
+export function storyEditionOptions(actor: UserActor) {
+  return prisma.edition.findMany({
+    where: { OR: [editionAccessWhere(actor), { articles: { some: { deletedAt: null, AND: [storyAccessWhere(actor)] } } }] },
+    select: { id: true, title: true }, orderBy: [{ startDate: "desc" }, { id: "desc" }],
+  });
+}
+
 async function loadForStaff(actor: UserActor, id: number) {
-  const article = await prisma.article.findUnique({
-    where: { id },
-    include: { workingRevision: true, pageLinks: { orderBy: { pageNumber: "asc" } } },
+  const article = await prisma.article.findFirst({
+    where: { id, AND: [storyAccessWhere(actor)] },
+    include: { ...storyScopeInclude, pageLinks: { orderBy: { pageNumber: "asc" } } },
   });
   if (!article) throw storyNotFound();
-  const decision = storyViewDecision(actor, article);
-  if (!decision.allowed) throw new ApiError("FORBIDDEN", decision.reason, decision.reasonHi);
-  return { article, resource: storyResource(article, article.workingRevision?.state) };
+  const resource = storyResource(article);
+  if (article.deletedAt && !can(actor, "draft.edit", resource).allowed && !can(actor, "article.purge", resource).allowed) throw storyNotFound();
+  return { article, resource };
+}
+
+export async function storyImpact(actor: UserActor, id: number) {
+  const { article } = await loadForStaff(actor, id);
+  const [revisions, annotations, references] = await Promise.all([
+    prisma.articleRevision.count({ where: { articleId: id } }),
+    prisma.revisionAnnotation.count({ where: { revision: { articleId: id } } }),
+    removalReferences(prisma, id),
+  ]);
+  const eligibleAt = purgeAfter(article.deletedAt);
+  return { revisions, annotations, ...references, pages: article.pageLinks.length, purgeAfter: eligibleAt,
+    retentionPending: !!eligibleAt && eligibleAt > clock.now(), assignments: article.assignments.length,
+    released: article.publication !== "UNRELEASED" || !!article.liveRevisionId || !!article.releasedAt || article.isPublished };
 }
 
 async function revisionViews(revisions: ArticleRevision[]) {
@@ -192,6 +252,12 @@ export async function adminGetArticle(actor: UserActor, id: number) {
   const { pageLinks, workingRevision, searchText, ...rest } = article;
   return {
     ...rest,
+    needsOwner: article.assignments.some((a) => a.user.status !== "ACTIVE"),
+    annotations: await prisma.revisionAnnotation.findMany({
+      where: { revision: { articleId: id } }, orderBy: { id: "desc" },
+      select: { id: true, revisionId: true, kind: true, state: true, field: true, quote: true, text: true,
+        replacement: true, blocking: true, createdAt: true, author: { select: { name: true } } },
+    }),
     working: working[0] ?? null,
     live: liveView[0] ?? null,
     pages: pageLinks.map(({ editionFileId, pageNumber, regions, verified }) => ({

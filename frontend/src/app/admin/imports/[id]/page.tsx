@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/toast";
 import { api, ApiError, errorMessage, getImageUrl } from "@/lib/api";
 import { isActive, itemName, itemStates, kinds, missingPhotos, pageStates, runStates, unsure } from "@/lib/desk";
-import { usePermissions } from "@/lib/use-permissions";
+import { allows } from "@/lib/workflow";
 import { useUnsaved } from "@/lib/use-unsaved";
 import type { Candidate, CandidateKind, Drafted, Run, RunPage } from "@/types/api";
 
@@ -22,7 +22,6 @@ type Problem = { candidateId: number; message: string; messageHi?: string };
 
 export default function ProofDeskPage() {
   const { id } = useParams<{ id: string }>();
-  const can = usePermissions();
   const toast = useToast();
   const [run, setRun] = useState<Run | null>(null);
   const [page, setPage] = useState<RunPage | null>(null);
@@ -70,6 +69,7 @@ export default function ProofDeskPage() {
 
   if (!run) return error ? <ErrorState message={error} onRetry={load} /> : <LoadingState />;
 
+  const can = (permission: string) => allows(run.allowedActions, permission);
   const shown = page?.pageNumber === pageNumber ? page : null;
   const items = shown?.candidates ?? [];
   const latest = picked ? items.find((c) => c.id === picked.id) : undefined;
@@ -78,7 +78,7 @@ export default function ProofDeskPage() {
   const [chip, stateText] = runStates[run.state];
   const stories = run.candidates.filter((c) => c.kind === "STORY" && c.state === "VERIFIED");
   const chosenStories = stories.filter((c) => !skipped.includes(c.id));
-  const drafted = run.candidates.filter((c) => c.state === "DRAFT_CREATED" && c.articleId);
+  const drafted = run.candidates.filter((c) => c.state === "DRAFT_CREATED" || c.state === "LINKED");
   const nameOf = (cid: number) => {
     const c = run.candidates.find((x) => x.id === cid);
     return c ? itemName(c) : String(cid);
@@ -154,7 +154,8 @@ export default function ProofDeskPage() {
         const res = await api.post<{ data: { drafts: Drafted[] } }>(`/api/imports/${run.id}/drafts`, {
           candidateIds: chosenStories.slice(0, 100).map((c) => c.id),
         });
-        toast({ message: `${res.data.drafts.length} ड्राफ़्ट बने` });
+        const created = res.data.drafts.filter((d) => d.created).length;
+        toast({ message: `${created} नए मसौदे, ${res.data.drafts.length - created} पहले से बने हैं।` });
         setMissing(res.data.drafts.filter((d) => d.missingImages > 0));
       } catch (err) {
         if (!(err instanceof ApiError) || !Array.isArray(err.details)) throw err;
@@ -348,6 +349,7 @@ export default function ProofDeskPage() {
           </h2>
           <p>ड्राफ़्ट प्रकाशित नहीं होते। हर खबर को संपादक में पूरा करके मंज़ूरी के लिए भेजना होगा।</p>
           {!stories.length && <p className="text-muted">अभी कोई सत्यापित खबर ड्राफ़्ट बनने के लिए बाकी नहीं है।</p>}
+          {stories.length > 0 && !can("draft.prepare") && <p>{run.deniedActions?.["draft.prepare"]}</p>}
           {can("draft.prepare") && !["QUEUED", "RUNNING", "FAILED", "CANCELLED"].includes(run.state) && stories.length > 0 && (
             <>
               <ul>
@@ -372,9 +374,9 @@ export default function ProofDeskPage() {
               <ul className="list-disc pl-5">
                 {missing.map((d) => (
                   <li key={d.candidateId}>
-                    <Link href={`/admin/articles/${d.articleId}`} className="underline">
+                    {d.articleId ? <Link href={`/admin/articles/${d.articleId}`} className="underline">
                       {nameOf(d.candidateId)}
-                    </Link>
+                    </Link> : nameOf(d.candidateId)}
                     : {d.missingImages}
                   </li>
                 ))}
@@ -397,9 +399,10 @@ export default function ProofDeskPage() {
             <ul className="flex flex-col gap-2">
               {drafted.map((c) => (
                 <li key={c.id}>
-                  <Link href={`/admin/articles/${c.articleId}`} className={buttonClass("link")}>
-                    ड्राफ़्ट खोलें: {itemName(c)}
-                  </Link>
+                  {c.state === "LINKED" && <p>मसौदा पहले से बना है।</p>}
+                  {c.articleId ? <Link href={`/admin/articles/${c.articleId}`} className={buttonClass("link")}>
+                    {itemName(c)} का मसौदा खोलें
+                  </Link> : <p>{itemName(c)} · मसौदा खोलने की अनुमति नहीं है।</p>}
                 </li>
               ))}
             </ul>

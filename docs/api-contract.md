@@ -37,6 +37,8 @@ These routes require an active staff session with MFA satisfied. Permissions in 
 | POST /users/:id/reset-mfa | user.manage | `{reason}`. Removes TOTP and recovery codes and revokes all sessions. Returns `{ok: true}`. |
 | POST /users/:id/revoke-sessions | user.manage | `{reason}`. Revokes all sessions. Returns `{ok: true}`. |
 | GET /users/:id/access-history?cursor= | user.manage | `{data: [{id,occurredAt,action,actorEmail,reason,diff}], nextCursor}`. User audit events, newest first, 50 per page. The cursor is opaque and null after the last page. |
+| GET /users/:id/work-transfer | user.manage and assignment rights on all affected work | `{data:{stories,editions,people:[{id,name}]}}`. Counts open work and lists active replacements eligible for every assignment. |
+| POST /users/:id/work-transfer | same | `{toUserId}` → `{data:{stories,editions}}`. Moves the assignments together, retaining roles, due dates and notes. If the replacement already has the same work, their assignment is kept. |
 
 Delegated managers cannot modify ADMINs or their own grants. To delegate a preset, they need every permission in it in the same or a wider scope. Revoking a DENY also requires authority to delegate the rights it blocks. An ADMIN account cannot use the staff route to reset its own MFA. The last active ADMIN is protected.
 
@@ -67,7 +69,10 @@ Private bucket keys: `editions/{editionId}/files/{fileId}/source.pdf`, `.../page
 |---|---|---|
 | POST /editions | edition.manage | `{title, startDate, endDate, year?, issueNo?, price?, description?}`; dates are required, `endDate` exclusive; overlap with another regular issue returns 409 unless `special: true` |
 | PATCH /editions/:id | edition.manage | same fields plus `expectedVersion`; replaces the old PUT; dates of a LIVE issue cannot change (withdraw first) |
-| GET /admin/editions, GET /admin/editions/:id | revision.view, or edition.manage / file.manage on your own issues | publication state, files, pages, blockers, allowedActions. `pages` and `blockers` describe `fileId`, the file awaiting approval (the newest usable one uploaded after the live file, else the live file); `liveFileId` is what readers get (null unless LIVE) |
+| GET /admin/editions, GET /admin/editions/:id | scoped edition access | Publication state, assignments, `needsOwner`, files, pages, blockers, `allowedActions` and Hindi `deniedActions`. Actions include `extraction.run`, `proof.work` and `draft.prepare`. `pages` and `blockers` describe `fileId`, the file awaiting approval (the newest usable one uploaded after the live file, else the live file); `liveFileId` is what readers get (null unless LIVE). |
+| GET /admin/editions/:id/assignment-options | edition.assign | `{data:[{id,name}]}` for active staff with the production rights on this issue. |
+| POST /editions/:id/assignments | edition.assign | `{userId,dueAt?,note?,expectedVersion}` → `{data:{id,version}}`. |
+| DELETE /editions/:id/assignments/:assignmentId | edition.assign | `{expectedVersion}`; ends the assignment and returns the issue ID and version. |
 | POST /editions/:id/files | file.manage | `{name, size, sha256?}` -> `{fileId, partSize, uploadedParts}`; max 500 MB; PDF only; same sha256 on the same issue returns the existing file, except a CANCELLED or REPLACED one, or one older than the live file (send the bytes again to roll back) |
 | PUT /edition-files/:id/parts/:n | file.manage | raw body, `partSize` is 5 MiB, streamed to storage multipart; resending a part is safe |
 | GET /edition-files/:id | file.manage | state, uploadedParts (part numbers), progress (0-100: share of pages whose text is read or that failed; at most 99 until READY), issues (code, severity, message, messageHi, page) |
@@ -83,6 +88,8 @@ Private bucket keys: `editions/{editionId}/files/{fileId}/source.pdf`, `.../page
 
 An `edition.prepare` job that dies leaves its file REJECTED with issue `PREPARE_FAILED`. A legacy edition with no `pdfUrl` and no released file is hidden from readers.
 
+Edition reads and private file previews require scoped `revision.view`, `edition.manage`, `file.manage`, `extraction.run`, `proof.work`, `draft.prepare` or `edition.assign`. An assigned story review grant is for story revisions. Production assignments cover the issue and its files, import runs and candidates, subject to each operation's permission. A production operator can still work on a legacy issue they created until it has an explicit assignment history. Staff without access to an issue get 404.
+
 `GET /editions/current` returns `{current, latest, isLate}` by issue dates in Asia/Kolkata. Legacy editions that already have `pdfUrl` are backfilled LIVE and keep using it.
 
 ## Directory uploads
@@ -92,13 +99,28 @@ An `edition.prepare` job that dies leaves its file REJECTED with issue `PREPARE_
 | Method and path | Permission | Notes |
 |---|---|---|
 | GET /articles?page=&limit=&skip=&take= | public | `{data, total, page, limit}`; `limit` and `take` are capped at 100 (use `total` to page); negative or non-numeric values are 400 |
-| POST /articles | draft.create | creates Article plus revision 1 as DRAFT; returns `{id, version, slug, revisionId, state, contentHash, publication}`; every story command returns the same shape. The slug never changes afterwards |
+| POST /articles | draft.create | Creates Article plus revision 1 as DRAFT. The usual story command result is `{id,version,slug,revisionId,state,contentHash,publication}`. |
 | PUT /articles/:id | draft.edit; publication.publish for `isHighlighted`, `score` | placement only: `{editionId?, pdfPageNumber?, standalone?, isHighlighted?, score?, expectedVersion?}`; also needs publication.correct to move a live story. Title, text, tags and `isPublished` are refused |
-| DELETE /articles/:id | draft.edit | only a story never published |
-| PUT /articles/:id/draft | draft.edit | autosave; `{title, excerpt, content, author, featuredImage, imageAlt, imageCredit, regionIds, communityIds, categoryIds, expectedVersion}`; if the working revision is not DRAFT or CHANGES_REQUESTED, a new DRAFT is made from it |
-| GET /admin/articles?state=&editionId=&q=&mine=&cursor= | revision.view; other staff see their own | the queue, with counts per state |
-| GET /admin/articles/:id | revision.view, or the creator | working and live revision, pages, blockers, allowedActions (permission names) |
+| DELETE /articles/:id | draft.edit | Moves a never-released story to the bin; accepts `{expectedVersion?}`. |
+| PUT /articles/:id/draft | draft.edit | Autosave; `{title,excerpt,content,author,featuredImage,imageAlt,imageCredit,imageCaption,regionIds,communityIds,categoryIds,expectedVersion}`. If the working revision is outside DRAFT and CHANGES_REQUESTED, saves to a new DRAFT. |
+| GET /admin/articles | revision.view on each row | `{data,staff,counts,total,page,limit,nextCursor}`. See filters below. |
+| GET /admin/articles/:id | revision.view | Working and live revisions, page links, assignments, `needsOwner`, annotations, blockers and `allowedActions`. |
 | GET /admin/articles/:id/revisions | revision.view | history with actor and time |
+| GET /admin/articles/:id/impact | revision.view | Counts of revisions, annotations, active assignments, page links and references from candidates, reader submissions and events, plus `released`, `purgeAfter` and `retentionPending`. |
+| GET /admin/articles/edition-options | scoped story or edition view | `{data:[{id,title}]}` for queue filtering. |
+| GET /admin/articles/assignment-options?ids= | article.assign | Comma-separated story IDs (1 to 30). Returns `{data:{AUTHOR,EDITOR,REVIEWER}}`, each a list of `{id,name}` eligible for the selected stories. |
+| POST /articles/:id/assignments | article.assign | `{userId,role,dueAt?,note?,expectedVersion}`. Roles are AUTHOR, EDITOR and REVIEWER. |
+| DELETE /articles/:id/assignments/:assignmentId | article.assign | `{expectedVersion}`; ends the assignment. |
+| GET /admin/articles/saved-filters | revision.view | This user's `{data:[{id,name,query}]}`. |
+| POST /admin/articles/saved-filters | revision.view | `{name,query}`; saves or replaces the named filter for this user. Filter keys are the queue's search, filter and sort parameters. |
+| DELETE /admin/articles/saved-filters/:id | revision.view | Removes this user's filter and returns `{data:{ok:true}}`. |
+| POST /articles/bulk | permission on each item | `{items:[{id,expectedVersion}],action}` (1 to 30 distinct stories). Action is `{kind:"assign",userId,role,dueAt?,note?}`, `{kind:"tag",regionIds?,communityIds?,categoryIds?}`, or `{kind:"submit"}`. Assign needs article.assign; tag adds to existing tags and needs article.classify and draft.edit; submit uses the usual review permissions. Results are `{data:[{id,ok,version?,error?}]}`. |
+| POST /articles/:id/annotations | revision.annotate | `{revisionId,expectedVersion,field,kind,quote?,text,replacement?,blocking?}`. Suggestions require a replacement, which may be empty. |
+| POST /articles/:id/annotations/:annotationId/decision | suggestion.resolve; draft.edit for ACCEPTED | `{expectedVersion,state}`. An OPEN comment can be RESOLVED. An OPEN suggestion can be ACCEPTED, REJECTED or RESOLVED. |
+| POST /articles/:id/duplicate | draft.edit | `{expectedVersion}`; copies the working content, tags and page links into a new private draft with a new ID and slug. |
+| POST /articles/:id/restore | draft.edit | `{expectedVersion}`; restores a story from the bin. |
+| POST /articles/:id/purge | article.purge and recent sign-in | `{expectedVersion,confirmation}`; type the current slug. Only never-released stories in the bin for 30 days with no candidate, submission or event references can be purged. Returns `{data:{ok:true}}` and records an audit event. |
+| POST /articles/:id/slug | publication.correct | `{expectedVersion,slug}`; reserves the old slug as an alias. Published aliases redirect to the current slug with 308. |
 | POST /articles/:id/restore-revision | draft.edit | `{revisionId}` copies into a new DRAFT |
 | POST /articles/:id/submit, /request-changes, /reject, /approve | draft.submit or approval.request; approval.grant | reason required for the middle two; approve stores the content hash |
 | POST /articles/:id/schedule, /unschedule | publication.schedule | `{publishAt, correctionNote?}`; note required if the story is live. The job re-checks permission, text and blockers; on failure the revision returns to APPROVED with `reason` |
@@ -106,10 +128,14 @@ An `edition.prepare` job that dies leaves its file REJECTED with issue `PREPARE_
 | POST /articles/:id/withdraw | publication.withdraw | `{reason}` |
 | POST /articles/:id/publish-now | approval.grant and publication.publish | solo owner: submit, approve and release in one transaction, each step audited |
 | PUT /articles/:id/pages | article.classify | `{links: [{editionFileId, pageNumber, regions?: [{x,y,w,h}]}]}`; 0..1 page fractions; needs publication.correct if live. Releasing a replacement file marks old links unverified |
-| GET /media/:name | public while a live story shows it; else media.upload, revision.view, or signed in (second factor done) and able to open a story with a revision that uses it (its creator, or revision.view on it, as GET /admin/articles/:id) | uploaded story pictures; 404 otherwise; `private, no-store` unless live |
+| GET /media/:name | Public while a live story shows it; otherwise scoped access to a story that uses it, or the uploader for a still-unattached picture | Checks access before opening the object, including for HEAD, Range and conditional requests. 404 for an inaccessible picture; `private, no-store` for previews. |
 | POST /upload/image | media.upload | JPEG, PNG or WebP up to 15 MB; re-encoded to WebP, metadata stripped; returns `{url: "/api/media/{uuid}.webp"}` |
 
-`expectedVersion` is required on draft save and optional on other story commands. There is no assignment model yet: a story's creator is its assignee. Public reads use only the live revision of a LIVE article. Withdrawn articles return 410 with no title or text. HTML is sanitised on write and again on render. A page link to an unreleased issue is omitted from public responses. Blockers (no title, no body, missing alt text, unverified page link) are returned as `[{code, message, messageHi}]` and stop approval.
+Queue filters are `q` (working title, author, body or summary), `state`, `mine=true`, `assignee`, `editionId`, `categoryId`, `communityId`, `regionId`, `createdFrom`, `createdTo`, `updatedFrom`, `updatedTo`, `sort=updated|created|oldest|title`, `page` or `cursor`, and `bin=true`. Dates are ISO datetimes with inclusive starts and exclusive ends. Pages hold up to 30 results. Counts apply the other filters and access scope across the queue. The creator is associated with their own draft, and additional access requires a matching role and scope. Assignment rows for inactive staff remain visible to authorized staff with `needsOwner`.
+
+Annotation fields are `title,excerpt,content,author,imageAlt,imageCredit,imageCaption`. Acceptance uses the normal versioned draft save. A missing or ambiguous quote, changed whole field, or superseded base revision returns 409. An open blocking suggestion stops approval with an `OPEN_SUGGESTIONS` blocker containing `count`. Review notes and assignments are staff-only.
+
+The public list reads the released copy, including legacy rows marked published without revision pointers. Captions follow the live revision and change on release of a correction. Withdrawal returns HTTP 410 on the website and API without the title or text. HTML is sanitised on write and again on render. A page link to an unreleased issue is omitted from public responses. Other approval blockers cover missing title, missing body, missing alt text and unverified page links, with `code,message,messageHi`.
 
 ## Search
 `GET /search?q=&type=story|issue|page&from=&to=&category=&community=&region=&sort=relevance|latest&cursor=` returns `{data:[{type, title, snippet, matches, url, date, editionLabel?, pageNumber?}], nextCursor}`. `matches` is `[[start, end]]` into `snippet`. `category`, `community` and `region` are slugs and limit results to stories.
@@ -121,7 +147,7 @@ Claim: `SELECT ... FOR UPDATE SKIP LOCKED` on QUEUED jobs whose `runAfter` has p
 - The worker DB login writes only to `Job`, `EditionFile` (state, checks), `EditionPage`, `ImportRun`, `ImportPage`, `Candidate`, `CandidateBlock`.
 
 ## Extraction and proof desk (M4)
-All routes need a signed-in staff session (MFA done), answer `{data}` with `Cache-Control: private, no-store`, and are scoped to the issue: a production operator only on issues they created. All writes accept `Idempotency-Key`.
+All routes need a signed-in staff session (MFA done), answer `{data}` with `Cache-Control: private, no-store`, and are scoped to the issue. A production operator can work on assigned issues. All writes accept `Idempotency-Key`.
 
 | Method and path | Permission | Body |
 |---|---|---|
@@ -162,14 +188,13 @@ Drafts       {runId, state, drafts: [{candidateId, articleId, slug, created, mis
 - `expectedVersion` is required on every candidate write; a mismatch is 409 CONFLICT with `details.currentVersion`. A move the state table does not allow is 409 ILLEGAL_TRANSITION. Nothing on a CANCELLED run can change (409 BLOCKED).
 - PATCH only while NEEDS_REVIEW: reopen a VERIFIED or EXCLUDED item first. Changed block text gets `source: MANUAL`. A blank `title` or `byline` clears it. Changing a block's text does not change `title`.
 - Exclude stores the reason as a flag `EXCLUDED_BY_STAFF`; reopen removes that flag.
-- Split: `blockIds` is some, not all, of the item's blocks. Each part takes its title and byline from its own headline and byline blocks. Merge: blocks follow the order listed; kinds that differ become UNCERTAIN. Split and merge results are NEEDS_REVIEW, and `sourceIds` names the originals.
+- Split: `blockIds` is some, not all, of the item's blocks. The first part retains any hand-entered title and byline. The parts otherwise take titles and bylines from their own blocks. Merge: blocks follow the order listed; kinds that differ become UNCERTAIN. Split and merge results are NEEDS_REVIEW, and `sourceIds` names the originals.
 - Drafts: each id must be a VERIFIED STORY, or nothing is made: 409 BLOCKED with `details: [{candidateId, code: NOT_VERIFIED|NOT_A_STORY, message, messageHi}]`. An id already drafted returns its article with `created: false`. Makes a DRAFT article (body from BODY and CAPTION blocks, summary from DECK, headline and byline from the candidate, nothing else filled in) with page links and regions. Never submits or publishes. The run must be REVIEW_READY, PARTIAL or COMPLETED; it becomes COMPLETED when a REVIEW_READY run has nothing left to review and no verified story undrafted.
-- A new run is separate: it never changes another run's candidates.
-- Drafts take the story's `IMAGE` blocks' crops in block order: the first becomes `featuredImage`, the rest are `<img>` after the body text, each followed by the `CAPTION` block printed after it (the main picture's caption stays in the text: there is no caption field). Alt text is left empty, so `MISSING_ALT` blocks release until staff write it. `missingImages` counts pictures that could not be brought (0 when `created` is false).
+- A new run keeps its own candidates. A verified candidate matches an earlier draft by issue, printed page and normalized headline and body fingerprint. It becomes LINKED and returns `created:false`. The article ID and slug are null unless the caller may open the draft.
+- Drafts take the story's `IMAGE` crops in block order. The first becomes `featuredImage` and its following printed caption becomes `imageCaption`. Other cropped pictures are added after the body with their following captions. Alt text is left empty, so `MISSING_ALT` blocks release until staff write it. `missingImages` counts pictures that could not be brought (0 when `created` is false).
 
 ### Known gaps
-- A second run on the same file can draft a story that an earlier run already drafted.
-- LINKED (attach a candidate to an existing article) has no route yet.
+- Manual linking of a candidate to a different existing article has no route yet.
 
 ## Reader submissions
 

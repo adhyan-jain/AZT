@@ -2,25 +2,29 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import Assignments, { type AssignmentWrite } from "@/components/admin/assignments";
+import StoryMaintenance from "@/components/admin/story-maintenance";
+import StoryReview from "@/components/admin/story-review";
 import ActionDialog, { type Ask } from "@/components/admin/action-dialog";
 import PageLinks from "@/components/admin/page-links";
-import { ErrorState, LoadingState, Notice, PageHeader } from "@/components/admin/page-parts";
+import { ErrorState, LoadingState, NoAccess, Notice, PageHeader } from "@/components/admin/page-parts";
 import RichText from "@/components/admin/rich-text";
 import TagPicker, { type TaxonomyOption } from "@/components/TagPicker";
 import { Button, buttonClass } from "@/components/ui/button";
 import { StatusChip, type Status } from "@/components/ui/chip";
 import { Field, Input, Textarea } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/toast";
-import { api, ApiError, errorMessage, getImageUrl, uploadFile } from "@/lib/api";
+import { api, ApiError, errorMessage, errorStatus, getImageUrl, uploadFile } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { formatDateTime } from "@/lib/issues";
 import { articleHtml } from "@/lib/sanitize";
 import { stateChip } from "@/lib/state-chip";
 import { toHtml } from "@/lib/text";
 import { useUnsaved } from "@/lib/use-unsaved";
-import { storyActions, type StoryAction } from "@/lib/workflow";
+import { allows, storyActions, type StoryAction } from "@/lib/workflow";
 import type { AdminArticle, Draft, Id, Revision } from "@/types/api";
 
-const blank: Draft = { title: "", excerpt: "", content: "", author: "", featuredImage: "", imageAlt: "", imageCredit: "", regionIds: [], communityIds: [], categoryIds: [] };
+const blank: Draft = { title: "", excerpt: "", content: "", author: "", featuredImage: "", imageAlt: "", imageCredit: "", imageCaption: "", regionIds: [], communityIds: [], categoryIds: [] };
 
 const toDraft = (r: Revision): Draft => {
   const d = Object.fromEntries(Object.keys(blank).map((k) => [k, r[k as keyof Draft] ?? blank[k as keyof Draft]])) as Draft;
@@ -39,11 +43,13 @@ const saveText: Record<SaveState, string> = {
 
 export default function StoryEditor({ articleId }: { articleId?: string }) {
   const toast = useToast();
+  const { access, user } = useAuth();
   const [meta, setMeta] = useState<AdminArticle | null>(null);
   const [draft, setDraft] = useState<Draft>(blank);
   const [save, setSave] = useState<SaveState>("saved");
   const [saveError, setSaveError] = useState("");
   const [loadError, setLoadError] = useState("");
+  const [forbidden, setForbidden] = useState(false);
   const [loading, setLoading] = useState(!!articleId);
   const [theirs, setTheirs] = useState<AdminArticle | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -68,7 +74,9 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
       setGeneration((g) => g + 1);
       setSave("saved");
       setLoadError("");
+      setForbidden(false);
     } catch (err) {
+      setForbidden(errorStatus(err) === 403);
       setLoadError(errorMessage(err, "खबर लोड नहीं हो सकी।"));
     }
     setLoading(false);
@@ -104,7 +112,7 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
             const { data } = await api.post<{ data: { id: Id; version: number } }>("/api/articles", c.draft, { stay: true });
             c.id = data.id;
             c.version = data.version;
-            window.history.replaceState(null, "", `/admin/articles/${data.id}`);
+            window.history.replaceState(window.history.state, "", `/admin/articles/${data.id}`);
           } else {
             const res = await api.put<{ data?: { version?: number } }>(`/api/articles/${c.id}/draft`, { ...c.draft, expectedVersion: c.version }, { stay: true });
             c.version = res.data?.version ?? (await fetchMeta()).version;
@@ -150,13 +158,20 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
 
   useUnsaved(save !== "saved");
 
+  if (forbidden) return <NoAccess />;
   if (loading) return <LoadingState />;
   if (loadError && !meta) return <ErrorState message={loadError} onRetry={load} />;
 
   const working = meta?.working;
   const live = meta?.publication === "LIVE";
   const blockers = meta?.blockers ?? [];
-  const actions = meta && working ? storyActions(working.state, meta.publication, meta.allowedActions) : [];
+  const can = (permission: string) => allows(meta?.allowedActions, permission);
+  const editable = !meta || (!meta.deletedAt && can("draft.edit"));
+  const canUpload = user?.role === "ADMIN" || access.permissions.includes("media.upload");
+  const actions = meta && !meta.deletedAt && working
+    ? storyActions(working.state, meta.publication, meta.allowedActions)
+      .filter((action) => action !== "schedule" || !live || can("publication.correct"))
+    : [];
 
   async function act(path: string, body: (fresh: AdminArticle) => unknown, done: string) {
     setBusy(true);
@@ -168,7 +183,7 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
           s.current.conflict = true;
           setSave("conflict");
         } else {
-          await api.post(`/api/articles/${fresh.id}/${path}`, body(fresh));
+          await api.post(`/api/articles/${fresh.id}/${path}`, { ...(body(fresh) as object), expectedVersion: fresh.version });
           toast({ message: done });
           await load();
         }
@@ -178,6 +193,19 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
     }
     setBusy(false);
   }
+
+  const writeDesk: AssignmentWrite = async (path, data, method = "post") => {
+    if (busy) throw new ApiError("एक काम अभी चल रहा है।", 409);
+    setBusy(true);
+    try {
+      if (!await flush()) throw new ApiError("पहले अपने बदलाव सहेजें।", 409);
+      await api[method](path, { ...data, expectedVersion: s.current.version });
+      toast({ message: "बदलाव सहेज दिया गया।" });
+      if (!path.endsWith("/purge")) await load();
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const reason = (title: string, text: string, confirm: string, path: string, done: string) =>
     setAsk({ title, text, confirm, field: { label: "वजह", type: "text" }, run: (r) => void act(path, () => ({ reason: r }), done) });
@@ -238,7 +266,7 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
     try {
       const featuredImage = await uploadFile("image", file);
       // The description and credit belong to the picture being replaced.
-      change(s.current.draft.featuredImage ? { featuredImage, imageAlt: "", imageCredit: "" } : { featuredImage });
+      change(s.current.draft.featuredImage ? { featuredImage, imageAlt: "", imageCredit: "", imageCaption: "" } : { featuredImage });
     } catch (err) {
       toast({ message: errorMessage(err, "तस्वीर अपलोड नहीं हो सकी।") });
     }
@@ -261,9 +289,9 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
   return (
     <>
       <PageHeader title={meta ? "खबर" : "नई खबर"}>
-        <p role="status" className="self-center text-meta font-semibold">
+        {editable && <p role="status" className="self-center text-meta font-semibold">
           {saveText[save]}
-        </p>
+        </p>}
         <StatusChip status={chip}>{chipText}</StatusChip>
         {meta && (
           <Link href={`/admin/articles/${meta.id}/revisions`} className={buttonClass("secondary")}>
@@ -324,24 +352,26 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
       )}
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <div className="flex min-w-0 flex-col gap-6">
+        {editable ? <div className="flex min-w-0 flex-col gap-6">
+          <fieldset disabled={busy} className="flex min-w-0 flex-col gap-6">
           <Field label="शीर्षक" help={draft.title ? `${[...draft.title].length} अक्षर` : "शीर्षक लिखते ही मसौदा अपने आप सहेजने लगेगा।"}>
             {(p) => <Textarea {...p} rows={2} value={draft.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, " ") })} className="font-heading text-headline-story" />}
           </Field>
-          <RichText key={generation} label="खबर" value={draft.content} onChange={(content) => change({ content })} />
+          <RichText key={generation} label="खबर" value={draft.content} editable={!busy} canUpload={canUpload} onChange={(content) => change({ content })} />
           <Field label="सारांश">{(p) => <Textarea {...p} rows={3} value={draft.excerpt} onChange={(e) => change({ excerpt: e.target.value })} />}</Field>
           <Field label="लेखक">{(p) => <Input {...p} value={draft.author} onChange={(e) => change({ author: e.target.value })} />}</Field>
 
-          <Field label="मुख्य तस्वीर" help="JPEG, PNG या WebP, 15 MB तक।">
+          {canUpload && <Field label="मुख्य तस्वीर" help="JPEG, PNG या WebP, 15 MB तक।">
             {(p) => <Input {...p} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(e) => e.target.files?.[0] && void cover(e.target.files[0])} />}
-          </Field>
+          </Field>}
           {draft.featuredImage && (
             <div className="flex flex-col gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element -- storage host is deployment config */}
               <img src={getImageUrl(draft.featuredImage)} alt={draft.imageAlt} className="max-h-60 self-start border border-border-dark" />
               <Field label="तस्वीर का विवरण">{(p) => <Input {...p} value={draft.imageAlt} onChange={(e) => change({ imageAlt: e.target.value })} />}</Field>
+              <Field label="तस्वीर का कैप्शन">{(p) => <Input {...p} maxLength={500} value={draft.imageCaption} onChange={(e) => change({ imageCaption: e.target.value })} />}</Field>
               <Field label="तस्वीर किसकी है">{(p) => <Input {...p} value={draft.imageCredit} onChange={(e) => change({ imageCredit: e.target.value })} />}</Field>
-              <Button variant="text" className="self-start" onClick={() => change({ featuredImage: "", imageAlt: "", imageCredit: "" })}>
+              <Button variant="text" className="self-start" onClick={() => change({ featuredImage: "", imageAlt: "", imageCredit: "", imageCaption: "" })}>
                 तस्वीर हटाएँ
               </Button>
             </div>
@@ -351,20 +381,51 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
           {tags("इलाका", "regions", "regionIds")}
           {tags("विषय", "categories", "categoryIds")}
 
-          {meta && <PageLinks articleId={meta.id} links={meta.pages ?? []} onSaved={() => void fetchMeta().then((m) => { s.current.version = m.version; setMeta(m); })} />}
-        </div>
+          </fieldset>
+          {meta && can("article.classify") && (!live || can("publication.correct")) && (
+            <PageLinks articleId={meta.id} links={meta.pages ?? []} save={async (path, data) => {
+              setBusy(true);
+              try {
+                if (!await flush()) throw new ApiError("पहले मसौदा सहेजें।", 409);
+                await api.put(path, { ...data, expectedVersion: s.current.version });
+                await load();
+              } finally { setBusy(false); }
+            }} />
+          )}
+        </div> : (
+          <article className="min-w-0 break-words">
+            <h2 className="font-heading text-headline-story">{draft.title}</h2>
+            {draft.excerpt && <p>{draft.excerpt}</p>}
+            {draft.author && <p className="text-meta">{draft.author}</p>}
+            {draft.featuredImage && <figure>
+              {/* eslint-disable-next-line @next/next/no-img-element -- served by the media API */}
+              <img src={getImageUrl(draft.featuredImage)} alt={draft.imageAlt} className="max-h-60" />
+              {(draft.imageCaption || draft.imageCredit) && <figcaption>{draft.imageCaption} {draft.imageCredit}</figcaption>}
+            </figure>}
+            <div className="article-content" dangerouslySetInnerHTML={{ __html: articleHtml(draft.content) }} />
+          </article>
+        )}
 
-        <aside aria-label="झलक" className="min-w-0">
+        {editable && <aside aria-label="झलक" className="min-w-0">
           <p className="mb-1.5 font-bold">मोबाइल पर ऐसी दिखेगी</p>
           <div className="break-words border border-border-dark p-4">
             <p className="font-heading text-headline-story">{draft.title || "शीर्षक यहाँ दिखेगा"}</p>
             <div className="article-content mt-2" dangerouslySetInnerHTML={{ __html: articleHtml(draft.content) }} />
           </div>
-        </aside>
+        </aside>}
       </div>
 
+      {meta && <>
+        {!meta.deletedAt && (
+          <>
+            <Assignments id={meta.id} kind="articles" assignments={meta.assignments ?? []} edit={can("article.assign")} write={writeDesk} />
+            {working && <StoryReview article={meta} write={writeDesk} />}
+          </>
+        )}
+        <StoryMaintenance article={meta} disabled={busy || save !== "saved"} write={writeDesk} />
+      </>}
       <div className="mt-8 flex flex-col gap-4 border-t-2 border-charcoal pt-4">
-        {blockers.length > 0 && (
+        {!meta?.deletedAt && blockers.length > 0 && (
           <Notice tone="warning">
             <p className="font-bold">मंज़ूरी से पहले ठीक करें:</p>
             <ul className="list-disc pl-5">

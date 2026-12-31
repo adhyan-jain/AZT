@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Newspaper } from "lucide-react";
 import Link from "next/link";
-import { notFound, unstable_rethrow } from "next/navigation";
+import { notFound, permanentRedirect, unstable_rethrow } from "next/navigation";
 import { Breadcrumb, SectionTitle } from "@/components/azt/heading";
 import { EmptyState } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
@@ -13,6 +13,7 @@ import { loadArticles } from "@/lib/content";
 import { formatDate, issueRange } from "@/lib/issues";
 import { correction, site } from "@/lib/nav";
 import { articleHtml } from "@/lib/sanitize";
+import { moreStories, withdrawnText, withdrawnTitle } from "@/lib/withdrawn-story";
 import { Article } from "@/types";
 import ShareActions from "./ShareActions";
 
@@ -34,7 +35,7 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
   const { slug } = await params;
   const article = await loadArticle(slug);
   // Nothing about a withdrawn story goes into the page head.
-  if (article === "withdrawn") return { title: "खबर हटा ली गई है", robots: { index: false } };
+  if (article === "withdrawn") return { title: withdrawnTitle, robots: { index: false } };
   if (typeof article === "string") return { title: "खबर नहीं मिली" };
 
   return {
@@ -73,15 +74,16 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
   if (article === "withdrawn") {
     return (
       <div className="page-wrap py-10">
-        <EmptyState as="h1" title="यह खबर हटा ली गई है" text="प्रकाशक ने इसे वेबसाइट से हटा दिया है।">
+        <EmptyState as="h1" title={withdrawnTitle} text={withdrawnText}>
           <Link href="/articles" className={buttonClass()}>
-            दूसरी खबरें पढ़ें
+            {moreStories}
           </Link>
         </EmptyState>
       </div>
     );
   }
 
+  if (article.slug !== decodeURIComponent(slug)) permanentRedirect(`/articles/${encodeURIComponent(article.slug)}`);
   const linked = article.pages?.[0];
   const printHref = linked
     ? `/digital-paper/${linked.editionSlug}?page=${linked.pageNumber}`
@@ -157,7 +159,10 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
             <figure className="mb-4">
               {/* eslint-disable-next-line @next/next/no-img-element -- storage host is deployment config */}
               <img src={getImageUrl(article.featuredImage)} alt={article.imageAlt ?? ""} width={1360} height={765} className="aspect-video w-full bg-cream-dark object-cover" />
-              {article.imageCredit && <figcaption className="mt-1 text-meta text-muted">तस्वीर: {article.imageCredit}</figcaption>}
+              {(article.imageCaption || article.imageCredit) && <figcaption className="mt-1 text-meta text-muted">
+                {article.imageCaption && <span className="block">{article.imageCaption}</span>}
+                {article.imageCredit && <span className="block">तस्वीर: {article.imageCredit}</span>}
+              </figcaption>}
             </figure>
           )}
 

@@ -2,7 +2,7 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import type { CandidateBlock } from "@/generated/prisma/client";
 import prisma from "@/utils/prisma";
 import { s3Bucket as Bucket, s3Client } from "@/lib/s3";
-import { issueResource } from "@/modules/issues/model";
+import { issueAssignments, issueResource } from "@/modules/issues/model";
 import { deleteImage, MAX_IMAGE_BYTES, newImageName, putImage, toWebp } from "@/modules/media/store";
 import { can, UserActor } from "@/policy";
 
@@ -43,12 +43,12 @@ export async function copyPhotos(actor: UserActor, runId: number, candidateIds: 
   const copies = new Map<number, string>();
   const run = await prisma.importRun.findUnique({
     where: { id: runId },
-    select: { editionFile: { select: { edition: true } } },
+    select: { editionFile: { select: { edition: { include: { assignments: issueAssignments } } } } },
   });
   if (!run || !can(actor, "draft.prepare", issueResource(run.editionFile.edition)).allowed) return copies;
 
   const candidates = await prisma.candidate.findMany({
-    where: { runId, id: { in: candidateIds }, kind: "STORY", state: { in: ["VERIFIED", "DRAFT_CREATED"] } },
+    where: { runId, id: { in: candidateIds }, kind: "STORY", state: { in: ["VERIFIED", "DRAFT_CREATED", "LINKED"] } },
     select: { articleId: true, blocks: { where: { role: "IMAGE" }, orderBy: [{ order: "asc" }, { id: "asc" }] } },
   });
   const drafted = await prisma.article.findMany({

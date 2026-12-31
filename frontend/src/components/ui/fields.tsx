@@ -96,7 +96,7 @@ export function Select({
   );
 }
 
-export function Checkbox({ label, ...props }: C.CheckboxProps & { label: string }) {
+export function Checkbox({ label, ...props }: C.CheckboxProps & { label: ReactNode }) {
   const id = useId();
   return (
     <div className="flex min-h-11 items-center gap-3">

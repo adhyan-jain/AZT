@@ -1,16 +1,20 @@
 import express, { Request, Router } from "express";
 import { asyncHandler } from "@/lib/http";
+import { changeEditionAssignment } from "@/modules/stories/assignments";
+import { limitRequests } from "@/lib/rateLimit";
 import { commandContext } from "@/lib/command";
-import { authenticate, canSeeUnpublished, optionalAuthenticate, requireStaff } from "@/middleware/auth";
+import { authenticate, optionalAuthenticate, requireStaff } from "@/middleware/auth";
 import { idParam } from "@/modules/auth/schemas";
 import prisma from "@/utils/prisma";
 import * as commands from "./commands";
 import * as files from "./files";
 import * as queries from "./queries";
 import { Asset, sendAsset, sendFileAsset } from "./assets";
-import { issueNotFound } from "./model";
+import { canViewIssue, issueAssignments, issueNotFound } from "./model";
 import { fileImports } from "@/modules/extraction/routes";
 import { withoutInternals } from "@/modules/stories/queries";
+import { storyAccessWhere } from "@/modules/stories/access";
+import { publicStoryWhere } from "@/modules/stories/model";
 import { PART_BYTES } from "./schemas";
 
 const staff = [authenticate, requireStaff];
@@ -26,19 +30,20 @@ editionsRouter.get(
   "/:slug",
   optionalAuthenticate,
   asyncHandler(async (req, res) => {
-    const staffView = canSeeUnpublished(req);
+    const viewer = req.auth?.actor;
     const edition = await prisma.edition.findUnique({
       where: { slug: req.params.slug as string },
-      include: {
-        // Unpublished articles are for the editorial view only.
-        articles:
-          staffView && req.query.includeUnpublished === "true" ? true : { where: { isPublished: true } },
-      },
+      include: { assignments: issueAssignments },
     });
-    if (!edition || (edition.publication !== "LIVE" && !staffView)) throw issueNotFound();
-    const pages = await queries.issuePages(edition.liveFileId);
-    const articles = edition.articles.map(withoutInternals);
-    res.json({ data: { ...queries.publicIssue(edition, pages.length), pages, articles } });
+    if (!edition || (edition.publication !== "LIVE" && (!viewer || !canViewIssue(viewer, edition)))) throw issueNotFound();
+    const filter = viewer && req.query.includeUnpublished === "true"
+      ? { deletedAt: null, OR: [publicStoryWhere, storyAccessWhere(viewer)] }
+      : publicStoryWhere;
+    const [pages, articles] = await Promise.all([
+      queries.issuePages(edition.liveFileId),
+      prisma.article.findMany({ where: { editionId: edition.id, ...filter } }),
+    ]);
+    res.json({ data: { ...queries.publicIssue(edition, pages.length), pages, articles: articles.map(withoutInternals) } });
   }),
 );
 
@@ -60,24 +65,31 @@ editionsRouter.post(
   "/",
   staff,
   asyncHandler(async (req, res) =>
-    res.status(201).json({ data: await commands.createIssue(actor(req), req.body, commandContext(req)) }),
+    res.status(201).json({ data: await commands.createIssue(req.auth!, req.body, commandContext(req)) }),
   ),
 );
 
 const command = (run: (req: Request) => Promise<unknown>) =>
   asyncHandler(async (req, res) => res.json({ data: await run(req) }));
 
-editionsRouter.patch("/:id", staff, command((req) => commands.updateIssue(actor(req), id(req), req.body, commandContext(req))));
-editionsRouter.delete("/:id", staff, command((req) => commands.deleteIssue(actor(req), id(req), commandContext(req))));
-editionsRouter.post("/:id/cover", staff, command((req) => commands.setCover(actor(req), id(req), req.body, commandContext(req))));
-editionsRouter.post("/:id/approve", staff, command((req) => commands.approveIssue(actor(req), id(req), req.body, commandContext(req))));
-editionsRouter.post("/:id/release", staff, command((req) => commands.releaseIssue(actor(req), id(req), req.body, commandContext(req))));
-editionsRouter.post("/:id/withdraw", staff, command((req) => commands.withdrawIssue(actor(req), id(req), req.body, commandContext(req))));
+const assignmentLimit = limitRequests("edition-assignments", 60);
+editionsRouter.post("/:id/assignments", staff, assignmentLimit,
+  command((req) => changeEditionAssignment(req.auth!, id(req), null, req.body, commandContext(req))),
+);
+editionsRouter.delete("/:id/assignments/:assignmentId", staff, assignmentLimit,
+  command((req) => changeEditionAssignment(req.auth!, id(req), idParam.parse(req.params.assignmentId), req.body, commandContext(req))),
+);
+editionsRouter.patch("/:id", staff, command((req) => commands.updateIssue(req.auth!, id(req), req.body, commandContext(req))));
+editionsRouter.delete("/:id", staff, command((req) => commands.deleteIssue(req.auth!, id(req), commandContext(req))));
+editionsRouter.post("/:id/cover", staff, command((req) => commands.setCover(req.auth!, id(req), req.body, commandContext(req))));
+editionsRouter.post("/:id/approve", staff, command((req) => commands.approveIssue(req.auth!, id(req), req.body, commandContext(req))));
+editionsRouter.post("/:id/release", staff, command((req) => commands.releaseIssue(req.auth!, id(req), req.body, commandContext(req))));
+editionsRouter.post("/:id/withdraw", staff, command((req) => commands.withdrawIssue(req.auth!, id(req), req.body, commandContext(req))));
 editionsRouter.post(
   "/:id/files",
   staff,
   asyncHandler(async (req, res) =>
-    res.status(201).json({ data: await files.createFile(actor(req), id(req), req.body, commandContext(req)) }),
+    res.status(201).json({ data: await files.createFile(req.auth!, id(req), req.body, commandContext(req)) }),
   ),
 );
 
@@ -98,8 +110,8 @@ for (const kind of ["preview", "thumb"] as const) {
 editionFilesRouter.put(
   "/:id/parts/:n",
   express.raw({ type: () => true, limit: PART_BYTES }),
-  command((req) => files.putPart(actor(req), id(req), idParam.parse(req.params.n), req.body, commandContext(req))),
+  command((req) => files.putPart(req.auth!, id(req), idParam.parse(req.params.n), req.body, commandContext(req))),
 );
-editionFilesRouter.post("/:id/complete", command((req) => files.completeFile(actor(req), id(req), commandContext(req))));
-editionFilesRouter.post("/:id/cancel", command((req) => files.cancelFile(actor(req), id(req), commandContext(req))));
-editionFilesRouter.post("/:id/retry", command((req) => files.retryFile(actor(req), id(req), commandContext(req))));
+editionFilesRouter.post("/:id/complete", command((req) => files.completeFile(req.auth!, id(req), commandContext(req))));
+editionFilesRouter.post("/:id/cancel", command((req) => files.cancelFile(req.auth!, id(req), commandContext(req))));
+editionFilesRouter.post("/:id/retry", command((req) => files.retryFile(req.auth!, id(req), commandContext(req))));

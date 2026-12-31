@@ -1,5 +1,7 @@
 import { Request, Router } from "express";
 import { asyncHandler } from "@/lib/http";
+import { limitRequests } from "@/lib/rateLimit";
+import { transferOptions, transferWork } from "@/modules/stories/assignments";
 import { commandContext } from "@/lib/command";
 import { authenticate, requireStaff } from "@/middleware/auth";
 import { idParam } from "@/modules/auth/schemas";
@@ -19,6 +21,11 @@ router.get("/invitations", send((req) => queries.listInvitations(req.auth!.actor
 router.get("/:id/access-history", asyncHandler(async (req, res) =>
   res.json(await queries.accessHistory(req.auth!.actor, id(req), req.query.cursor)),
 ));
+
+router.get("/:id/work-transfer", send((req) => transferOptions(req.auth!.actor, id(req))));
+router.post("/:id/work-transfer", limitRequests("work-transfer", 30),
+  send((req) => transferWork(req.auth!, id(req), req.body, commandContext(req))),
+);
 
 router.put("/role", send((req) => commands.setUserRole(req.auth!, req.body, commandContext(req))));
 router.put("/status", send((req) => commands.setUserStatus(req.auth!, req.body, commandContext(req))));

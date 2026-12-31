@@ -14,7 +14,8 @@ import { s3Bucket, s3Client } from "../src/lib/s3";
 import * as issues from "../src/modules/issues/commands";
 import { keys } from "../src/modules/issues/model";
 import * as stories from "../src/modules/stories/commands";
-import type { UserActor } from "../src/policy";
+import { createSession, loadSession, type SessionInfo } from "../src/modules/auth/session";
+import { clock } from "../src/lib/clock";
 
 const EMAIL = "admin@example.invalid";
 const PASSWORD = "local-only-admin-1";
@@ -70,9 +71,9 @@ function issueDates() {
 const tag = <T>(model: { upsert: (args: any) => Promise<T> }, name: string, slug: string) =>
   model.upsert({ where: { slug }, update: {}, create: { name, slug } });
 
-async function liveIssue(actor: UserActor) {
+async function liveIssue(session: SessionInfo) {
   const issue = await issues.createIssue(
-    actor,
+    session,
     { title: "नमूना अंक", slug: ISSUE_SLUG, ...issueDates(), issueNo: 1, price: 10 },
     ctx(),
   );
@@ -86,7 +87,7 @@ async function liveIssue(actor: UserActor) {
       sha256: createHash("sha256").update(bytes).digest("hex"),
       state: "READY",
       pageCount: texts.length,
-      createdById: actor.id,
+      createdById: session.actor.id,
     },
   });
   await put(keys.source(issue.id, file.id), bytes, "application/pdf");
@@ -103,12 +104,12 @@ async function liveIssue(actor: UserActor) {
   }
   const { version } = await prisma.edition.findUniqueOrThrow({ where: { id: issue.id } });
   await issues.approveIssue(
-    actor,
+    session,
     issue.id,
     { fileId: file.id, sha256: file.sha256, clearedWholeFile: true, expectedVersion: version },
     ctx(),
   );
-  await issues.releaseIssue(actor, issue.id, {}, ctx());
+  await issues.releaseIssue(session, issue.id, {}, ctx());
   return { editionId: issue.id, fileId: file.id };
 }
 
@@ -202,58 +203,70 @@ async function main() {
     update: { passwordHash, role: "ADMIN", status: "ACTIVE" },
     create: { email: EMAIL, name: "नमूना व्यवस्थापक", passwordHash, role: "ADMIN", emailVerifiedAt: new Date() },
   });
-  const actor: UserActor = { type: "user", id: user.id, role: "ADMIN", status: "ACTIVE", grants: [], mfaPending: false };
+
 
   if (await prisma.edition.findUnique({ where: { slug: ISSUE_SLUG } })) {
     console.log("Demo content is already there.");
   } else {
-    const region = await tag(prisma.region, "पूर्वी दिल्ली", "purvi-dilli");
-    const community = await tag(prisma.community, "नमूना समाज", "namuna-samaj");
-    const culture = await tag(prisma.category, "संस्कृति", "sanskriti");
-    const sport = await tag(prisma.category, "खेल", "khel");
-    const { editionId, fileId } = await liveIssue(actor);
-
-    const image = `${randomUUID()}.webp`;
-    await put(`media/${image}`, await picture(1200, 800, "Sample", "#e8d5c4").webp().toBuffer(), "image/webp");
-
-    const items = [
-      { title: "सामुदायिक भवन में नया पुस्तकालय", category: culture.id, state: "live", highlight: true, page: 1 },
-      { title: "खेल दिवस पर बच्चों की दौड़", category: sport.id, state: "live", page: 2 },
-      { title: "स्वास्थ्य शिविर में सौ लोगों की जाँच", category: culture.id, state: "live", page: 3 },
-      { title: "श्री अग्रवाल ने पौधारोपण अभियान शुरू किया", category: culture.id, state: "live" },
-      { title: "बाल कवि सम्मेलन की तैयारी", category: culture.id, state: "review" },
-      { title: "मोहल्ले की सफ़ाई पर बैठक", category: sport.id, state: "draft" },
-    ];
-    for (const [i, item] of items.entries()) {
-      const story = await stories.createStory(
-        actor,
-        {
-          title: item.title,
-          excerpt: `${item.title}: यह एक काल्पनिक खबर है।`,
-          content: `<p>${item.title}। यह केवल जाँच के लिए लिखी गई काल्पनिक खबर है।</p><h2>आगे क्या</h2><p>आयोजकों ने अगले महीने फिर मिलने की बात कही।</p>`,
-          author: "नमूना संवाददाता",
-          featuredImage: i % 2 ? "" : `/api/media/${image}`,
-          imageAlt: i % 2 ? "" : "काल्पनिक तस्वीर",
-          regionIds: [region.id],
-          communityIds: [community.id],
-          categoryIds: [item.category],
-          editionId: item.page ? editionId : null,
-          pdfPageNumber: item.page ?? null,
-          isHighlighted: item.highlight ?? false,
-        },
-        ctx(),
-      );
-      if (item.state === "review") await stories.submit(actor, story.id, {}, ctx());
-      if (item.state !== "live") continue;
-      if (item.page) {
-        await stories.setPages(actor, story.id, { links: [{ editionFileId: fileId, pageNumber: item.page }] }, ctx());
-      }
-      await stories.publishNow(actor, story.id, {}, ctx());
+    const { token, session: temporary } = await createSession(prisma, user.id);
+    try {
+      await prisma.session.update({ where: { id: temporary.id }, data: { mfaVerifiedAt: clock.now() } });
+      const session = await loadSession(token);
+      if (!session) throw new Error("Could not open the local seed session");
+      await seedContent(session);
+    } finally {
+      await prisma.session.delete({ where: { id: temporary.id } });
     }
-    console.log("Seeded 1 live issue (3 pages) and 6 stories (4 live, 1 in review, 1 draft).");
   }
   await proofRun(user.id);
   console.log(`Admin login: ${EMAIL} / ${PASSWORD}`);
+}
+
+async function seedContent(session: SessionInfo) {
+  const region = await tag(prisma.region, "पूर्वी दिल्ली", "purvi-dilli");
+  const community = await tag(prisma.community, "नमूना समाज", "namuna-samaj");
+  const culture = await tag(prisma.category, "संस्कृति", "sanskriti");
+  const sport = await tag(prisma.category, "खेल", "khel");
+  const { editionId, fileId } = await liveIssue(session);
+
+  const image = `${randomUUID()}.webp`;
+  await put(`media/${image}`, await picture(1200, 800, "Sample", "#e8d5c4").webp().toBuffer(), "image/webp");
+
+  const items = [
+    { title: "सामुदायिक भवन में नया पुस्तकालय", category: culture.id, state: "live", highlight: true, page: 1 },
+    { title: "खेल दिवस पर बच्चों की दौड़", category: sport.id, state: "live", page: 2 },
+    { title: "स्वास्थ्य शिविर में सौ लोगों की जाँच", category: culture.id, state: "live", page: 3 },
+    { title: "श्री अग्रवाल ने पौधारोपण अभियान शुरू किया", category: culture.id, state: "live" },
+    { title: "बाल कवि सम्मेलन की तैयारी", category: culture.id, state: "review" },
+    { title: "मोहल्ले की सफ़ाई पर बैठक", category: sport.id, state: "draft" },
+  ];
+  for (const [i, item] of items.entries()) {
+    const story = await stories.createStory(
+      session,
+      {
+        title: item.title,
+        excerpt: `${item.title}: यह एक काल्पनिक खबर है।`,
+        content: `<p>${item.title}। यह केवल जाँच के लिए लिखी गई काल्पनिक खबर है।</p><h2>आगे क्या</h2><p>आयोजकों ने अगले महीने फिर मिलने की बात कही।</p>`,
+        author: "नमूना संवाददाता",
+        featuredImage: i % 2 ? "" : `/api/media/${image}`,
+        imageAlt: i % 2 ? "" : "काल्पनिक तस्वीर",
+        regionIds: [region.id],
+        communityIds: [community.id],
+        categoryIds: [item.category],
+        editionId: item.page ? editionId : null,
+        pdfPageNumber: item.page ?? null,
+        isHighlighted: item.highlight ?? false,
+      },
+      ctx(),
+    );
+    if (item.state === "review") await stories.submit(session, story.id, {}, ctx());
+    if (item.state !== "live") continue;
+    if (item.page) {
+      await stories.setPages(session, story.id, { links: [{ editionFileId: fileId, pageNumber: item.page }] }, ctx());
+    }
+    await stories.publishNow(session, story.id, {}, ctx());
+  }
+  console.log("Seeded 1 live issue (3 pages) and 6 stories (4 live, 1 in review, 1 draft).");
 }
 
 main()

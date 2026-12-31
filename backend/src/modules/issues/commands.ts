@@ -1,18 +1,18 @@
 import { CommandContext, runCommand, Tx } from "@/lib/command";
 import { ApiError } from "@/lib/errors";
-import { assertCan } from "@/lib/authorise";
+import { assertCan, authorizeStaff } from "@/lib/authorise";
 import { clock } from "@/lib/clock";
 import { PUBLICATION_TRANSITIONS } from "@/lib/machines/issue";
 import { assertTransition } from "@/lib/machines/transition";
-import { UserActor } from "@/policy";
+import type { SessionInfo } from "@/modules/auth/session";
 import { uniqueSlug } from "@/utils/slugify";
 import {
   approvalBlockers,
   approvalHash,
   approvalIsValid,
   assertVersion,
-  candidateFile, issueResource,
-  lockIssue,
+  authorizeIssue,
+  candidateFile, needIssue,
   NO_APPROVAL,
 } from "./model";
 import { approveInput, coverInput, createIssueInput, patchIssueInput, releaseInput, withdrawInput } from "./schemas";
@@ -55,32 +55,39 @@ const audit = (action: string, id: number, extra: { reason?: string; diff?: obje
   ...extra,
 });
 
-export function createIssue(actor: UserActor, body: unknown, ctx: CommandContext) {
+export function createIssue(session: SessionInfo, body: unknown, ctx: CommandContext) {
   const input = createIssueInput.parse(body);
-  return runCommand({ name: "edition.create", actorId: actor.id, input, ctx }, async (tx) => {
-    assertCan(actor, "edition.manage", { ownerId: actor.id, assigneeIds: [actor.id] });
+  return runCommand({ name: "edition.create", actorId: session.actor.id, input, ctx,
+    authorize: async (tx) => {
+      const actor = await authorizeStaff(tx, session);
+      assertCan(actor, "edition.manage", { ownerId: actor.id, assigneeIds: [actor.id], channelId: "web" });
+      return actor;
+    },
+  }, async (tx, actor) => {
     await assertNoOverlap(tx, { ...input, special: !!input.special });
     const slug =
       input.slug ??
       (await uniqueSlug(input.title, "issue", async (s) => !!(await tx.edition.findUnique({ where: { slug: s } }))));
-    const result = await tx.edition.create({ data: { ...input, slug, createdById: actor.id } });
+    const result = await tx.edition.create({ data: { ...input, slug, createdById: actor.id,
+      assignments: { create: { userId: actor.id, assignedById: actor.id } },
+    } });
     return { result, audit: audit("edition.create", result.id) };
   });
 }
 
-export function updateIssue(actor: UserActor, id: number, body: unknown, ctx: CommandContext) {
+export function updateIssue(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const { expectedVersion, ...changes } = patchIssueInput.parse(body);
   const input = { id, expectedVersion, ...changes };
-  return runCommand({ name: "edition.update", actorId: actor.id, input, ctx }, async (tx) => {
-    const edition = await lockIssue(tx, id);
-    assertCan(actor, "edition.manage", issueResource(edition));
+  return runCommand({ name: "edition.update", actorId: session.actor.id, input, ctx,
+    authorize: (tx) => authorizeIssue(tx, session, id, "edition.manage"),
+  }, async (tx, { actor, edition }) => {
     assertVersion(edition.version, expectedVersion);
 
     const moved = (["startDate", "endDate"] as const).some(
       (k) => changes[k] && changes[k].getTime() !== edition[k]?.getTime(),
     );
     if (edition.publication === "LIVE") {
-      assertCan(actor, "publication.correct", issueResource(edition));
+      needIssue(actor, edition, "publication.correct");
       if (moved) {
         throw new ApiError(
           "BLOCKED",
@@ -106,10 +113,10 @@ export function updateIssue(actor: UserActor, id: number, body: unknown, ctx: Co
 }
 
 /** Only an issue nobody has ever seen or uploaded to can be removed. */
-export function deleteIssue(actor: UserActor, id: number, ctx: CommandContext) {
-  return runCommand({ name: "edition.delete", actorId: actor.id, input: { id }, ctx }, async (tx) => {
-    const edition = await lockIssue(tx, id);
-    assertCan(actor, "edition.manage", issueResource(edition));
+export function deleteIssue(session: SessionInfo, id: number, ctx: CommandContext) {
+  return runCommand({ name: "edition.delete", actorId: session.actor.id, input: { id }, ctx,
+    authorize: (tx) => authorizeIssue(tx, session, id, "edition.manage"),
+  }, async (tx, { edition }) => {
     const files = await tx.editionFile.count({ where: { editionId: id } });
     if (edition.publication !== "UNRELEASED" || files > 0) {
       throw new ApiError("BLOCKED", "Only an unreleased issue without files can be deleted", "केवल बिना फ़ाइल वाला अप्रकाशित अंक हटाया जा सकता है");
@@ -119,11 +126,11 @@ export function deleteIssue(actor: UserActor, id: number, ctx: CommandContext) {
   });
 }
 
-export function setCover(actor: UserActor, id: number, body: unknown, ctx: CommandContext) {
+export function setCover(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = coverInput.parse(body);
-  return runCommand({ name: "edition.cover", actorId: actor.id, input: { id, ...input }, ctx }, async (tx) => {
-    const edition = await lockIssue(tx, id);
-    assertCan(actor, "file.manage", issueResource(edition));
+  return runCommand({ name: "edition.cover", actorId: session.actor.id, input: { id, ...input }, ctx,
+    authorize: (tx) => authorizeIssue(tx, session, id, "file.manage"),
+  }, async (tx, { edition }) => {
     assertVersion(edition.version, input.expectedVersion);
     const candidate = candidateFile(edition, await tx.editionFile.findMany({ where: { editionId: id } }));
     const pageCount =
@@ -143,11 +150,11 @@ export function setCover(actor: UserActor, id: number, body: unknown, ctx: Comma
   });
 }
 
-export function approveIssue(actor: UserActor, id: number, body: unknown, ctx: CommandContext) {
+export function approveIssue(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = approveInput.parse(body);
-  return runCommand({ name: "edition.approve", actorId: actor.id, input: { id, ...input }, ctx }, async (tx) => {
-    const edition = await lockIssue(tx, id);
-    assertCan(actor, "approval.grant", issueResource(edition));
+  return runCommand({ name: "edition.approve", actorId: session.actor.id, input: { id, ...input }, ctx,
+    authorize: (tx) => authorizeIssue(tx, session, id, "approval.grant"),
+  }, async (tx, { actor, edition }) => {
     assertVersion(edition.version, input.expectedVersion);
     const file = await tx.editionFile.findFirst({
       where: { id: input.fileId, editionId: id },
@@ -180,11 +187,11 @@ export function approveIssue(actor: UserActor, id: number, body: unknown, ctx: C
   });
 }
 
-export function releaseIssue(actor: UserActor, id: number, body: unknown, ctx: CommandContext) {
+export function releaseIssue(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = releaseInput.parse(body ?? {});
-  return runCommand({ name: "edition.release", actorId: actor.id, input: { id, ...input }, ctx }, async (tx) => {
-    const edition = await lockIssue(tx, id);
-    assertCan(actor, "publication.publish", issueResource(edition));
+  return runCommand({ name: "edition.release", actorId: session.actor.id, input: { id, ...input }, ctx,
+    authorize: (tx) => authorizeIssue(tx, session, id, "publication.publish"),
+  }, async (tx, { actor, edition }) => {
     assertVersion(edition.version, input.expectedVersion);
     assertTransition(PUBLICATION_TRANSITIONS, edition.publication, "LIVE");
 
@@ -194,7 +201,7 @@ export function releaseIssue(actor: UserActor, id: number, body: unknown, ctx: C
         edition.coverPage === edition.liveCoverPage &&
         (!edition.approvedFileId || edition.approvedFileId === edition.liveFileId);
       if (unchanged) throw new ApiError("ILLEGAL_TRANSITION", "This issue is already live", "यह अंक पहले से प्रकाशित है");
-      assertCan(actor, "publication.correct", issueResource(edition));
+      needIssue(actor, edition, "publication.correct");
     }
     if (!approvalIsValid(edition, files)) {
       throw new ApiError("BLOCKED", undefined, undefined, [
@@ -225,11 +232,11 @@ export function releaseIssue(actor: UserActor, id: number, body: unknown, ctx: C
   });
 }
 
-export function withdrawIssue(actor: UserActor, id: number, body: unknown, ctx: CommandContext) {
+export function withdrawIssue(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = withdrawInput.parse(body);
-  return runCommand({ name: "edition.withdraw", actorId: actor.id, input: { id, ...input }, ctx }, async (tx) => {
-    const edition = await lockIssue(tx, id);
-    assertCan(actor, "publication.withdraw", issueResource(edition));
+  return runCommand({ name: "edition.withdraw", actorId: session.actor.id, input: { id, ...input }, ctx,
+    authorize: (tx) => authorizeIssue(tx, session, id, "publication.withdraw"),
+  }, async (tx, { edition }) => {
     assertVersion(edition.version, input.expectedVersion);
     assertTransition(PUBLICATION_TRANSITIONS, edition.publication, "WITHDRAWN");
     const result = await tx.edition.update({

@@ -81,3 +81,12 @@ test("opens events for editors and guards the new event page", () => {
   }
   assert.equal(firstAdminSection("VIEWER", editor), "/admin/events");
 });
+
+test("requires story rights for the bin and revision history", () => {
+  assert.ok(canOpenAdmin("/admin/articles/bin?page=2", "VIEWER", staff("draft.edit")));
+  assert.ok(canOpenAdmin("/admin/articles/bin", "VIEWER", staff("article.purge")));
+  assert.equal(canOpenAdmin("/admin/articles/bin", "VIEWER", staff("revision.view")), false);
+  assert.ok(canOpenAdmin("/admin/articles/12/revisions", "VIEWER", staff("revision.view")));
+  assert.equal(canOpenAdmin("/admin/articles/12/revisions", "VIEWER", staff("draft.create")), false);
+  assert.ok(canOpenAdmin("/admin/editions/8", "VIEWER", staff("edition.assign")));
+});

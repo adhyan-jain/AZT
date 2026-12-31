@@ -11,6 +11,8 @@ export const PERMISSIONS = {
   "media.upload": ["Upload files and images", "फ़ाइलें और चित्र अपलोड करना"],
   "revision.view": ["View unpublished revisions", "अप्रकाशित संस्करण देखना"],
   "revision.annotate": ["Annotate and suggest", "टिप्पणी और सुझाव देना"],
+  "article.purge": ["Purge stories", "खबर हमेशा के लिए मिटाना"],
+  "edition.assign": ["Assign editions", "अंक सौंपना"],
   "article.assign": ["Assign articles", "लेख सौंपना"],
   "article.classify": ["Classify articles", "लेखों का वर्गीकरण"],
   "article.verify": ["Verify articles", "लेख सत्यापित करना"],

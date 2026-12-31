@@ -364,11 +364,10 @@ describe("who may do what", () => {
       (w: Staff) => post(w, `/api/edition-files/${file.fileId}/retry`),
       (w: Staff) => app().get(`/api/admin/editions/${issue.id}`).set(w.bearer),
     ];
-    // An operator or contributor with no assigned issue is refused like anyone else.
-    for (const who of [viewer, contributor, operator, pendingAdmin]) {
+    for (const [who, status] of [[viewer, 403], [contributor, 404], [operator, 404], [pendingAdmin, 403]] as const) {
       for (const [i, run] of commands.entries()) {
         const res = await run(who);
-        expect(res.status, `command ${i}`).toBe(403);
+        expect(res.status, `command ${i}`).toBe(status);
       }
     }
     for (const run of commands) expect((await run({ ...boss, bearer: {} as Staff["bearer"] })).status).toBe(401);

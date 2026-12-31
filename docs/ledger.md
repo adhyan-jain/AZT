@@ -309,30 +309,30 @@ _Outside the 2-11 grouping; kept so every brief line is traceable._
 | R4-01 | Ordinary managed objects have create | M3 | none | n/a | ADMIN; Desk editor | none yet | todo |
 | R4-02 | Ordinary managed objects have list | M3 | `frontend/src/app/admin/articles/page.tsx`; `frontend/src/app/admin/editions/page.tsx`; `frontend/src/app/admin/directory/page.tsx`; `frontend/src/app/admin/users/page.tsx` | n/a | ADMIN | none yet | todo |
 | R4-03 | Ordinary managed objects have detail view | M3 | none | n/a | ADMIN | none yet | todo |
-| R4-04 | Ordinary managed objects have search | M3 | none | n/a | ADMIN | none yet | todo |
-| R4-05 | Ordinary managed objects have filter | M3 | none | n/a | ADMIN | none yet | todo |
-| R4-06 | Ordinary managed objects have sort | M3 | none | n/a | ADMIN | none yet | todo |
-| R4-07 | Ordinary managed objects have pagination | M3 | none | n/a | ADMIN | none yet | todo |
+| R4-04 | Ordinary managed objects have search | M3 | none | n/a | ADMIN | Story queue searches in SQL; B:story-desk 'filters the queue on the server and saves filters per user'; other objects pending | partial |
+| R4-05 | Ordinary managed objects have filter | M3 | none | n/a | ADMIN | Story queue filters in SQL and keeps filters in the URL; B:story-desk 'filters the queue on the server and saves filters per user'; other objects pending | partial |
+| R4-06 | Ordinary managed objects have sort | M3 | none | n/a | ADMIN | Story queue supports update date, creation date and title sorts; other objects pending | partial |
+| R4-07 | Ordinary managed objects have pagination | M3 | none | n/a | ADMIN | Story queue uses 30-row pages or a cursor; B:story-desk 'filters the queue on the server and saves filters per user'; other objects pending | partial |
 | R4-08 | Ordinary managed objects have update with version check | M3 | `backend/src/controllers/articlesController.ts (no version check)` | n/a | ADMIN | B:issues 'walks the states and refuses every illegal edge'; B:issues 'answers 409 to a stale version'; B:extraction 'edits, verifies, excludes and reopens with version and state checks'; missing: other managed objects | partial |
-| R4-09 | Ordinary managed objects have soft-delete | M3 | `backend/prisma/schema.prisma (hard delete via onDelete)` | n/a | ADMIN | none yet | todo |
-| R4-10 | Ordinary managed objects have restore after soft-delete | M3 | none | n/a | ADMIN | none yet | todo |
+| R4-09 | Ordinary managed objects have soft-delete | M3 | `backend/prisma/schema.prisma (hard delete via onDelete)` | n/a | ADMIN | Stories move to the bin; B:story-desk 'keeps duplicate and restored revisions private'; other objects pending | partial |
+| R4-10 | Ordinary managed objects have restore after soft-delete | M3 | none | n/a | ADMIN | Stories restore from the bin; B:story-desk 'keeps duplicate and restored revisions private'; other objects pending | partial |
 | R4-11 | Preview where meaningful | M3 | none | 3/02 Quick article | Desk editor | none yet | todo |
-| R4-12 | Bulk selection where meaningful | M3 | none | 3/01 Queue | Desk editor | none yet | todo |
+| R4-12 | Bulk selection where meaningful | M3 | none | 3/01 Queue | Desk editor | Story queue supports bulk assignment, tagging and submission; B:story-desk 'returns a result for each bulk action'; other objects pending | partial |
 | R4-13 | Version history where meaningful | M3 | none | 3/10 Revisions | Desk editor | B:stories 'keeps the public copy unchanged...' (revisions); missing: other objects | partial |
-| R4-14 | Diff between versions where meaningful | M3 | none | 3/10 Revisions | Desk editor | none yet | todo |
+| R4-14 | Diff between versions where meaningful | M3 | none | 3/10 Revisions | Desk editor | Story history compares any two revisions field by field; browser test pending | partial |
 | R4-15 | Rollback to a prior version where meaningful | M3 | none | 3/10 Revisions | Desk editor | B:stories '...restore-revision'; B:issues 'can be rolled back by uploading the earlier file again'; missing: other objects | partial |
 | R4-16 | Restricted lifecycles use domain actions, not generic updates | M3 | none | n/a | policy | B:bugs 'refuses fields outside the whitelist and bad types'; B:stories 'allows only the legal commands from <state>' | done |
 | R4-17 | Never expose arbitrary table writes | M3 | `backend/src/routes/ (generic PUT by id per module)` | n/a | policy | B:bugs 'refuses fields outside the whitelist and bad types'; missing: other write routes | partial |
-| R4-18 | Show references and impact before deletion | M3 | none | 3/09 Conflict | ADMIN | none yet | todo |
-| R4-19 | Safe reassignment of records | M3 | none | 3/10 Revisions | ADMIN | none yet | todo |
+| R4-18 | Show references and impact before deletion | M3 | none | 3/09 Conflict | ADMIN | Story removal shows revision, annotation, assignment, page and dependency counts; B:story-desk 'keeps duplicate and restored revisions private'; other objects pending | partial |
+| R4-19 | Safe reassignment of records | M3 | none | 3/10 Revisions | ADMIN | People transfers story and edition assignments; B:story-desk 'transfers open work together'; other objects pending | partial |
 | R4-20 | Merge records (people, places, taxonomies, inbox items) | M5 | none | gap | ADMIN | none yet | todo |
 | R4-21 | Redirects are created on merge and slug change | M5 | none | gap | ADMIN | none yet | todo |
 | R4-22 | Prevent orphaning of records (block deletes that leave dangling references) | M3 | `backend/prisma/schema.prisma (SetNull on Article.edition)` | n/a | policy | none yet | todo |
-| R4-23 | Permanent purge requires a retention period check | M6 | none | 5/12 Recovery | ADMIN | none yet | todo |
-| R4-24 | Permanent purge requires dependency checks | M6 | none | 5/12 Recovery | ADMIN | none yet | todo |
-| R4-25 | Permanent purge requires recent authentication | M6 | none | 5/12 Recovery | ADMIN | none yet | todo |
-| R4-26 | Permanent purge requires typed confirmation | M6 | none | 5/12 Recovery | ADMIN | none yet | todo |
-| R4-27 | Permanent purge writes an audit event | M6 | none | 5/12 Recovery | ADMIN | none yet | todo |
+| R4-23 | Permanent purge requires a retention period check | M6 | none | 5/12 Recovery | ADMIN | Story purge checks 30 days in the bin; B:story-desk purge checks; other objects pending | partial |
+| R4-24 | Permanent purge requires dependency checks | M6 | none | 5/12 Recovery | ADMIN | Story purge checks candidate, submission and event references; other objects pending | partial |
+| R4-25 | Permanent purge requires recent authentication | M6 | none | 5/12 Recovery | ADMIN | Story purge requires recent sign-in; B:story-desk purge checks; other objects pending | partial |
+| R4-26 | Permanent purge requires typed confirmation | M6 | none | 5/12 Recovery | ADMIN | Story purge requires typing the slug; B:story-desk purge checks; other objects pending | partial |
+| R4-27 | Permanent purge writes an audit event | M6 | none | 5/12 Recovery | ADMIN | Story purge writes an audit event; B:story-desk purge checks; other objects pending | partial |
 | R4-28 | Dashboard: my tasks | M5 | none | 3/01 Queue | all staff roles | none yet | todo |
 | R4-29 | Dashboard: approvals waiting | M5 | none | 3/01 Queue | Publisher | none yet | todo |
 | R4-30 | Dashboard: issues due | M5 | none | 3/01 Queue | Publisher | none yet | todo |
@@ -341,7 +341,7 @@ _Outside the 2-11 grouping; kept so every brief line is traceable._
 | R4-33 | Dashboard: expiring campaigns | M5 | none | gap | Sales | none yet | todo |
 | R4-34 | Dashboard: calendar | M5 | none | gap | all staff roles | none yet | todo |
 | R4-35 | Dashboard: keyboard shortcuts | M5 | none | gap | all staff roles | none yet | todo |
-| R4-36 | Dashboard: saved filters | M5 | none | gap | all staff roles | none yet | todo |
+| R4-36 | Dashboard: saved filters | M5 | none | gap | all staff roles | Per-user saved filters in the story queue; B:story-desk 'filters the queue on the server and saves filters per user'; dashboard placement pending | partial |
 | R4-37 | Dashboard: workload by assignee | M5 | none | gap | Desk editor | none yet | todo |
 | R4-38 | Dashboard: owner view of all activity | M5 | none | gap | ADMIN | none yet | todo |
 | R4-39 | Editions: create an issue period and type | M4 | `backend/src/controllers/editionsController.ts`; `backend/prisma/schema.prisma (Edition)` | 3/08 Schedule | ADMIN | B:issues 'walks the states and refuses every illegal edge'; B:issues 'voids approval...' / 'a replacement file on a live issue'; missing: admin or reader screen has no automated test | partial |
@@ -375,7 +375,7 @@ _Outside the 2-11 grouping; kept so every brief line is traceable._
 | R4-67 | Proof desk: join regions | M4 | none | 3/06 Import two-page story | Desk editor | B:extraction 'splits and merges, keeping the originals' (by text blocks); missing: drawing page regions and the screen | partial |
 | R4-68 | Proof desk: reorder blocks | M4 | none | 3/06 Import two-page story | Desk editor | F:desk 'reordering sends the new order of every block'; missing: server side of reorder | partial |
 | R4-69 | Proof desk: relink continuation | M4 | none | 3/07 Import link web story | Desk editor | none yet | todo |
-| R4-70 | Reconcile duplicates | M4 | none | 3/09 Conflict | Desk editor | none yet | todo |
+| R4-70 | Reconcile duplicates | M4 | none | 3/09 Conflict | Desk editor | Extraction links exact matches by edition, page and fingerprint; B:extraction 'links a second extraction of the same story'; other reconciliation flows pending | partial |
 | R4-71 | Accept selected drafts | M4 | none | 3/08 Schedule | Desk editor | B:extraction 'makes drafts once, from verified stories only, and publishes nothing'; missing: admin or reader screen has no automated test | partial |
 | R4-72 | Undo an unused import | M4 | none | 3/12 Recovery | Production operator | none yet | todo |
 | R4-73 | Articles: write a standalone story | M3 | `frontend/src/app/admin/articles/new/page.tsx` | 3/02 Quick article | Contributor; Desk editor | B:stories 'allows only the legal commands from <state>'; missing: admin or reader screen has no automated test | partial |
@@ -384,10 +384,10 @@ _Outside the 2-11 grouping; kept so every brief line is traceable._
 | R4-76 | Articles: paste cleanup | M3 | none | 3/02 Quick article | Contributor | F:sanitize 'plain text becomes paragraphs' and 'removes script...'; missing: paste behaviour in the editor | partial |
 | R4-77 | Articles: autosave | M3 | none | 3/02 Quick article | Contributor | none yet | todo |
 | R4-78 | Articles: preview | M3 | none | 3/02 Quick article | Contributor | none yet | todo |
-| R4-79 | Articles: duplicate a story | M3 | none | 3/01 Queue | Desk editor | none yet | todo |
-| R4-80 | Articles: assign a story | M3 | none | 3/01 Queue | Desk editor | none yet | todo |
-| R4-81 | Articles: suggest edits | M3 | none | 3/10 Revisions | Reviewer | none yet | todo |
-| R4-82 | Articles: compare revisions | M3 | none | 3/10 Revisions | Desk editor | none yet | todo |
+| R4-79 | Articles: duplicate a story | M3 | none | 3/01 Queue | Desk editor | B:story-desk 'keeps duplicate and restored revisions private'; browser test pending | partial |
+| R4-80 | Articles: assign a story | M3 | none | 3/01 Queue | Desk editor | B:story-desk 'enforces story and issue assignments' and 'transfers open work together'; browser test pending | partial |
+| R4-81 | Articles: suggest edits | M3 | none | 3/10 Revisions | Reviewer | B:story-desk 'applies suggestions through versioned draft saves and explains approval blockers'; browser test pending | partial |
+| R4-82 | Articles: compare revisions | M3 | none | 3/10 Revisions | Desk editor | Story history compares any two revisions field by field; browser test pending | partial |
 | R4-83 | Articles: tag | M3 | none | 3/02 Quick article | Desk editor | B:bugs 'updates allowed fields, replaces tags...'; missing: admin or reader screen has no automated test | partial |
 | R4-84 | Articles: attach media | M3 | none | 3/03 Media phone handoff | Desk editor | B:stories 'shows nothing of a draft or withdrawn story' (featured image); missing: other media | partial |
 | R4-85 | Articles: reorder sections | M3 | none | 3/02 Quick article | Desk editor | none yet | todo |
@@ -397,7 +397,7 @@ _Outside the 2-11 grouping; kept so every brief line is traceable._
 | R4-89 | Articles: schedule | M3 | none | 3/08 Schedule | Publisher | B:stories 'releases at the set time and not before, unless unscheduled'; missing: admin or reader screen has no automated test | partial |
 | R4-90 | Articles: correct a published story | M3 | none | 3/09 Conflict | Publisher | B:stories 'keeps the public copy unchanged until a correction is released'; missing: admin or reader screen has no automated test | partial |
 | R4-91 | Articles: retract a published story | M3 | none | 3/09 Conflict | Publisher | B:stories 'allows each command by role and refuses the rest' (withdraw); missing: retraction as distinct from withdrawal; screen | partial |
-| R4-92 | Articles: redirect a story | M3 | none | gap | Publisher | none yet | todo |
+| R4-92 | Articles: redirect a story | M3 | none | gap | Publisher | B:story-desk 'publishes captions with the approved revision, redirects old slugs and returns 410 after withdrawal'; frontend response helper covered | partial |
 | R4-93 | People: aliases | M5 | none | gap | Desk editor | none yet | todo |
 | R4-94 | People: translations | M5 | none | gap | Desk editor | none yet | todo |
 | R4-95 | People and places: hierarchy without cycles | M5 | none | gap | ADMIN | none yet | todo |
@@ -413,7 +413,7 @@ _Outside the 2-11 grouping; kept so every brief line is traceable._
 | R4-105 | Scoped exports for people, organisations, places and taxonomies | M5 | none | gap | Analyst; ADMIN | none yet | todo |
 | R4-106 | Media: upload | M5 | `backend/src/controllers/uploadController.ts`; `backend/src/lib/s3.ts` | 3/03 Media phone handoff | Desk editor | B:stories 're-encodes pictures and refuses anything else'; missing: audio, video, library screen | partial |
 | R4-107 | Media: crop with focal point | M5 | none | 6/08 Story Regions | Desk editor | none yet | todo |
-| R4-108 | Media: caption | M5 | none | 3/03 Media phone handoff | Desk editor | none yet | todo |
+| R4-108 | Media: caption | M5 | none | 3/03 Media phone handoff | Desk editor | Main story picture caption flows through extraction, corrections and public story; B:extraction printed photos and B:story-desk caption release; other media pending | partial |
 | R4-109 | Media: alt text | M5 | none | 3/03 Media phone handoff | Desk editor | B:stories 'changes nothing when publish-now is blocked' (MISSING_ALT); missing: editing screen | partial |
 | R4-110 | Media: credit | M5 | none | 3/03 Media phone handoff | Desk editor | none yet | todo |
 | R4-111 | Media: rights record | M5 | none | gap | Desk editor | none yet | todo |
@@ -561,19 +561,19 @@ _Outside the 2-11 grouping; kept so every brief line is traceable._
 | R5-07 | Enforce policy on REST endpoints | M1 | `backend/src/routes/ (requireAdmin only)` | n/a | policy | B:issues 'allows each command by role and refuses the rest'; B:stories 'allows each command by role and refuses the rest'; B:extraction; missing: the remaining routes | partial |
 | R5-08 | Enforce policy on file URLs | M1 | none | n/a | policy | B:issues 'allows each command by role and refuses the rest'; 'can be previewed by staff...'; B:stories 'shows nothing of a draft or withdrawn story' | done |
 | R5-09 | Enforce policy on exports | M1 | none | n/a | policy | none yet | todo |
-| R5-10 | Enforce policy on search | M1 | none | n/a | policy | B:search 'returns live stories...'; missing: only the anonymous search exists and is tested | partial |
-| R5-11 | Enforce policy on bulk actions | M1 | none | n/a | policy | B:extraction 'makes drafts once, from verified stories only, and publishes nothing'; missing: other bulk actions | partial |
+| R5-10 | Enforce policy on search | M1 | none | n/a | policy | Anonymous search remains public-only; B:story-desk covers access in SQL for staff story search; other staff searches pending | partial |
+| R5-11 | Enforce policy on bulk actions | M1 | none | n/a | policy | B:extraction 'makes drafts once, from verified stories only, and publishes nothing'; B:story-desk 'returns a result for each bulk action'; other bulk actions pending | partial |
 | R5-12 | Enforce policy on background jobs | M1 | none | n/a | policy | B:stories 'checks permission, text and blockers again when the time comes'; missing: only scheduled release; extraction jobs not tested | partial |
 | R5-13 | Enforce policy on administrative commands | M1 | none | n/a | policy | B:policy 'a delegated user manager cannot touch admins or mint them'; missing: other admin commands | partial |
 | R5-14 | UI visibility is never the only protection | M1 | `frontend/src/app/admin/AdminGuard.tsx (UI guard only)` | n/a | policy | B:issues 'allows each command by role and refuses the rest'; B:stories 'allows each command by role and refuses the rest'; missing: the remaining routes | partial |
 | R5-15 | Role: Public / existing VIEWER reads published content and permitted downloads, submits forms, manages own preferences, sees private receipt via verified access | M1 | `backend/src/routes/auth.ts` | 1/01 Home | Public | B:policy 'presets' (one allowed, one denied for this role); missing: the rest of the role's listed rights | partial |
-| R5-16 | Role: Contributor creates assigned drafts and submissions, edits own returned work, uploads and submits for review | M1 | none | 3/02 Quick article | Contributor | B:policy 'presets' (one allowed, one denied for this role); missing: the rest of the role's listed rights | partial |
-| R5-17 | Role: Reviewer/adviser views assigned revisions, annotates and suggests only | M1 | none | 3/10 Revisions | Reviewer | B:policy 'presets' (one allowed, one denied for this role); missing: the rest of the role's listed rights | partial |
-| R5-18 | Role: Desk editor edits assigned desk drafts, assigns, classifies, verifies, resolves suggestions and requests approval | M1 | none | 3/06 Import two-page story | Desk editor | B:policy 'presets' (one allowed, one denied for this role); missing: the rest of the role's listed rights | partial |
-| R5-19 | Role: Production operator handles assigned editions, files, extraction, proofing and draft preparation with no release rights | M1 | none | 3/04 Upload 2 pages failed | Production operator | B:policy 'presets' (one allowed, one denied for this role); missing: the rest of the role's listed rights | partial |
-| R5-20 | Role: Publisher gets explicitly granted approvals, scheduling, publication, corrections and withdrawal for scoped channels | M1 | none | 3/08 Schedule | Publisher | B:policy 'presets' (one allowed, one denied for this role); missing: the rest of the role's listed rights | partial |
-| R5-21 | Role: Sales works assigned leads, clients, campaigns and reports with no newsroom authority | M1 | none | 1/15 Advertise | Sales | B:policy 'presets' (one allowed, one denied for this role); missing: the rest of the role's listed rights | partial |
-| R5-22 | Role: Analyst sees aggregated reports only | M1 | none | n/a | Analyst | B:policy 'presets' (one allowed, one denied for this role); missing: the rest of the role's listed rights | partial |
+| R5-16 | Role: Contributor creates assigned drafts and submissions, edits own returned work, uploads and submits for review | M1 | none | 3/02 Quick article | Contributor | B:policy 'presets' (one allowed, one denied for this role); missing: the rest of the role's listed rights; B:story-desk assignment and scope checks for contributor | partial |
+| R5-17 | Role: Reviewer/adviser views assigned revisions, annotates and suggests only | M1 | none | 3/10 Revisions | Reviewer | B:policy 'presets' (one allowed, one denied for this role); missing: the rest of the role's listed rights; B:story-desk assignment and scope checks for reviewer | partial |
+| R5-18 | Role: Desk editor edits assigned desk drafts, assigns, classifies, verifies, resolves suggestions and requests approval | M1 | none | 3/06 Import two-page story | Desk editor | B:policy 'presets' (one allowed, one denied for this role); missing: the rest of the role's listed rights; B:story-desk assignment and scope checks for desk_editor | partial |
+| R5-19 | Role: Production operator handles assigned editions, files, extraction, proofing and draft preparation with no release rights | M1 | none | 3/04 Upload 2 pages failed | Production operator | B:policy 'presets' (one allowed, one denied for this role); missing: the rest of the role's listed rights; B:story-desk assignment and scope checks for production_operator | partial |
+| R5-20 | Role: Publisher gets explicitly granted approvals, scheduling, publication, corrections and withdrawal for scoped channels | M1 | none | 3/08 Schedule | Publisher | B:policy 'presets' (one allowed, one denied for this role); missing: the rest of the role's listed rights; B:story-desk assignment and scope checks for publisher | partial |
+| R5-21 | Role: Sales works assigned leads, clients, campaigns and reports with no newsroom authority | M1 | none | 1/15 Advertise | Sales | B:policy 'presets' (one allowed, one denied for this role); missing: the rest of the role's listed rights; B:story-desk assignment and scope checks for sales | partial |
+| R5-22 | Role: Analyst sees aggregated reports only | M1 | none | n/a | Analyst | B:policy 'presets' (one allowed, one denied for this role); missing: the rest of the role's listed rights; B:story-desk assignment and scope checks for analyst | partial |
 | R5-23 | Role: ADMIN has all manageable resources and actions, including self-approval, role administration, settings and overrides | M1 | `backend/src/middleware/auth.ts (requireAdmin)` | 5/ States 23 People no access | ADMIN | B:policy 'covers every principal...' and 'explicit deny wins for delegated roles but not for admin' | done |
 | R5-24 | Role: Website jobs run limited task-scoped operations (extraction, OCR, draft proposals, authorized schedules, previews, indexing, cache updates) with no approval or publication rights | M1 | none | n/a | Website job | B:policy 'presets' (website_job); missing: each job's scope | partial |
 | R5-25 | Allow custom roles and multiple role assignments per user | M1 | `backend/prisma/schema.prisma (Role enum VIEWER/ADMIN only)` | 3/11 People and permissions | ADMIN | B:policy 'keeps each scope with its own grant'; missing: custom role creation | partial |

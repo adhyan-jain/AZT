@@ -1,17 +1,44 @@
-import type { Edition, EditionFile, EditionPage } from "@/generated/prisma/client";
+import type { Edition, EditionFile, EditionPage, Prisma } from "@/generated/prisma/client";
 import type { Tx } from "@/lib/command";
 import { sha256 } from "@/lib/crypto";
 import { ApiError } from "@/lib/errors";
-import type { Resource } from "@/policy";
+import { can, type Permission, type Resource, type UserActor } from "@/policy";
+import { assertCan, authorizeStaff } from "@/lib/authorise";
+import { editionViewPermissions } from "@/modules/stories/access";
+import type { SessionInfo } from "@/modules/auth/session";
 
 export const issueNotFound = () => new ApiError("NOT_FOUND", "Issue not found", "अंक नहीं मिला");
 
-// There is no assignment model yet: whoever created an issue is its assignee.
-export const issueResource = (edition: Pick<Edition, "id" | "createdById">): Resource => ({
+export const issueAssignments = {
+  include: { user: { select: { id: true, name: true, status: true } } },
+} satisfies Prisma.EditionAssignmentFindManyArgs;
+
+export type IssueScope = Edition & { assignments: {
+  userId: number; endedAt: Date | null; user: { status: string };
+}[] };
+
+export const issueResource = (edition: IssueScope): Resource => ({
   editionId: edition.id,
-  ownerId: edition.createdById ?? undefined,
-  assigneeIds: edition.createdById ? [edition.createdById] : [],
+  channelId: "web",
+  assigneeIds: edition.assignments.length
+    ? edition.assignments.filter((a) => !a.endedAt && a.user.status === "ACTIVE").map((a) => a.userId)
+    : edition.createdById ? [edition.createdById] : [],
 });
+
+export function issueDecision(actor: UserActor, permission: Permission, resource: Resource) {
+  // Assigned revision.view grants are for stories. Issue assignment grants production access.
+  return can(actor, permission, permission === "revision.view" ? { ...resource, assigneeIds: undefined } : resource);
+}
+
+export function canViewIssue(actor: UserActor, edition: IssueScope) {
+  const resource = issueResource(edition);
+  return editionViewPermissions.some((p) => issueDecision(actor, p, resource).allowed);
+}
+
+export function needIssue(actor: UserActor, edition: IssueScope, permission: Permission) {
+  if (!canViewIssue(actor, edition)) throw issueNotFound();
+  assertCan(actor, permission, issueResource(edition));
+}
 
 const prefix = (editionId: number, fileId: number) => `editions/${editionId}/files/${fileId}`;
 export const keys = {
@@ -23,9 +50,16 @@ export const keys = {
 /** Row lock, so commands on one issue run one after another. */
 export async function lockIssue(tx: Tx, id: number) {
   await tx.$queryRaw`SELECT id FROM "Edition" WHERE id = ${id} FOR UPDATE`;
-  const edition = await tx.edition.findUnique({ where: { id } });
+  const edition = await tx.edition.findUnique({ where: { id }, include: { assignments: issueAssignments } });
   if (!edition) throw issueNotFound();
   return edition;
+}
+
+export async function authorizeIssue(tx: Tx, session: SessionInfo, id: number, permission: Permission) {
+  const actor = await authorizeStaff(tx, session);
+  const edition = await lockIssue(tx, id);
+  needIssue(actor, edition, permission);
+  return { actor, edition };
 }
 
 export function assertVersion(current: number, expected: number | undefined) {

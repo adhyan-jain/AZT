@@ -2,7 +2,7 @@ import { ALL_PERMISSIONS, Permission } from "./permissions";
 
 // own: the actor created the resource. assigned: the actor is assigned to it.
 // ownReturned: own, and still with the author (draft or changes requested).
-export type Condition = "own" | "assigned" | "ownReturned";
+export type Condition = "own" | "assigned" | "ownReturned" | "assignedReturned";
 
 export interface PresetGrant {
   permission: Permission;
@@ -44,6 +44,9 @@ export const ROLES = {
     grants: [
       ...grant("assigned", "draft.create"),
       ...grant("ownReturned", "draft.edit", "draft.submit"),
+      ...grant("assignedReturned", "draft.edit", "draft.submit"),
+      ...grant("own", "revision.view"),
+      ...grant("assigned", "revision.view"),
       ...grant(undefined, "media.upload"),
     ],
   },
@@ -75,12 +78,15 @@ export const ROLES = {
   intake_editor: {
     label: "Intake editor",
     labelHi: "पाठक-डेस्क संपादक",
-    grants: grant(undefined, "submission.manage", "draft.create", "media.upload"),
+    grants: [
+      ...grant(undefined, "submission.manage", "draft.create", "media.upload"),
+      ...grant("own", "revision.view"),
+    ],
   },
   production_operator: {
     label: "Production operator",
     labelHi: "प्रोडक्शन ऑपरेटर",
-    grants: grant("assigned", "edition.manage", "file.manage", "extraction.run", "proof.work", "draft.prepare"),
+    grants: [...grant("assigned", "edition.manage", "file.manage", "extraction.run", "proof.work", "draft.prepare"), ...grant("own", "revision.view")],
   },
   publisher: {
     label: "Publisher",

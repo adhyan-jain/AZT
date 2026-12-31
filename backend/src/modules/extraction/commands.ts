@@ -1,15 +1,18 @@
 import type { Candidate, CandidateBlock, CandidateState, Prisma } from "@/generated/prisma/client";
-import { assertCan } from "@/lib/authorise";
+import { authorizeStaff } from "@/lib/authorise";
 import { clock } from "@/lib/clock";
 import { CommandContext, runCommand, Tx, writeAudit } from "@/lib/command";
 import { ApiError } from "@/lib/errors";
 import { CANDIDATE_TRANSITIONS, RUN_TRANSITIONS } from "@/lib/machines/import";
 import { assertTransition } from "@/lib/machines/transition";
 import { enqueue } from "@/jobs/queue";
-import { assertVersion, issueResource } from "@/modules/issues/model";
+import { assertVersion, issueAssignments, lockIssue, needIssue } from "@/modules/issues/model";
+import { sha256 } from "@/lib/crypto";
+import type { SessionInfo } from "@/modules/auth/session";
 import { imageUrl } from "@/modules/media/store";
 import { newArticle } from "@/modules/stories/commands";
-import { contentOf } from "@/modules/stories/model";
+import { storyAccessWhere } from "@/modules/stories/access";
+import { contentOf, storyNotFound } from "@/modules/stories/model";
 import type { Permission, UserActor } from "@/policy";
 import {
   ACTIVE_RUN,
@@ -39,7 +42,27 @@ const candidateAudit = audit.bind(null, "Candidate");
 type Run = Awaited<ReturnType<typeof lockRun>>;
 
 function need(actor: UserActor, run: Run, permission: Permission) {
-  assertCan(actor, permission, issueResource(run.editionFile.edition));
+  needIssue(actor, run.editionFile.edition, permission);
+}
+
+async function authorizeFile(tx: Tx, session: SessionInfo, fileId: number, permission: Permission) {
+  const actor = await authorizeStaff(tx, session);
+  const file = await tx.editionFile.findUnique({ where: { id: fileId }, select: { editionId: true } });
+  if (!file) throw new ApiError("NOT_FOUND", "File not found", "फ़ाइल नहीं मिली");
+  needIssue(actor, await lockIssue(tx, file.editionId), permission);
+  return actor;
+}
+
+async function authorizeRun(tx: Tx, session: SessionInfo, id: number, permission: Permission) {
+  const run = await tx.importRun.findUnique({ where: { id }, select: { editionFileId: true } });
+  if (!run) throw runNotFound();
+  return authorizeFile(tx, session, run.editionFileId, permission);
+}
+
+async function authorizeCandidate(tx: Tx, session: SessionInfo, id: number) {
+  const candidate = await tx.candidate.findUnique({ where: { id }, select: { runId: true } });
+  if (!candidate) throw candidateNotFound();
+  return authorizeRun(tx, session, candidate.runId, "proof.work");
 }
 
 const blocked = (message: string, messageHi: string, details?: unknown) =>
@@ -50,7 +73,7 @@ const blocked = (message: string, messageHi: string, details?: unknown) =>
 /** Locks the file, so two requests cannot both start a run on it. */
 async function lockFile(tx: Tx, id: number) {
   await tx.$queryRaw`SELECT id FROM "EditionFile" WHERE id = ${id} FOR UPDATE`;
-  const file = await tx.editionFile.findUnique({ where: { id }, include: { edition: true } });
+  const file = await tx.editionFile.findUnique({ where: { id }, include: { edition: { include: { assignments: issueAssignments } } } });
   if (!file) throw new ApiError("NOT_FOUND", "File not found", "फ़ाइल नहीं मिली");
   return file;
 }
@@ -67,10 +90,10 @@ async function assertCanRun(tx: Tx, file: Awaited<ReturnType<typeof lockFile>>) 
 const alreadyRunning = (runId: number) =>
   new ApiError("CONFLICT", "An extraction is already open for this file", "इस फ़ाइल का निष्कर्षण पहले से जारी है", { runId });
 
-export function createRun(actor: UserActor, fileId: number, ctx: CommandContext) {
-  return runCommand({ name: "import.run.create", actorId: actor.id, input: { fileId }, ctx }, async (tx) => {
+export function createRun(session: SessionInfo, fileId: number, ctx: CommandContext) {
+  return runCommand({ name: "import.run.create", actorId: session.actor.id, input: { fileId }, ctx, authorize: (tx) => authorizeFile(tx, session, fileId, "extraction.run") }, async (tx, actor) => {
     const file = await lockFile(tx, fileId);
-    assertCan(actor, "extraction.run", issueResource(file.edition));
+    needIssue(actor, file.edition, "extraction.run");
     const active = await assertCanRun(tx, file);
     if (active) throw alreadyRunning(active);
 
@@ -90,8 +113,8 @@ export function createRun(actor: UserActor, fileId: number, ctx: CommandContext)
   });
 }
 
-export function cancelRun(actor: UserActor, id: number, ctx: CommandContext) {
-  return runCommand({ name: "import.run.cancel", actorId: actor.id, input: { id }, ctx }, async (tx) => {
+export function cancelRun(session: SessionInfo, id: number, ctx: CommandContext) {
+  return runCommand({ name: "import.run.cancel", actorId: session.actor.id, input: { id }, ctx, authorize: (tx) => authorizeRun(tx, session, id, "extraction.run") }, async (tx, actor) => {
     const run = await lockRun(tx, id);
     need(actor, run, "extraction.run");
     assertTransition(RUN_TRANSITIONS, run.state, "CANCELLED");
@@ -106,8 +129,8 @@ export function cancelRun(actor: UserActor, id: number, ctx: CommandContext) {
 }
 
 /** Failed pages only: pages that were read are not read again. */
-export function retryRun(actor: UserActor, id: number, ctx: CommandContext) {
-  return runCommand({ name: "import.run.retry", actorId: actor.id, input: { id }, ctx }, async (tx) => {
+export function retryRun(session: SessionInfo, id: number, ctx: CommandContext) {
+  return runCommand({ name: "import.run.retry", actorId: session.actor.id, input: { id }, ctx, authorize: (tx) => authorizeRun(tx, session, id, "extraction.run") }, async (tx, actor) => {
     const found = await tx.importRun.findUnique({ where: { id }, select: { editionFileId: true } });
     if (!found) throw runNotFound();
     // File before run, the same order as createRun takes them.
@@ -178,13 +201,13 @@ async function present(tx: Tx, id: number) {
 /** One change to one candidate: lock, version check, the work, audit row. */
 function candidateCommand(
   name: string,
-  actor: UserActor,
+  session: SessionInfo,
   id: number,
   input: { expectedVersion: number },
   ctx: CommandContext,
   work: (tx: Tx, candidate: FullCandidate) => Promise<{ reason?: string; diff?: object; data?: Prisma.CandidateUpdateInput }>,
 ) {
-  return runCommand({ name, actorId: actor.id, input: { id, ...input }, ctx }, async (tx) => {
+  return runCommand({ name, actorId: session.actor.id, input: { id, ...input }, ctx, authorize: (tx) => authorizeCandidate(tx, session, id) }, async (tx, actor) => {
     const run = await lockRunOfCandidate(tx, actor, id);
     const candidate = await load(tx, run.id, id, input.expectedVersion);
     const { data, ...extra } = await work(tx, candidate);
@@ -193,9 +216,9 @@ function candidateCommand(
   });
 }
 
-export function patchCandidate(actor: UserActor, id: number, body: unknown, ctx: CommandContext) {
+export function patchCandidate(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = schemas.patchInput.parse(body);
-  return candidateCommand("candidate.update", actor, id, input, ctx, async (tx, candidate) => {
+  return candidateCommand("candidate.update", session, id, input, ctx, async (tx, candidate) => {
     // What was verified must not change unnoticed: reopen it first.
     if (candidate.state !== "NEEDS_REVIEW") {
       throw new ApiError("ILLEGAL_TRANSITION", "Reopen it before editing", "बदलने से पहले इसे दोबारा खोलें", {
@@ -214,7 +237,8 @@ export function patchCandidate(actor: UserActor, id: number, body: unknown, ctx:
       });
     }
     // Names only: the audit log is permanent, so no page text.
-    return { data, diff: { fields: Object.keys(data), blockIds: blocks.map((b) => b.id) } };
+    return { data: { ...data, manualTitle: data.title !== undefined ? true : undefined,
+      manualByline: data.byline !== undefined ? true : undefined }, diff: { fields: Object.keys(data), blockIds: blocks.map((b) => b.id) } };
   });
 }
 
@@ -225,12 +249,12 @@ const STAFF_EXCLUDED = "EXCLUDED_BY_STAFF";
 function changeState(
   name: string,
   to: CandidateState,
-  actor: UserActor,
+  session: SessionInfo,
   id: number,
   input: { expectedVersion: number; reason?: string },
   ctx: CommandContext,
 ) {
-  return candidateCommand(name, actor, id, input, ctx, async (tx, candidate) => {
+  return candidateCommand(name, session, id, input, ctx, async (tx, candidate) => {
     assertTransition(CANDIDATE_TRANSITIONS, candidate.state, to);
     const kept = flagsOf(candidate).filter((f) => f.code !== STAFF_EXCLUDED);
     const added = to === "EXCLUDED" ? [{ code: STAFF_EXCLUDED, message: input.reason!, messageHi: input.reason! }] : [];
@@ -242,12 +266,12 @@ function changeState(
   });
 }
 
-export const verifyCandidate = (actor: UserActor, id: number, body: unknown, ctx: CommandContext) =>
-  changeState("candidate.verify", "VERIFIED", actor, id, schemas.verifyInput.parse(body), ctx);
-export const excludeCandidate = (actor: UserActor, id: number, body: unknown, ctx: CommandContext) =>
-  changeState("candidate.exclude", "EXCLUDED", actor, id, schemas.reasonInput.parse(body), ctx);
-export const reopenCandidate = (actor: UserActor, id: number, body: unknown, ctx: CommandContext) =>
-  changeState("candidate.reopen", "NEEDS_REVIEW", actor, id, schemas.reasonInput.parse(body), ctx);
+export const verifyCandidate = (session: SessionInfo, id: number, body: unknown, ctx: CommandContext) =>
+  changeState("candidate.verify", "VERIFIED", session, id, schemas.verifyInput.parse(body), ctx);
+export const excludeCandidate = (session: SessionInfo, id: number, body: unknown, ctx: CommandContext) =>
+  changeState("candidate.exclude", "EXCLUDED", session, id, schemas.reasonInput.parse(body), ctx);
+export const reopenCandidate = (session: SessionInfo, id: number, body: unknown, ctx: CommandContext) =>
+  changeState("candidate.reopen", "NEEDS_REVIEW", session, id, schemas.reasonInput.parse(body), ctx);
 
 const copyOf = ({ pageNumber, bbox, role, text, source, confidence }: CandidateBlock, order: number) => ({
   pageNumber,
@@ -272,7 +296,7 @@ function derive(
   runId: number,
   sources: Candidate[],
   blocks: CandidateBlock[],
-  fields: Pick<Candidate, "kind" | "title" | "byline" | "order">,
+  fields: Pick<Candidate, "kind" | "title" | "byline" | "order"> & Partial<Pick<Candidate, "manualTitle" | "manualByline">>,
 ) {
   return tx.candidate.create({
     data: {
@@ -287,9 +311,9 @@ function derive(
   });
 }
 
-export function splitCandidate(actor: UserActor, id: number, body: unknown, ctx: CommandContext) {
+export function splitCandidate(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = schemas.splitInput.parse(body);
-  return runCommand({ name: "candidate.split", actorId: actor.id, input: { id, ...input }, ctx }, async (tx) => {
+  return runCommand({ name: "candidate.split", actorId: session.actor.id, input: { id, ...input }, ctx, authorize: (tx) => authorizeCandidate(tx, session, id) }, async (tx, actor) => {
     const run = await lockRunOfCandidate(tx, actor, id);
     const original = await load(tx, run.id, id, input.expectedVersion);
     assertTransition(CANDIDATE_TRANSITIONS, original.state, "SPLIT");
@@ -308,8 +332,10 @@ export function splitCandidate(actor: UserActor, id: number, body: unknown, ctx:
       made.push(
         await derive(tx, run.id, [original], blocks, {
           kind: original.kind,
-          title: textOf(blocks, "HEADLINE") ?? (isRest && !hadHeadline ? original.title : null),
-          byline: textOf(blocks, "BYLINE") ?? (isRest && !hadByline ? original.byline : null),
+          title: isRest && original.manualTitle ? original.title : textOf(blocks, "HEADLINE") ?? (isRest && !hadHeadline ? original.title : null),
+          manualTitle: isRest && original.manualTitle,
+          byline: isRest && original.manualByline ? original.byline : textOf(blocks, "BYLINE") ?? (isRest && !hadByline ? original.byline : null),
+          manualByline: isRest && original.manualByline,
           order: original.order,
         }),
       );
@@ -323,9 +349,9 @@ export function splitCandidate(actor: UserActor, id: number, body: unknown, ctx:
 }
 
 /** Blocks follow the order the candidates are listed in. */
-export function mergeCandidates(actor: UserActor, body: unknown, ctx: CommandContext) {
+export function mergeCandidates(session: SessionInfo, body: unknown, ctx: CommandContext) {
   const input = schemas.mergeInput.parse(body);
-  return runCommand({ name: "candidate.merge", actorId: actor.id, input, ctx }, async (tx) => {
+  return runCommand({ name: "candidate.merge", actorId: session.actor.id, input, ctx, authorize: (tx) => authorizeCandidate(tx, session, input.candidates[0].id) }, async (tx, actor) => {
     const run = await lockRunOfCandidate(tx, actor, input.candidates[0].id);
     const sources: FullCandidate[] = [];
     for (const { id, expectedVersion } of input.candidates) {
@@ -404,9 +430,10 @@ function pageLinks(blocks: CandidateBlock[]) {
 function layOut(blocks: FullCandidate["blocks"], photos: Map<number, string>) {
   const images = blocks.filter((b) => b.role === "IMAGE");
   const names = images.flatMap((b) => photos.get(b.id) ?? []);
-  const inBody = images.filter((b) => photos.has(b.id)).slice(1);
+  const copied = images.filter((b) => photos.has(b.id));
+  const inBody = copied.slice(1);
   const captions = new Map(
-    inBody.flatMap((image) => {
+    copied.flatMap((image) => {
       const next = blocks[blocks.indexOf(image) + 1];
       return next?.role === "CAPTION" && next.pageNumber === image.pageNumber ? [[image.id, next] as const] : [];
     }),
@@ -418,6 +445,7 @@ function layOut(blocks: FullCandidate["blocks"], photos: Map<number, string>) {
   });
   return {
     featuredImage: names[0] ? imageUrl(names[0]) : null,
+    imageCaption: copied[0] ? captions.get(copied[0].id)?.text.trim().normalize("NFC") || null : null,
     content: [bodyHtml(blocks.filter((b) => !moved.has(b))), ...pictures].join("") || null,
     names,
     missingImages: images.length - names.length,
@@ -426,7 +454,7 @@ function layOut(blocks: FullCandidate["blocks"], photos: Map<number, string>) {
 
 async function draftFrom(tx: Tx, actor: UserActor, run: Run, candidate: FullCandidate, photos: Map<number, string>) {
   const links = pageLinks(candidate.blocks);
-  const { featuredImage, content, names, missingImages } = layOut(candidate.blocks, photos);
+  const { featuredImage, imageCaption, content, names, missingImages } = layOut(candidate.blocks, photos);
   const article = await newArticle(
     tx,
     actor,
@@ -436,6 +464,7 @@ async function draftFrom(tx: Tx, actor: UserActor, run: Run, candidate: FullCand
       author: candidate.byline,
       content,
       featuredImage,
+      imageCaption,
     }),
     { editionId: run.editionFile.editionId, pdfPageNumber: links[0]?.pageNumber ?? null },
   );
@@ -459,14 +488,14 @@ const problem = (candidateId: number, code: string, message: string, messageHi: 
 });
 
 /** Makes DRAFT stories. Never submits, approves or publishes. */
-export async function createDrafts(actor: UserActor, runId: number, body: unknown, ctx: CommandContext) {
+export async function createDrafts(session: SessionInfo, runId: number, body: unknown, ctx: CommandContext) {
   const input = schemas.draftsInput.parse(body);
   // Storage work stays outside the transaction. Whatever it does not keep is deleted.
-  const photos = await copyPhotos(actor, runId, input.candidateIds);
+  const photos = await copyPhotos(session.actor, runId, input.candidateIds);
   const attached: string[] = [];
   let kept: string[] = [];
   try {
-    const result = await draftsCommand(actor, runId, input, ctx, photos, attached);
+    const result = await draftsCommand(session, runId, input, ctx, photos, attached);
     kept = attached;
     return result;
   } finally {
@@ -474,15 +503,57 @@ export async function createDrafts(actor: UserActor, runId: number, body: unknow
   }
 }
 
+function sourceKey(editionId: number, candidate: FullCandidate) {
+  const pageNumber = candidate.blocks.find((b) => b.role === "HEADLINE")?.pageNumber
+    ?? pageLinks(candidate.blocks)[0]?.pageNumber ?? 0;
+  const normalized = (value: string) => value.normalize("NFKC").replace(/\s+/gu, " ").trim().toLowerCase();
+  const fingerprint = sha256(JSON.stringify([
+    normalized(candidate.title ?? ""),
+    normalized(candidate.blocks.filter((b) => b.role === "BODY").map((b) => b.text).join(" ")),
+  ]));
+  return { editionId, pageNumber, fingerprint };
+}
+
+async function previousDraft(tx: Tx, key: ReturnType<typeof sourceKey>) {
+  const indexed = await tx.extractedStory.findUnique({
+    where: { editionId_pageNumber_fingerprint: key }, select: { article: { select: { id: true, slug: true } } },
+  });
+  if (indexed) return indexed.article;
+  const older = await tx.candidate.findMany({
+    where: { articleId: { not: null }, run: { editionFile: { editionId: key.editionId } },
+      blocks: key.pageNumber ? { some: { pageNumber: key.pageNumber } } : { none: {} } },
+    include: withBlocks, orderBy: { id: "asc" },
+  });
+  for (const candidate of older) {
+    const existing = sourceKey(key.editionId, candidate);
+    if (existing.pageNumber !== key.pageNumber || existing.fingerprint !== key.fingerprint) continue;
+    const article = await tx.article.findUnique({ where: { id: candidate.articleId! }, select: { id: true, slug: true } });
+    if (!article) continue;
+    await tx.extractedStory.create({ data: { ...key, articleId: article.id } });
+    return article;
+  }
+}
+
 function draftsCommand(
-  actor: UserActor,
+  session: SessionInfo,
   runId: number,
   input: { candidateIds: number[] },
   ctx: CommandContext,
   photos: Map<number, string>,
   attached: string[],
 ) {
-  return runCommand({ name: "import.drafts", actorId: actor.id, input: { runId, ...input }, ctx }, async (tx) => {
+  return runCommand({
+    name: "import.drafts", actorId: session.actor.id, input: { runId, ...input }, ctx,
+    authorize: async (tx, replay) => {
+      const actor = await authorizeRun(tx, session, runId, "draft.prepare");
+      const result = replay?.response as { drafts: { articleId: number | null }[] } | undefined;
+      const ids = [...new Set(result?.drafts.flatMap(({ articleId }) => articleId ?? []) ?? [])];
+      if (ids.length && await tx.article.count({
+        where: { id: { in: ids }, deletedAt: null, AND: [storyAccessWhere(actor)] },
+      }) !== ids.length) throw storyNotFound();
+      return actor;
+    },
+  }, async (tx, actor) => {
     const run = await lockRun(tx, runId);
     need(actor, run, "draft.prepare");
     if (!["REVIEW_READY", "PARTIAL", "COMPLETED"].includes(run.state)) {
@@ -503,12 +574,12 @@ function draftsCommand(
       where: { id: { in: candidates.flatMap((c) => (c.articleId ? [c.articleId] : [])) } },
       select: { id: true, slug: true },
     });
-    const existing = (c: Candidate) => (c.state === "DRAFT_CREATED" ? made.find((a) => a.id === c.articleId) : undefined);
+    const existing = (c: Candidate) => made.find((a) => a.id === c.articleId);
 
     // All or nothing, and say everything that is wrong at once.
     const problems = candidates.flatMap((c) => {
       // DRAFT_CREATED with its story since deleted may be drafted again.
-      if (c.state !== "VERIFIED" && c.state !== "DRAFT_CREATED") {
+      if (c.state !== "VERIFIED" && c.state !== "DRAFT_CREATED" && c.state !== "LINKED") {
         return [problem(c.id, "NOT_VERIFIED", "Verify it first", "पहले इसे सत्यापित करें")];
       }
       if (c.kind !== "STORY") {
@@ -519,14 +590,18 @@ function draftsCommand(
     if (problems.length) throw blocked("Some items cannot become drafts", "कुछ हिस्सों का ड्राफ़्ट नहीं बन सकता", problems);
 
     const drafts = [];
+    const createdIds = [];
     for (const candidate of candidates) {
-      let article: { id: number; slug: string } | undefined = existing(candidate);
+      const key = sourceKey(run.editionFile.editionId, candidate);
+      let article = existing(candidate) ?? await previousDraft(tx, key);
       const created = !article;
       let missingImages = 0;
       if (!article) {
         if (candidate.state === "VERIFIED") assertTransition(CANDIDATE_TRANSITIONS, candidate.state, "DRAFT_CREATED");
         const draft = await draftFrom(tx, actor, run, candidate, photos);
         article = draft.article;
+        createdIds.push(article.id);
+        await tx.extractedStory.create({ data: { ...key, articleId: article.id } });
         missingImages = draft.missingImages;
         for (const name of draft.names) {
           await writeAudit(tx, actor.id, ctx.correlationId, { action: "media.upload", resourceType: "Media", resourceId: name });
@@ -543,7 +618,15 @@ function draftsCommand(
           diff: { candidateId: candidate.id },
         });
       }
-      drafts.push({ candidateId: candidate.id, articleId: article.id, slug: article.slug, created, missingImages });
+      if (!created && candidate.state === "VERIFIED") {
+        assertTransition(CANDIDATE_TRANSITIONS, candidate.state, "LINKED");
+        await tx.candidate.update({ where: { id: candidate.id }, data: { state: "LINKED", articleId: article.id, ...touch() } });
+      }
+      const visible = !!await tx.article.count({ where: {
+        id: article.id, deletedAt: null, AND: [storyAccessWhere(actor)],
+      } });
+      drafts.push({ candidateId: candidate.id, articleId: visible ? article.id : null,
+        slug: visible ? article.slug : null, created, missingImages });
     }
 
     let state = run.state;
@@ -557,7 +640,7 @@ function draftsCommand(
     }
     return {
       result: { runId, state, drafts },
-      audit: runAudit("import.drafts", runId, { diff: { articleIds: drafts.filter((d) => d.created).map((d) => d.articleId) } }),
+      audit: runAudit("import.drafts", runId, { diff: { articleIds: createdIds } }),
     };
   });
 }

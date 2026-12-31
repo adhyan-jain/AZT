@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { oldStoryLocation, withdrawnResponse } from "@/lib/withdrawn-story";
 import { decide } from "@/lib/admin-access";
 
 const backend = process.env.BACKEND_URL || "http://localhost:4000";
@@ -43,6 +44,22 @@ function message(status: 403 | 503) {
 }
 
 export async function proxy(request: NextRequest) {
+  if (request.nextUrl.pathname.startsWith("/articles/")) {
+    try {
+      const slug = request.nextUrl.pathname.slice("/articles/".length);
+      const result = await fetch(`${backend}/api/articles/${slug}`, {
+        method: "HEAD", cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(5000),
+      });
+      if (result.status === 410) return withdrawnResponse(request.method === "HEAD");
+      if (result.status === 308) {
+        const location = oldStoryLocation(result.headers.get("location"));
+        if (location) return NextResponse.redirect(new URL(location + request.nextUrl.search, request.url), 308);
+      }
+    } catch {
+      // The article page handles backend availability.
+    }
+    return NextResponse.next();
+  }
   const decision = await checkSession(request);
   let response: NextResponse;
   switch (decision.kind) {
@@ -69,4 +86,4 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/admin", "/admin/:path*"] };
+export const config = { matcher: ["/admin", "/admin/:path*", "/articles/:slug"] };

@@ -23,6 +23,7 @@ export interface Article {
   featuredImage: string;
   imageAlt?: string | null;
   imageCredit?: string | null;
+  imageCaption?: string | null;
   pdfPageNumber: number | null;
   isPublished: boolean;
   isHighlighted: boolean;

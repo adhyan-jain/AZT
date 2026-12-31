@@ -16,7 +16,7 @@ async function problem(tx: Tx, article: Awaited<ReturnType<typeof lockArticle>>)
     : null;
   if (!user) return "The person who scheduled it no longer has an account";
   const actor = { type: "user" as const, ...user, mfaPending: false };
-  const resource = storyResource(article, revision.state);
+  const resource = storyResource(article);
   const needed = article.publication === "LIVE" ? (["publication.publish", "publication.correct"] as const) : (["publication.publish"] as const);
   if (!needed.every((p) => can(actor, p, resource).allowed)) return "The person who scheduled it may no longer publish it";
   if (contentHash(revision) !== revision.contentHash) return "The text changed after approval";
@@ -29,6 +29,7 @@ async function releaseScheduled(tx: Tx, job: Job) {
   const { articleId, revisionId, publishAt } = job.payload as Payload;
   if (!(await tx.article.count({ where: { id: articleId } }))) return;
   const article = await lockArticle(tx, articleId);
+  if (article.deletedAt) return;
   const revision = article.workingRevision;
   // Cancelled or rescheduled since this job was queued.
   if (revision?.id !== revisionId || revision.state !== "SCHEDULED") return;

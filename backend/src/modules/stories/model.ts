@@ -1,5 +1,5 @@
 import sanitizeHtml from "sanitize-html";
-import type { Article, ArticleRevision } from "@/generated/prisma/client";
+import type { Article, ArticleRevision, Prisma, StoryAssignmentRole } from "@/generated/prisma/client";
 import type { Tx } from "@/lib/command";
 import { clock } from "@/lib/clock";
 import { sha256 } from "@/lib/crypto";
@@ -11,22 +11,42 @@ import { can, Resource, UserActor } from "@/policy";
 
 export const storyNotFound = () => new ApiError("NOT_FOUND", "Article not found", "लेख नहीं मिला");
 
-// There is no assignment model yet: whoever created a story is its assignee.
-export const storyResource = (article: Pick<Article, "createdById" | "editionId">, state?: string): Resource => ({
-  ownerId: article.createdById ?? undefined,
-  assigneeIds: article.createdById ? [article.createdById] : [],
-  editionId: article.editionId ?? undefined,
-  state,
-});
+// The reader columns also carry legacy releases with no revision pointer.
+export const publicStoryWhere = {
+  isPublished: true, publication: { not: "WITHDRAWN" }, deletedAt: null,
+} satisfies Prisma.ArticleWhereInput;
 
-/** Who may open a story in the newsroom: its creator, or `revision.view` on it. Callers check MFA. */
-export const storyViewDecision = (
-  actor: UserActor,
-  article: Pick<Article, "createdById" | "editionId"> & { workingRevision: { state: string } | null },
-) =>
-  article.createdById === actor.id
-    ? { allowed: true, reason: "", reasonHi: "" }
-    : can(actor, "revision.view", storyResource(article, article.workingRevision?.state));
+export const activeStoryAssignments = {
+  where: { endedAt: null },
+  include: { user: { select: { id: true, name: true, status: true } } },
+} satisfies Prisma.StoryAssignmentFindManyArgs;
+
+export const storyScopeInclude = { workingRevision: true, assignments: activeStoryAssignments } satisfies Prisma.ArticleInclude;
+
+export type StoryScope = Pick<Article, "createdById" | "editionId"> & {
+  workingRevision: Pick<ArticleRevision, "state" | "regionIds" | "communityIds" | "categoryIds"> | null;
+  assignments: { userId: number; role: StoryAssignmentRole; user: { status: string } }[];
+};
+
+export function storyResource(article: StoryScope): Resource {
+  const revision = article.workingRevision;
+  const ownDraft = revision?.state === "DRAFT" || revision?.state === "CHANGES_REQUESTED";
+  const assignments = article.assignments.filter((a) => a.user.status === "ACTIVE");
+  return {
+    ownerId: article.createdById ?? undefined,
+    assigneeIds: [...assignments.map((a) => a.userId), ...(ownDraft && article.createdById ? [article.createdById] : [])],
+    authorIds: assignments.filter((a) => a.role === "AUTHOR").map((a) => a.userId),
+    editionId: article.editionId ?? undefined,
+    channelId: "web",
+    state: revision?.state,
+    regionIds: revision?.regionIds,
+    communityIds: revision?.communityIds,
+    categoryIds: revision?.categoryIds,
+  };
+}
+
+export const storyViewDecision = (actor: UserActor, article: StoryScope) =>
+  can(actor, "revision.view", storyResource(article));
 
 export const CONTENT_KEYS = [
   "title",
@@ -36,6 +56,7 @@ export const CONTENT_KEYS = [
   "featuredImage",
   "imageAlt",
   "imageCredit",
+  "imageCaption",
   "regionIds",
   "communityIds",
   "categoryIds",
@@ -52,13 +73,19 @@ export function contentOf(source: Partial<Content>): Content {
     featuredImage: source.featuredImage ?? null,
     imageAlt: source.imageAlt ?? null,
     imageCredit: source.imageCredit ?? null,
+    imageCaption: source.imageCaption ?? null,
     regionIds: [...new Set(source.regionIds ?? [])].sort((a, b) => a - b),
     communityIds: [...new Set(source.communityIds ?? [])].sort((a, b) => a - b),
     categoryIds: [...new Set(source.categoryIds ?? [])].sort((a, b) => a - b),
   };
 }
 
-export const contentHash = (source: Content) => sha256(JSON.stringify(CONTENT_KEYS.map((k) => contentOf(source)[k])));
+export function contentHash(source: Content) {
+  const content = contentOf(source);
+  // Keep existing approvals valid when a revision has no caption.
+  const keys = content.imageCaption === null ? CONTENT_KEYS.filter((k) => k !== "imageCaption") : CONTENT_KEYS;
+  return sha256(JSON.stringify(keys.map((k) => content[k])));
+}
 
 // Same allowlist as frontend/src/lib/sanitize.ts.
 export function sanitiseBody(body: string | null) {
@@ -89,18 +116,32 @@ export const plainText = (body: string | null) =>
 
 export async function lockArticle(tx: Tx, id: number) {
   await tx.$queryRaw`SELECT id FROM "Article" WHERE id = ${id} FOR UPDATE`;
-  const article = await tx.article.findUnique({ where: { id }, include: { workingRevision: true } });
+  const article = await tx.article.findUnique({ where: { id }, include: storyScopeInclude });
   if (!article) throw storyNotFound();
   return article;
 }
 
 export type Locked = Awaited<ReturnType<typeof lockArticle>>;
 
+const BIN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+export const purgeAfter = (deletedAt: Date | null) =>
+  deletedAt ? new Date(deletedAt.getTime() + BIN_RETENTION_MS) : null;
+
+export async function removalReferences(db: Tx, articleId: number) {
+  const [candidates, submissions, events] = await Promise.all([
+    db.candidate.count({ where: { articleId } }),
+    db.submission.count({ where: { OR: [{ articleId }, { convertedArticleId: articleId }] } }),
+    db.event.count({ where: { storyId: articleId } }),
+  ]);
+  return { candidates, submissions, events };
+}
+
 const blocker = (code: string, message: string, messageHi: string) => ({ code, message, messageHi });
 
 /** What stops a revision from being approved or released. */
-export async function blockers(db: Tx, articleId: number, revision: Content) {
-  const found = [];
+export async function blockers(db: Tx, articleId: number, revision: Content & { id?: number }) {
+  const found: (ReturnType<typeof blocker> & { count?: number })[] = [];
   if (!revision.title.trim()) found.push(blocker("NO_TITLE", "Add a headline", "शीर्षक लिखें"));
   const body = revision.content ?? "";
   if (!plainText(body) && !/<img\s/i.test(body)) {
@@ -116,10 +157,17 @@ export async function blockers(db: Tx, articleId: number, revision: Content) {
   if (await db.articlePageLink.count({ where: { articleId, verified: false } })) {
     found.push(blocker("UNVERIFIED_PAGE_LINK", "Check the printed page links again", "छपे पन्नों के जोड़ दोबारा जाँचें"));
   }
+  const suggestions = await db.revisionAnnotation.count({
+    where: { revision: { articleId }, kind: "SUGGESTION", state: "OPEN", blocking: true },
+  });
+  if (suggestions) found.push({
+    ...blocker("OPEN_SUGGESTIONS", `${suggestions} blocking suggestions are open`, `${suggestions} सुझावों पर फैसला बाकी है`),
+    count: suggestions,
+  });
   return found;
 }
 
-export async function assertNoBlockers(db: Tx, articleId: number, revision: Content) {
+export async function assertNoBlockers(db: Tx, articleId: number, revision: Content & { id?: number }) {
   const found = await blockers(db, articleId, revision);
   if (found.length) throw new ApiError("BLOCKED", undefined, undefined, found);
 }

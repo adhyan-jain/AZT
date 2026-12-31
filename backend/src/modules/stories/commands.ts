@@ -1,11 +1,12 @@
 import type { Article, ArticleRevision } from "@/generated/prisma/client";
-import { assertCan } from "@/lib/authorise";
+import { assertCan, authorizeStaff } from "@/lib/authorise";
 import { CommandContext, runCommand, Tx, writeAudit } from "@/lib/command";
 import { clock } from "@/lib/clock";
 import { ApiError } from "@/lib/errors";
 import { ARTICLE_TRANSITIONS } from "@/lib/machines/story";
 import { assertTransition } from "@/lib/machines/transition";
 import { enqueue } from "@/jobs/queue";
+import { assertRecentAuth, reloadSession, type SessionInfo } from "@/modules/auth/session";
 import { assertVersion } from "@/modules/issues/model";
 import { can, Permission, UserActor } from "@/policy";
 import { uniqueSlug } from "@/utils/slugify";
@@ -20,9 +21,15 @@ import {
   mirror,
   moveRevision,
   publish,
+  purgeAfter,
+  removalReferences,
   sanitiseBody,
   scheduleKey,
   storyResource,
+  StoryScope,
+  storyNotFound,
+  storyScopeInclude,
+  storyViewDecision,
 } from "./model";
 import * as schemas from "./schemas";
 
@@ -50,27 +57,40 @@ async function summary(tx: Tx, id: number) {
  * One command on one story: row lock, version check, the work, version bump,
  * audit row, all in one transaction.
  */
-function storyCommand(
+export function storyCommand<I extends { expectedVersion?: number }>(
   name: string,
-  actor: UserActor,
+  session: SessionInfo,
   id: number,
-  input: { expectedVersion?: number },
+  input: I,
   ctx: CommandContext,
-  work: (tx: Tx, article: Locked) => Promise<{ reason?: string; diff?: object } | void>,
+  permission: Permission | ((actor: UserActor, article: Locked, replay: boolean) => void),
+  work: (tx: Tx, article: Locked, actor: UserActor) => Promise<{ reason?: string; diff?: object } | void>,
+  inBin = false,
 ) {
-  return runCommand({ name, actorId: actor.id, input: { id, ...input }, ctx }, async (tx) => {
-    const article = await lockArticle(tx, id);
-    // Permission is checked in `work`, before anything is written.
+  return runCommand({
+    name, actorId: session.actor.id, input: { id, ...input }, ctx,
+    authorize: async (tx, replay) => {
+      const actor = await authorizeStaff(tx, session);
+      if (name === "article.assign" || name === "article.unassign") {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('assignment.work'))`;
+      }
+      const article = await lockArticle(tx, id);
+      if (!storyViewDecision(actor, article).allowed || (!replay && !!article.deletedAt !== inBin)) throw storyNotFound();
+      if (typeof permission === "string") need(actor, article, permission);
+      else permission(actor, article, !!replay);
+      return { actor, article };
+    },
+  }, async (tx, { actor, article }) => {
     assertVersion(article.version, input.expectedVersion);
-    const extra = await work(tx, article);
+    const extra = await work(tx, article, actor);
     await tx.article.update({ where: { id }, data: { version: { increment: 1 } } });
     return { result: await summary(tx, id), audit: audit(name, id, extra ?? {}) };
   });
 }
 
-function need(actor: UserActor, article: Locked, ...permissions: Permission[]) {
+export function need(actor: UserActor, article: StoryScope, ...permissions: Permission[]) {
   for (const permission of permissions) {
-    assertCan(actor, permission, storyResource(article, article.workingRevision?.state));
+    assertCan(actor, permission, storyResource(article));
   }
 }
 
@@ -99,7 +119,7 @@ async function assertTags(tx: Tx, content: Content) {
  * Saves text as the working draft. A draft is edited in place; anything already
  * sent for review is left as it was and a new draft takes its place.
  */
-async function writeDraft(tx: Tx, actor: UserActor, article: Locked, content: Content, forceNew = false) {
+export async function writeDraft(tx: Tx, actor: UserActor, article: Locked, content: Content, forceNew = false) {
   const current = article.workingRevision;
   const data = { ...content, contentHash: contentHash(content) };
   const editable = current?.state === "DRAFT" || current?.state === "CHANGES_REQUESTED";
@@ -136,22 +156,35 @@ export async function newArticle(
   placement: Partial<Pick<Article, "editionId" | "pdfPageNumber" | "standalone" | "isHighlighted" | "score">>,
 ) {
   // The slug is fixed here: later headline changes must not break links.
-  const slug = await uniqueSlug(content.title, "story", async (s) => !!(await tx.article.findUnique({ where: { slug: s } })));
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('article.slug'))`;
+  const slug = await uniqueSlug(content.title, "story", async (s) =>
+    !!(await tx.article.count({ where: { slug: s } }) || await tx.storySlug.count({ where: { slug: s } })),
+  );
   const article = await tx.article.create({
     data: { ...placement, title: content.title, slug, createdById: actor.id },
-    include: { workingRevision: true },
+    include: storyScopeInclude,
   });
   await writeDraft(tx, actor, article, content);
+  const resource = storyResource({ ...article, workingRevision: { ...content, state: "DRAFT" } });
+  const role = can(actor, "article.assign", resource).allowed ? "EDITOR" : "AUTHOR";
+  await tx.storyAssignment.create({ data: { articleId: article.id, userId: actor.id, assignedById: actor.id, role } });
   return article;
 }
 
-export function createStory(actor: UserActor, body: unknown, ctx: CommandContext) {
+export function createStory(session: SessionInfo, body: unknown, ctx: CommandContext) {
   const input = schemas.createStoryInput.parse(body);
-  return runCommand({ name: "article.create", actorId: actor.id, input, ctx }, async (tx) => {
-    const own = { ownerId: actor.id, assigneeIds: [actor.id] };
-    assertCan(actor, "draft.create", own);
-    if (input.isHighlighted || input.score) assertCan(actor, "publication.publish", own);
-
+  return runCommand({ name: "article.create", actorId: session.actor.id, input, ctx,
+    authorize: async (tx) => {
+      const actor = await authorizeStaff(tx, session);
+      const own = { ownerId: actor.id, assigneeIds: [actor.id], channelId: "web",
+        editionId: input.standalone ? undefined : input.editionId ?? undefined,
+        regionIds: input.regionIds, communityIds: input.communityIds, categoryIds: input.categoryIds,
+      };
+      assertCan(actor, "draft.create", own);
+      if (input.isHighlighted || input.score) assertCan(actor, "publication.publish", own);
+      return actor;
+    },
+  }, async (tx, actor) => {
     const { editionId, pdfPageNumber, standalone, isHighlighted, score, ...rest } = input;
     const content = contentOf({ ...rest, content: sanitiseBody(rest.content ?? null) });
     await assertTags(tx, content);
@@ -167,36 +200,46 @@ export function createStory(actor: UserActor, body: unknown, ctx: CommandContext
   });
 }
 
-export function saveDraft(actor: UserActor, id: number, body: unknown, ctx: CommandContext) {
+export async function applyDraft(tx: Tx, actor: UserActor, article: Locked, changes: Partial<Content>) {
+  const base = article.workingRevision ?? article;
+  const content = contentOf({ ...contentOf(base as Content), ...changes });
+  if (changes.content !== undefined) content.content = sanitiseBody(content.content);
+  need(actor, { ...article, workingRevision: {
+    ...content,
+    state: article.workingRevision?.state ?? "DRAFT",
+  } }, "draft.edit");
+  await assertTags(tx, content);
+  await writeDraft(tx, actor, article, content);
+}
+
+export function saveDraft(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const { expectedVersion, ...changes } = schemas.draftInput.parse(body);
-  return storyCommand("article.draft.save", actor, id, { expectedVersion, ...changes }, ctx, async (tx, article) => {
-    need(actor, article, "draft.edit");
-    if (changes.content !== undefined) changes.content = sanitiseBody(changes.content);
-    const base = article.workingRevision ?? article;
-    const content = contentOf({ ...contentOf(base as Content), ...changes });
-    await assertTags(tx, content);
-    await writeDraft(tx, actor, article, content);
+  return storyCommand("article.draft.save", session, id, { expectedVersion, ...changes }, ctx, "draft.edit", async (tx, article, actor) => {
+    await applyDraft(tx, actor, article, changes);
     // Field names only: the audit log is permanent, so no article text.
     return { diff: { fields: Object.keys(changes) } };
   });
 }
 
-export function restoreRevision(actor: UserActor, id: number, body: unknown, ctx: CommandContext) {
+export function restoreRevision(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = schemas.restoreInput.parse(body);
-  return storyCommand("article.draft.restore", actor, id, input, ctx, async (tx, article) => {
-    need(actor, article, "draft.edit");
+  return storyCommand("article.draft.restore", session, id, input, ctx, "draft.edit", async (tx, article, actor) => {
     const source = await tx.articleRevision.findFirst({ where: { id: input.revisionId, articleId: id } });
     if (!source) throw new ApiError("NOT_FOUND", "Revision not found", "प्रति नहीं मिली");
+    need(actor, { ...article, workingRevision: { ...source, state: "DRAFT" } }, "draft.edit");
     await writeDraft(tx, actor, article, contentOf(source), true);
     return { diff: { fromRevision: source.id } };
   });
 }
 
-export function submit(actor: UserActor, id: number, body: unknown, ctx: CommandContext) {
+export function submit(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = schemas.versionInput.parse(body ?? {});
-  return storyCommand("article.submit", actor, id, input, ctx, async (tx, article) => {
-    const resource = storyResource(article, article.workingRevision?.state);
-    if (!can(actor, "approval.request", resource).allowed) assertCan(actor, "draft.submit", resource);
+  return storyCommand("article.submit", session, id, input, ctx, (actor, article, replay) => {
+    const resource = storyResource(article);
+    if (!can(actor, "approval.request", resource).allowed) {
+      assertCan(actor, "draft.submit", replay ? { ...resource, state: "DRAFT" } : resource);
+    }
+  }, async (tx, article) => {
     let revision = working(article);
     if (revision.state === "CHANGES_REQUESTED") revision = await moveRevision(tx, revision, "DRAFT");
     await moveRevision(tx, revision, "IN_REVIEW", { contentHash: contentHash(revision), reviewReason: null });
@@ -204,10 +247,9 @@ export function submit(actor: UserActor, id: number, body: unknown, ctx: Command
 }
 
 function review(state: "CHANGES_REQUESTED" | "REJECTED", name: string) {
-  return (actor: UserActor, id: number, body: unknown, ctx: CommandContext) => {
+  return (session: SessionInfo, id: number, body: unknown, ctx: CommandContext) => {
     const input = schemas.reasonInput.parse(body);
-    return storyCommand(name, actor, id, input, ctx, async (tx, article) => {
-      need(actor, article, "approval.grant");
+    return storyCommand(name, session, id, input, ctx, "approval.grant", async (tx, article) => {
       await moveRevision(tx, working(article), state, { reviewReason: input.reason });
       return { reason: input.reason };
     });
@@ -230,18 +272,18 @@ async function approveRevision(tx: Tx, actor: UserActor, article: Locked, revisi
   });
 }
 
-export function approve(actor: UserActor, id: number, body: unknown, ctx: CommandContext) {
+export function approve(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = schemas.versionInput.parse(body ?? {});
-  return storyCommand("article.approve", actor, id, input, ctx, async (tx, article) => {
-    need(actor, article, "approval.grant");
+  return storyCommand("article.approve", session, id, input, ctx, "approval.grant", async (tx, article, actor) => {
     await approveRevision(tx, actor, article, working(article));
   });
 }
 
-export function schedule(actor: UserActor, id: number, body: unknown, ctx: CommandContext) {
+export function schedule(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = schemas.scheduleInput.parse(body);
-  return storyCommand("article.schedule", actor, id, input, ctx, async (tx, article) => {
+  return storyCommand("article.schedule", session, id, input, ctx, (actor, article) => {
     need(actor, article, "publication.schedule", ...(article.publication === "LIVE" ? (["publication.correct"] as const) : []));
+  }, async (tx, article, actor) => {
     const revision = working(article);
     if (input.publishAt <= clock.now()) {
       throw new ApiError("VALIDATION", "Choose a time in the future", "आगे का समय चुनें");
@@ -267,10 +309,9 @@ export function schedule(actor: UserActor, id: number, body: unknown, ctx: Comma
   });
 }
 
-export function unschedule(actor: UserActor, id: number, body: unknown, ctx: CommandContext) {
+export function unschedule(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = schemas.versionInput.parse(body ?? {});
-  return storyCommand("article.unschedule", actor, id, input, ctx, async (tx, article) => {
-    need(actor, article, "publication.schedule");
+  return storyCommand("article.unschedule", session, id, input, ctx, "publication.schedule", async (tx, article) => {
     const revision = working(article);
     if (revision.state !== "SCHEDULED") {
       throw new ApiError("ILLEGAL_TRANSITION", undefined, undefined, { from: revision.state });
@@ -280,10 +321,11 @@ export function unschedule(actor: UserActor, id: number, body: unknown, ctx: Com
   });
 }
 
-export function release(actor: UserActor, id: number, body: unknown, ctx: CommandContext) {
+export function release(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = schemas.releaseInput.parse(body);
-  return storyCommand("article.release", actor, id, input, ctx, async (tx, article) => {
-    need(actor, article, ...releasePermissions(article));
+  return storyCommand("article.release", session, id, input, ctx, (actor, article, replay) => {
+    need(actor, article, ...(replay && !input.correctionNote ? ["publication.publish" as const] : releasePermissions(article)));
+  }, async (tx, article, actor) => {
     const revision = working(article);
     assertTransition(ARTICLE_TRANSITIONS, article.publication, "LIVE");
     if (
@@ -301,10 +343,11 @@ export function release(actor: UserActor, id: number, body: unknown, ctx: Comman
 }
 
 /** For an owner working alone: submit, approve and release, or nothing at all. */
-export function publishNow(actor: UserActor, id: number, body: unknown, ctx: CommandContext) {
+export function publishNow(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = schemas.publishNowInput.parse(body ?? {});
-  return storyCommand("article.release", actor, id, input, ctx, async (tx, article) => {
-    need(actor, article, "approval.grant", ...releasePermissions(article));
+  return storyCommand("article.release", session, id, input, ctx, (actor, article, replay) => {
+    need(actor, article, "approval.grant", ...(replay && !input.correctionNote ? ["publication.publish" as const] : releasePermissions(article)));
+  }, async (tx, article, actor) => {
     let revision = working(article);
     const step = (action: string) =>
       writeAudit(tx, actor.id, ctx.correlationId, audit(action, id, { diff: { revisionId: revision.id } }));
@@ -326,10 +369,9 @@ export function publishNow(actor: UserActor, id: number, body: unknown, ctx: Com
   });
 }
 
-export function withdraw(actor: UserActor, id: number, body: unknown, ctx: CommandContext) {
+export function withdraw(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = schemas.reasonInput.parse(body);
-  return storyCommand("article.withdraw", actor, id, input, ctx, async (tx, article) => {
-    need(actor, article, "publication.withdraw");
+  return storyCommand("article.withdraw", session, id, input, ctx, "publication.withdraw", async (tx, article) => {
     assertTransition(ARTICLE_TRANSITIONS, article.publication, "WITHDRAWN");
     const revision = article.workingRevision;
     // A correction waiting on the clock must not bring the story back.
@@ -345,15 +387,20 @@ export function withdraw(actor: UserActor, id: number, body: unknown, ctx: Comma
   });
 }
 
-export function setPlacement(actor: UserActor, id: number, body: unknown, ctx: CommandContext) {
+export function setPlacement(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const { expectedVersion, ...changes } = schemas.placementInput.parse(body);
-  return storyCommand("article.update", actor, id, { expectedVersion, ...changes }, ctx, async (tx, article) => {
+  return storyCommand("article.update", session, id, { expectedVersion, ...changes }, ctx, (actor, article) => {
     const fields = Object.keys(changes);
     const needed: Permission[] = [];
     if (fields.some((f) => f === "isHighlighted" || f === "score")) needed.push("publication.publish");
     if (fields.some((f) => f !== "isHighlighted" && f !== "score") || !fields.length) needed.push("draft.edit");
     if (article.publication === "LIVE" && needed.includes("draft.edit")) needed.push("publication.correct");
     need(actor, article, ...needed);
+    if (changes.standalone || changes.editionId !== undefined) {
+      need(actor, { ...article, editionId: changes.standalone ? null : changes.editionId ?? null }, ...needed);
+    }
+  }, async (tx) => {
+    const fields = Object.keys(changes);
     await assertIssue(tx, changes.editionId);
     await tx.article.update({
       where: { id },
@@ -363,10 +410,11 @@ export function setPlacement(actor: UserActor, id: number, body: unknown, ctx: C
   });
 }
 
-export function setPages(actor: UserActor, id: number, body: unknown, ctx: CommandContext) {
+export function setPages(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = schemas.pagesInput.parse(body);
-  return storyCommand("article.pages", actor, id, input, ctx, async (tx, article) => {
+  return storyCommand("article.pages", session, id, input, ctx, (actor, article) => {
     need(actor, article, "article.classify", ...(article.publication === "LIVE" ? (["publication.correct"] as const) : []));
+  }, async (tx, article) => {
     for (const link of input.links) {
       const found = await tx.editionPage.count({
         where: { fileId: link.editionFileId, pageNumber: link.pageNumber, file: { state: "READY" } },
@@ -384,16 +432,113 @@ export function setPages(actor: UserActor, id: number, body: unknown, ctx: Comma
   });
 }
 
-/** Only a story nobody has ever read can be removed. */
-export function deleteStory(actor: UserActor, id: number, ctx: CommandContext) {
-  return runCommand({ name: "article.delete", actorId: actor.id, input: { id }, ctx }, async (tx) => {
-    const article = await lockArticle(tx, id);
-    need(actor, article, "draft.edit");
-    if (article.publication !== "UNRELEASED") {
-      throw new ApiError("BLOCKED", "A published story is withdrawn, not deleted", "प्रकाशित खबर हटाई जाती है, मिटाई नहीं जाती");
+function neverReleased(article: Locked) {
+  if (article.publication !== "UNRELEASED" || article.liveRevisionId || article.releasedAt || article.isPublished) {
+    throw new ApiError("BLOCKED", "Released stories cannot go in the bin", "प्रकाशित खबर कूड़ेदान में नहीं जा सकती");
+  }
+}
+
+export function deleteStory(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
+  const input = schemas.versionInput.parse(body ?? {});
+  return storyCommand("article.delete", session, id, input, ctx, "draft.edit", async (tx, article) => {
+    neverReleased(article);
+    const rev = article.workingRevision;
+    if (rev?.state === "SCHEDULED") {
+      await cancelSchedule(tx, rev);
+      await moveRevision(tx, rev, "APPROVED", { scheduledFor: null, scheduledById: null });
     }
-    if (article.workingRevision) await cancelSchedule(tx, article.workingRevision);
+    await tx.article.update({ where: { id }, data: { deletedAt: clock.now() } });
+  });
+}
+
+export function restoreStory(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
+  const input = schemas.versionRequired.parse(body);
+  return storyCommand("article.restore", session, id, input, ctx, "draft.edit", async (tx, article) => {
+    await tx.article.update({ where: { id }, data: { deletedAt: null } });
+  }, true);
+}
+
+export function purgeStory(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
+  const input = schemas.purgeInput.parse(body);
+  return runCommand({
+    name: "article.purge", actorId: session.actor.id, input: { id, ...input }, ctx,
+    authorize: async (tx) => {
+      const actor = await authorizeStaff(tx, session);
+      const article = await lockArticle(tx, id);
+      if (!storyViewDecision(actor, article).allowed) throw storyNotFound();
+      need(actor, article, "article.purge");
+      assertRecentAuth(await reloadSession(tx, session));
+      return article;
+    },
+  }, async (tx, article) => {
+    neverReleased(article);
+    assertVersion(article.version, input.expectedVersion);
+    if (input.confirmation !== article.slug) throw new ApiError("VALIDATION", "Type the story slug", "खबर का लिंक नाम ठीक वैसे ही लिखें");
+    if (!article.deletedAt) throw new ApiError("BLOCKED", "Move the story to the bin first", "पहले खबर कूड़ेदान में भेजें");
+    const references = await removalReferences(tx, id);
+    if (Object.values(references).some(Boolean)) {
+      throw new ApiError("BLOCKED", "Other records still refer to this story", "छपे हिस्से, पाठक संदेश या कार्यक्रम इस खबर से जुड़े हैं", references);
+    }
+    if (purgeAfter(article.deletedAt)! > clock.now()) {
+      throw new ApiError("BLOCKED", "The bin retention period has not passed", "खबर कूड़ेदान में 30 दिन रहने के बाद मिटाई जा सकती है");
+    }
+    if (await tx.articleRevision.count({ where: { articleId: id, releasedAt: { not: null } } })) {
+      throw new ApiError("BLOCKED", "The story has a released revision", "इस खबर की एक प्रति प्रकाशित हो चुकी है");
+    }
     await tx.article.delete({ where: { id } });
-    return { result: { ok: true }, audit: audit("article.delete", id) };
+    return { result: { ok: true }, audit: audit("article.purge", id) };
+  });
+}
+
+export function duplicateStory(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
+  const input = schemas.versionRequired.parse(body);
+  return runCommand({
+    name: "article.duplicate", actorId: session.actor.id, input: { id, ...input }, ctx,
+    authorize: async (tx) => {
+      const actor = await authorizeStaff(tx, session);
+      const article = await lockArticle(tx, id);
+      if (article.deletedAt || !storyViewDecision(actor, article).allowed) throw storyNotFound();
+      need(actor, article, "draft.edit");
+      return { actor, article };
+    },
+  }, async (tx, { actor, article }) => {
+    assertVersion(article.version, input.expectedVersion);
+    const copy = await newArticle(tx, actor, contentOf(working(article)), {
+      editionId: article.editionId, pdfPageNumber: article.pdfPageNumber, standalone: article.standalone,
+    });
+    const pages = await tx.articlePageLink.findMany({ where: { articleId: id } });
+    await tx.articlePageLink.createMany({ data: pages.map(({ editionFileId, pageNumber, regions, verified }) => ({
+      articleId: copy.id, editionFileId, pageNumber, regions: regions ?? [], verified,
+    })) });
+    return { result: await summary(tx, copy.id), audit: audit("article.duplicate", copy.id, { diff: { sourceId: id } }) };
+  });
+}
+
+export function changeSlug(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
+  const input = schemas.slugInput.parse(body);
+  return storyCommand("article.slug", session, id, input, ctx, "publication.correct", async (tx, article) => {
+    if (article.slug === input.slug) return;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('article.slug'))`;
+    if (await tx.article.count({ where: { slug: input.slug } }) || await tx.storySlug.count({ where: { slug: input.slug } })) {
+      throw new ApiError("CONFLICT", "That slug is already in use", "यह लिंक नाम पहले से इस्तेमाल हो रहा है");
+    }
+    await tx.storySlug.create({ data: { slug: article.slug, articleId: id } });
+    await tx.article.update({ where: { id }, data: { slug: input.slug } });
+  });
+}
+
+export function addTags(session: SessionInfo, id: number, body: {
+  expectedVersion: number; regionIds?: number[]; communityIds?: number[]; categoryIds?: number[];
+}, ctx: CommandContext) {
+  return storyCommand("article.tags", session, id, body, ctx, (actor, article) => {
+    need(actor, article, "article.classify", "draft.edit");
+  }, async (tx, article, actor) => {
+    const revision = working(article);
+    await applyDraft(tx, actor, article, {
+      regionIds: [...revision.regionIds, ...(body.regionIds ?? [])],
+      communityIds: [...revision.communityIds, ...(body.communityIds ?? [])],
+      categoryIds: [...revision.categoryIds, ...(body.categoryIds ?? [])],
+    });
+    return { diff: { fields: ["regionIds", "communityIds", "categoryIds"] } };
   });
 }

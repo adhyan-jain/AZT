@@ -10,20 +10,21 @@ import { useToast } from "@/components/ui/toast";
 import { api, errorMessage } from "@/lib/api";
 import { isActive, runStates } from "@/lib/desk";
 import { formatDateTime } from "@/lib/issues";
-import { usePermissions } from "@/lib/use-permissions";
-import type { Id, RunListItem } from "@/types/api";
+import { allows } from "@/lib/workflow";
+import type { AllowedActions, Id, RunListItem } from "@/types/api";
 
 
 /** Extraction runs of one READY file: start, watch, cancel, retry, open the proof desk. */
-export default function ExtractionRuns({ fileId }: { fileId: Id }) {
-  const can = usePermissions();
+export default function ExtractionRuns({ fileId, actions, reasons }: {
+  fileId: Id; actions?: AllowedActions; reasons?: Record<string, string>;
+}) {
   const toast = useToast();
   const [runs, setRuns] = useState<RunListItem[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
-  const runner = can("extraction.run");
-  const prover = can("proof.work");
+  const runner = allows(actions, "extraction.run");
+  const prover = allows(actions, "proof.work");
   const visible = runner || prover;
 
   const load = useCallback(
@@ -48,8 +49,6 @@ export default function ExtractionRuns({ fileId }: { fileId: Id }) {
     return () => clearTimeout(t);
   }, [runs, load]);
 
-  if (!visible) return null;
-
   async function act(path: string, done: string) {
     setBusy(true);
     try {
@@ -69,8 +68,10 @@ export default function ExtractionRuns({ fileId }: { fileId: Id }) {
       <h2 id="extraction" className="font-heading text-section">
         पन्नों से खबरें निकालें
       </h2>
+      {!runner && <p className="text-muted">निष्कर्षण शुरू करने की अनुमति नहीं है। {reasons?.["extraction.run"]}</p>}
+      {runner && !prover && <p className="text-muted">प्रूफ़ डेस्क की अनुमति नहीं है। {reasons?.["proof.work"]}</p>}
       {error && <Notice tone="error">{error}</Notice>}
-      {!runs && !error && <LoadingState rows={2} />}
+      {visible && !runs && !error && <LoadingState rows={2} />}
       {runs?.length === 0 && <p className="text-muted">इस फ़ाइल पर अभी निष्कर्षण नहीं चला है।</p>}
       <ul className="flex flex-col gap-3">
         {runs?.map((r) => {

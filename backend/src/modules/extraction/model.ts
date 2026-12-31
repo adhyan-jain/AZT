@@ -1,5 +1,6 @@
 import type { Candidate, CandidateBlock, ImportRunState } from "@/generated/prisma/client";
 import type { Tx } from "@/lib/command";
+import { issueAssignments } from "@/modules/issues/model";
 import { ApiError } from "@/lib/errors";
 
 /** A file has at most one run in these states. */
@@ -31,7 +32,7 @@ export async function lockRun(tx: Tx, id: number) {
   await tx.$queryRaw`SELECT id FROM "ImportRun" WHERE id = ${id} FOR UPDATE`;
   const run = await tx.importRun.findUnique({
     where: { id },
-    include: { editionFile: { include: { edition: true } } },
+    include: { editionFile: { include: { edition: { include: { assignments: issueAssignments } } } } },
   });
   if (!run) throw runNotFound();
   return run;

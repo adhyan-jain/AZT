@@ -8,7 +8,7 @@ import { api, errorMessage } from "@/lib/api";
 import type { AdminEdition, Id, PageLink } from "@/types/api";
 
 /** Which printed pages carry this story. */
-export default function PageLinks({ articleId, links, onSaved }: { articleId: Id; links: PageLink[]; onSaved: () => void }) {
+export default function PageLinks({ articleId, links, save: write }: { articleId: Id; links: PageLink[]; save: (path: string, data: object) => Promise<void> }) {
   const [editions, setEditions] = useState<AdminEdition[]>([]);
   const [editionId, setEditionId] = useState("");
   const [page, setPage] = useState("");
@@ -23,9 +23,8 @@ export default function PageLinks({ articleId, links, onSaved }: { articleId: Id
   }, []);
 
   async function save(next: PageLink[]) {
-    await api.put(`/api/articles/${articleId}/pages`, { links: next.map(({ editionFileId, pageNumber }) => ({ editionFileId, pageNumber })) });
+    await write(`/api/articles/${articleId}/pages`, { links: next.map(({ editionFileId, pageNumber, regions }) => ({ editionFileId, pageNumber, regions })) });
     setPage("");
-    onSaved();
   }
 
   async function run(work: () => Promise<void>) {

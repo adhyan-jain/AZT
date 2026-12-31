@@ -9,10 +9,10 @@ export type StoryAction = "submit" | "request-changes" | "reject" | "approve" | 
 export function storyActions(state: RevisionState, publication: Publication, allowed: AllowedActions | undefined): StoryAction[] {
   const can = (a: string) => allows(allowed, a);
   const editable = state === "DRAFT" || state === "CHANGES_REQUESTED";
-  const publish = can(publication === "LIVE" ? "publication.correct" : "publication.publish");
+  const publish = can("publication.publish") && (publication !== "LIVE" || can("publication.correct"));
   const found: [StoryAction, boolean][] = [
     ["publish-now", state === "DRAFT" && can("approval.grant") && publish],
-    ["submit", editable && can("draft.submit")],
+    ["submit", editable && (can("draft.submit") || can("approval.request"))],
     ["approve", state === "IN_REVIEW" && can("approval.grant")],
     ["request-changes", state === "IN_REVIEW" && can("approval.grant")],
     ["reject", state === "IN_REVIEW" && can("approval.grant")],

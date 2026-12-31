@@ -10,8 +10,9 @@ import { ApiError } from "@/lib/errors";
 import { asyncHandler } from "@/lib/http";
 import { s3Bucket as Bucket, s3Client } from "@/lib/s3";
 import { authenticate, optionalAuthenticate, requireStaff } from "@/middleware/auth";
-import { storyViewDecision } from "@/modules/stories/model";
-import { can, UserActor } from "@/policy";
+import { storyAccessWhere } from "@/modules/stories/access";
+import { publicStoryWhere } from "@/modules/stories/model";
+import { can, isStaff, UserActor } from "@/policy";
 import { MAX_IMAGE_BYTES, notAnImage } from "./store";
 import { storeImage } from "./commands";
 
@@ -36,15 +37,29 @@ export const uploadImage = [
 
 const router = Router();
 
-/** True if some revision showing the picture belongs to a story this person may open. */
-async function usedInAStoryOf(actor: UserActor, url: string) {
-  // Opening a story takes the second factor, so seeing its pictures does too.
-  if (actor.mfaPending) return false;
-  const stories = await prisma.article.findMany({
-    where: { revisions: { some: { OR: [{ featuredImage: url }, { content: { contains: url } }] } } },
-    select: { createdById: true, editionId: true, workingRevision: { select: { state: true } } },
+const pictureUsage = (url: string) => ({ OR: [
+  { featuredImage: url },
+  { content: { contains: ` src="${url}"` } },
+  { content: { contains: ` src='${url}'` } },
+] });
+
+async function canPreview(actor: UserActor, name: string, usage: ReturnType<typeof pictureUsage>) {
+  if (actor.mfaPending || !isStaff(actor)) return false;
+  if (await prisma.article.findFirst({
+    where: { deletedAt: null, AND: [storyAccessWhere(actor)],
+      OR: [usage, { revisions: { some: usage } }] },
+    select: { id: true },
+  })) return true;
+
+  // The uploader can preview a fresh picture before attaching it to a draft.
+  if (!can(actor, "media.upload").allowed) return false;
+  const linked = await prisma.article.findFirst({
+    where: { OR: [usage, { revisions: { some: usage } }] }, select: { id: true },
   });
-  return stories.some((story) => storyViewDecision(actor, story).allowed);
+  return !linked && !!await prisma.auditEvent.findFirst({
+    where: { actorId: actor.id, action: "media.upload", resourceType: "Media", resourceId: name },
+    select: { id: true },
+  });
 }
 
 // Public only while a live story shows it; otherwise staff only.
@@ -52,16 +67,17 @@ router.get(
   "/:name",
   optionalAuthenticate,
   asyncHandler(async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
     const name = req.params.name as string;
     if (!/^[0-9a-f-]{36}\.webp$/.test(name)) throw new ApiError("NOT_FOUND");
     const url = `/api/media/${name}`;
+    const usage = pictureUsage(url);
     const live = !!(await prisma.article.findFirst({
-      where: { isPublished: true, OR: [{ featuredImage: url }, { content: { contains: url } }] },
+      where: { ...publicStoryWhere, ...usage },
       select: { id: true },
     }));
     const actor = req.auth?.actor;
-    const staff = !!actor && (can(actor, "media.upload").allowed || can(actor, "revision.view").allowed);
-    if (!live && !staff && !(actor && (await usedInAStoryOf(actor, url)))) throw new ApiError("NOT_FOUND");
+    if (!live && !(actor && await canPreview(actor, name, usage))) throw new ApiError("NOT_FOUND");
 
     const object = await s3Client.send(new GetObjectCommand({ Bucket, Key: `media/${name}` })).catch((error: Error) => {
       if (error.name === "NoSuchKey") throw new ApiError("NOT_FOUND");

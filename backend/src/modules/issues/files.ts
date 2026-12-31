@@ -14,13 +14,13 @@ import type { EditionFile, EditionPage, Prisma } from "@/generated/prisma/client
 import prisma from "@/utils/prisma";
 import { CommandContext, runCommand, Tx } from "@/lib/command";
 import { ApiError } from "@/lib/errors";
-import { assertCan } from "@/lib/authorise";
 import { s3Bucket as Bucket, s3Client } from "@/lib/s3";
 import { FILE_TRANSITIONS } from "@/lib/machines/issue";
 import { assertTransition } from "@/lib/machines/transition";
 import { enqueue } from "@/jobs/queue";
-import { UserActor } from "@/policy";
-import { issueResource, keys, lockIssue, NO_APPROVAL } from "./model";
+import type { SessionInfo } from "@/modules/auth/session";
+import type { UserActor } from "@/policy";
+import { authorizeIssue, issueAssignments, keys, needIssue, NO_APPROVAL } from "./model";
 import { createFileInput } from "./schemas";
 
 /**
@@ -47,9 +47,9 @@ const audit = (action: string, fileId: number, diff?: Prisma.InputJsonValue) => 
 
 /** Loads a file and checks that the actor manages files on its issue. */
 async function authorise(db: Tx | typeof prisma, actor: UserActor, fileId: number) {
-  const file = await db.editionFile.findUnique({ where: { id: fileId }, include: { edition: true } });
+  const file = await db.editionFile.findUnique({ where: { id: fileId }, include: { edition: { include: { assignments: issueAssignments } } } });
   if (!file) throw new ApiError("NOT_FOUND", "File not found", "फ़ाइल नहीं मिली");
-  assertCan(actor, "file.manage", issueResource(file.edition));
+  needIssue(actor, file.edition, "file.manage");
   return file;
 }
 
@@ -67,16 +67,23 @@ async function storedParts(file: EditionFile) {
   return (listed.Parts ?? []).filter((p) => p.Size === partBytes(file, p.PartNumber!));
 }
 
+async function authorizeFile(tx: Tx, session: SessionInfo, fileId: number) {
+  const before = await tx.editionFile.findUnique({ where: { id: fileId }, select: { editionId: true } });
+  if (!before) throw new ApiError("NOT_FOUND", "File not found", "फ़ाइल नहीं मिली");
+  const { actor } = await authorizeIssue(tx, session, before.editionId, "file.manage");
+  return { actor, file: await authorise(tx, actor, fileId) };
+}
+
 const uploadedParts = async (file: EditionFile) =>
   file.state === "UPLOADING"
     ? (await storedParts(file)).map((p) => p.PartNumber!)
     : Array.from({ length: partCount(file) }, (_, i) => i + 1);
 
-export function createFile(actor: UserActor, editionId: number, body: unknown, ctx: CommandContext) {
+export function createFile(session: SessionInfo, editionId: number, body: unknown, ctx: CommandContext) {
   const input = createFileInput.parse(body);
-  return runCommand({ name: "editionFile.create", actorId: actor.id, input: { editionId, ...input }, ctx }, async (tx) => {
-    const edition = await lockIssue(tx, editionId);
-    assertCan(actor, "file.manage", issueResource(edition));
+  return runCommand({ name: "editionFile.create", actorId: session.actor.id, input: { editionId, ...input }, ctx,
+    authorize: (tx) => authorizeIssue(tx, session, editionId, "file.manage"),
+  }, async (tx, { actor, edition }) => {
 
     const existing = input.sha256
       ? await tx.editionFile.findFirst({
@@ -103,15 +110,12 @@ export function createFile(actor: UserActor, editionId: number, body: unknown, c
   });
 }
 
-export function putPart(actor: UserActor, fileId: number, n: number, body: unknown, ctx: CommandContext) {
+export function putPart(session: SessionInfo, fileId: number, n: number, body: unknown, ctx: CommandContext) {
   const bytes = z.instanceof(Buffer, { error: "भाग को मूल बाइट में भेजें" });
   return runCommand({
-    name: "editionFile.part", actorId: actor.id, input: { fileId, n, hash: Buffer.isBuffer(body) ? createHash("sha256").update(body).digest("hex") : null },
+    name: "editionFile.part", actorId: session.actor.id, authorize: (tx) => authorizeFile(tx, session, fileId), input: { fileId, n, hash: Buffer.isBuffer(body) ? createHash("sha256").update(body).digest("hex") : null },
     ctx, timeout: 120_000,
-  }, async (tx) => {
-    const before = await authorise(tx, actor, fileId);
-    await lockIssue(tx, before.editionId);
-    const file = await authorise(tx, actor, fileId);
+  }, async (_tx, { file }) => {
     if (file.state !== "UPLOADING") throw new ApiError("ILLEGAL_TRANSITION", "This upload is closed", "यह अपलोड बंद हो चुका है");
     const buffer = bytes.parse(body);
     if (n > partCount(file) || buffer.length !== partBytes(file, n)) {
@@ -161,16 +165,15 @@ async function assemble(file: EditionFile) {
   return { sha256: hash.digest("hex"), isPdf: head.toString("latin1") === "%PDF-", size };
 }
 
-export async function completeFile(actor: UserActor, fileId: number, ctx: CommandContext) {
-  const before = await authorise(prisma, actor, fileId);
+export async function completeFile(session: SessionInfo, fileId: number, ctx: CommandContext) {
+  const before = await authorise(prisma, session.actor, fileId);
   // Slow storage work stays outside the transaction.
   const stored = before.state === "UPLOADING" ? await assemble(before) : null;
 
-  const result = await runCommand<{ fileId: number; state: EditionFile["state"]; sha256?: string; duplicateOf?: number }>(
-    { name: "editionFile.complete", actorId: actor.id, input: { fileId }, ctx },
-    async (tx) => {
-      const { liveFileId } = await lockIssue(tx, before.editionId);
-      const file = await authorise(tx, actor, fileId);
+  const result = await runCommand<{ fileId: number; state: EditionFile["state"]; sha256?: string; duplicateOf?: number }, Awaited<ReturnType<typeof authorizeFile>>>(
+    { name: "editionFile.complete", actorId: session.actor.id, authorize: (tx) => authorizeFile(tx, session, fileId), input: { fileId }, ctx },
+    async (tx, { actor, file }) => {
+      const { liveFileId } = file.edition;
       if (file.state !== "UPLOADING" || !stored) {
         throw new ApiError("ILLEGAL_TRANSITION", "This upload is already closed", "यह अपलोड पहले ही बंद हो चुका है");
       }
@@ -236,11 +239,8 @@ export async function completeFile(actor: UserActor, fileId: number, ctx: Comman
   return result;
 }
 
-export function cancelFile(actor: UserActor, fileId: number, ctx: CommandContext) {
-  return runCommand({ name: "editionFile.cancel", actorId: actor.id, input: { fileId }, ctx }, async (tx) => {
-    const before = await authorise(tx, actor, fileId);
-    await lockIssue(tx, before.editionId);
-    const file = await authorise(tx, actor, fileId);
+export function cancelFile(session: SessionInfo, fileId: number, ctx: CommandContext) {
+  return runCommand({ name: "editionFile.cancel", actorId: session.actor.id, authorize: (tx) => authorizeFile(tx, session, fileId), input: { fileId }, ctx }, async (tx, { file }) => {
     assertTransition(FILE_TRANSITIONS, file.state, "CANCELLED");
     if (file.uploadId) {
       await s3Client.send(new AbortMultipartUploadCommand(target(file))).catch((error: Error) => {
@@ -252,11 +252,8 @@ export function cancelFile(actor: UserActor, fileId: number, ctx: CommandContext
   });
 }
 
-export function retryFile(actor: UserActor, fileId: number, ctx: CommandContext) {
-  return runCommand({ name: "editionFile.retry", actorId: actor.id, input: { fileId }, ctx }, async (tx) => {
-    const before = await authorise(tx, actor, fileId);
-    await lockIssue(tx, before.editionId);
-    const file = await authorise(tx, actor, fileId);
+export function retryFile(session: SessionInfo, fileId: number, ctx: CommandContext) {
+  return runCommand({ name: "editionFile.retry", actorId: session.actor.id, authorize: (tx) => authorizeFile(tx, session, fileId), input: { fileId }, ctx }, async (tx, { actor, file }) => {
     // An unfinished upload is completed, not retried.
     if (file.state === "UPLOADING") throw new ApiError("ILLEGAL_TRANSITION", undefined, undefined, { from: file.state });
     assertTransition(FILE_TRANSITIONS, file.state, "CHECKING");

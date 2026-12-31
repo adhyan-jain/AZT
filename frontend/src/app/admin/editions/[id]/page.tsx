@@ -4,14 +4,15 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import ActionDialog, { type Ask } from "@/components/admin/action-dialog";
+import Assignments from "@/components/admin/assignments";
 import ExtractionRuns from "@/components/admin/extraction-runs";
 import FileUpload from "@/components/admin/file-upload";
-import { ErrorState, LoadingState, Notice, PageHeader } from "@/components/admin/page-parts";
+import { ErrorState, LoadingState, NoAccess, Notice, PageHeader } from "@/components/admin/page-parts";
 import { Button, buttonClass } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/chip";
 import { Checkbox } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/toast";
-import { api, errorMessage } from "@/lib/api";
+import { api, errorMessage, errorStatus } from "@/lib/api";
 import { issueRange } from "@/lib/issues";
 import { allows } from "@/lib/workflow";
 import type { AdminEdition, Id } from "@/types/api";
@@ -23,6 +24,7 @@ export default function AdminEditionPage() {
   const toast = useToast();
   const [edition, setEdition] = useState<AdminEdition | null>(null);
   const [error, setError] = useState("");
+  const [forbidden, setForbidden] = useState(false);
   /** The file the clearance box was ticked for; a new file needs a new tick. */
   const [cleared, setCleared] = useState<Id | null>(null);
   const [busy, setBusy] = useState(false);
@@ -35,7 +37,11 @@ export default function AdminEditionPage() {
           setEdition(res.data);
           setError("");
         },
-        (err) => setError(errorMessage(err, "अंक लोड नहीं हो सका।")),
+        (err) => {
+          setEdition(null);
+          setForbidden([403, 404].includes(errorStatus(err) ?? 0));
+          setError(errorMessage(err, "अंक लोड नहीं हो सका।"));
+        },
       ),
     [id],
   );
@@ -44,6 +50,7 @@ export default function AdminEditionPage() {
     void load();
   }, [load]);
 
+  if (!edition && forbidden) return <NoAccess />;
   if (!edition) return error ? <ErrorState message={error} onRetry={load} /> : <LoadingState />;
 
   const live = edition.publication === "LIVE";
@@ -155,7 +162,13 @@ export default function AdminEditionPage() {
           </section>
         )}
 
-        {ready && <ExtractionRuns key={ready.id} fileId={ready.id} />}
+        <Assignments id={edition.id} kind="editions" assignments={edition.assignments ?? []} edit={can("edition.assign")}
+          write={async (path, data, method = "post") => {
+            await api[method](path, { ...data, expectedVersion: edition.version });
+            toast({ message: "सौंपा हुआ काम बदल गया।" });
+            await load();
+          }} />
+        {ready && <ExtractionRuns key={ready.id} fileId={ready.id} actions={edition.allowedActions} reasons={edition.deniedActions} />}
 
         {blockers.length > 0 && (
           <Notice tone="warning">

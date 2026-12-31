@@ -36,6 +36,12 @@ model User {
   assignedSubmissions Submission[]
   approvedEventResults Event[] @relation("EventResultsApprover")
   approvedEventGalleries Event[] @relation("EventGalleryApprover")
+  storyWork StoryAssignment[] @relation("StoryWorker")
+  storyDelegations StoryAssignment[] @relation("StoryDelegator")
+  editionWork EditionAssignment[] @relation("EditionWorker")
+  editionDelegations EditionAssignment[] @relation("EditionDelegator")
+  annotations RevisionAnnotation[]
+  storyFilters StoryFilter[]
 }
 
 model DirectoryRelease {
@@ -80,6 +86,7 @@ model Edition {
   approvedById   Int?
   approvedAt     DateTime?
   files          EditionFile[]
+  assignments EditionAssignment[]
 }
 
 model Article {
@@ -108,6 +115,8 @@ model Article {
   publication       ArticlePublication @default(UNRELEASED)
   imageAlt          String?
   imageCredit       String?
+  imageCaption      String?
+  deletedAt         DateTime?
   correctionNote    String?
   releasedAt        DateTime?
   searchText        String             @default("")
@@ -123,6 +132,9 @@ model Article {
   submittedCorrections Submission[] @relation("SubmissionCorrection")
   sourceSubmission Submission? @relation("SubmissionDraft")
   events            Event[]
+  assignments StoryAssignment[]
+  oldSlugs StorySlug[]
+  extractedStories ExtractedStory[]
 
   @@index([title(ops: raw("gin_trgm_ops"))], type: Gin)
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin)
@@ -159,6 +171,8 @@ model ArticleRevision {
   featuredImage  String?
   imageAlt       String?
   imageCredit    String?
+  imageCaption   String?
+  annotations RevisionAnnotation[]
   regionIds      Int[]
   communityIds   Int[]
   categoryIds    Int[]
@@ -572,6 +586,8 @@ model Candidate {
   kind       CandidateKind    @default(UNCERTAIN)
   title      String?
   byline     String?
+  manualTitle Boolean @default(false)
+  manualByline Boolean @default(false)
   confidence Float?
   flags      Json             @default("[]")
   order      Int              @default(0)
@@ -587,6 +603,7 @@ model Candidate {
   blocks     CandidateBlock[]
 
   @@index([runId])
+  @@index([articleId])
 }
 
 model CandidateBlock {
@@ -863,4 +880,104 @@ model EventPhoto {
   cleared   Boolean  @default(false)
 
   @@index([eventId, order])
+}
+
+enum StoryAssignmentRole {
+  AUTHOR
+  EDITOR
+  REVIEWER
+}
+
+model StoryAssignment {
+  id           Int @id @default(autoincrement())
+  articleId    Int
+  article      Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  userId       Int
+  user         User @relation("StoryWorker", fields: [userId], references: [id])
+  role         StoryAssignmentRole
+  assignedById Int
+  assignedBy   User @relation("StoryDelegator", fields: [assignedById], references: [id])
+  dueAt        DateTime?
+  note         String?
+  endedAt      DateTime?
+
+  @@index([articleId, endedAt])
+  @@index([userId, endedAt])
+}
+
+model EditionAssignment {
+  id           Int @id @default(autoincrement())
+  editionId    Int
+  edition      Edition @relation(fields: [editionId], references: [id], onDelete: Cascade)
+  userId       Int
+  user         User @relation("EditionWorker", fields: [userId], references: [id])
+  assignedById Int
+  assignedBy   User @relation("EditionDelegator", fields: [assignedById], references: [id])
+  dueAt        DateTime?
+  note         String?
+  endedAt      DateTime?
+
+  @@index([editionId, endedAt])
+  @@index([userId, endedAt])
+}
+
+enum AnnotationKind {
+  COMMENT
+  SUGGESTION
+}
+
+enum AnnotationState {
+  OPEN
+  ACCEPTED
+  REJECTED
+  RESOLVED
+}
+
+model RevisionAnnotation {
+  id           Int @id @default(autoincrement())
+  revisionId   Int
+  revision     ArticleRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  authorId     Int
+  author       User @relation(fields: [authorId], references: [id])
+  kind         AnnotationKind
+  state        AnnotationState @default(OPEN)
+  field        String
+  quote        String?
+  baseValue    String?
+  text         String
+  replacement  String?
+  blocking     Boolean @default(false)
+  createdAt    DateTime @default(now())
+  decidedAt    DateTime?
+
+  @@index([revisionId, state])
+}
+
+model StoryFilter {
+  id        Int @id @default(autoincrement())
+  userId    Int
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  query     Json
+
+  @@unique([userId, name])
+}
+
+model StorySlug {
+  slug      String @id
+  articleId Int
+  article   Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([articleId])
+}
+
+model ExtractedStory {
+  editionId   Int
+  pageNumber  Int
+  fingerprint String
+  articleId   Int
+  article     Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@id([editionId, pageNumber, fingerprint])
+  @@index([articleId])
 }

@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { EmptyState, ErrorState, LoadingState, NoAccess } from "@/components/admin/page-parts";
+import { EmptyState, ErrorState, LoadingState, NoAccess, Notice } from "@/components/admin/page-parts";
+import { staffOptions } from "@/components/admin/assignments";
+import { Field, Select } from "@/components/ui/fields";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { api, errorMessage, errorStatus } from "@/lib/api";
 import { AccessForm, ChangeRole, Rights, type Change } from "./AccessForms";
 import { baseRoles, dateTime, effects, permissionLabel, roleLabel, scopeLabel, scopes, statuses, type Catalog, type Person, type Status } from "./people";
-import type { Id } from "@/types/api";
+import type { Id, StaffOption } from "@/types/api";
 
 type Props = {
   person: Person;
@@ -123,6 +125,7 @@ export default function PersonDetail({ person, catalog, self, manageRole, onChan
         ) : <p>देने के लिए कोई भूमिका उपलब्ध नहीं है।</p>}
       </section>
 
+      <TransferWork key={person.id} path={path} status={person.status} onSaved={onSaved} />
       <AccessHistory path={path} version={version} catalog={catalog} />
       <Dialog open={editingRole} onOpenChange={(open) => { if (!roleBusy) setEditingRole(open); }}>
         <DialogContent closeDisabled={roleBusy} title={person.role === "ADMIN" ? "व्यवस्थापक की भूमिका हटाएँ" : "व्यवस्थापक बनाएँ"}
@@ -134,9 +137,67 @@ export default function PersonDetail({ person, catalog, self, manageRole, onChan
   );
 }
 
+type Work = { stories: number; editions: number; people: StaffOption[] };
+
+function TransferWork({ path, status, onSaved }: { path: string; status: Status; onSaved: Props["onSaved"] }) {
+  const [work, setWork] = useState<Work>();
+  const [target, setTarget] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const url = `${path}/work-transfer`;
+
+  async function load() {
+    setBusy(true);
+    setError("");
+    setTarget("");
+    try {
+      setWork((await api.get<{ data: Work }>(url)).data);
+    } catch (err) {
+      setWork(undefined);
+      setError(errorMessage(err, "सौंपे हुए काम नहीं मिले।"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submit() {
+    setBusy(true);
+    setError("");
+    try {
+      const { data } = await api.post<{ data: Omit<Work, "people"> }>(url, { toUserId: Number(target) });
+      await load();
+      await onSaved(`${data.stories} खबरें और ${data.editions} अंक सौंप दिए गए।`);
+    } catch (err) {
+      setError(errorMessage(err, "काम नहीं सौंपा जा सका।"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="transfer-work" className="space-y-3 border-t border-border-dark pt-5">
+      <h2 id="transfer-work" className="font-heading text-section">सौंपा हुआ काम</h2>
+      {error && <Notice tone="error">{error}</Notice>}
+      <Button variant="secondary" busy={busy} onClick={() => void load()}>खुले काम देखें</Button>
+      {work && (!work.stories && !work.editions ? <p>कोई खुला काम नहीं है।</p> : <>
+        <p>{work.stories} खबरें और {work.editions} अंक। {status === "DEACTIVATED" && "नया ज़िम्मेदार चुनें।"}</p>
+        {!work.people.length ? <p>सभी काम लेने की अनुमति वाला कोई सक्रिय कर्मचारी नहीं मिला।</p> : (
+          <form className="max-w-md space-y-3" onSubmit={(e) => { e.preventDefault(); if (target && !busy) void submit(); }}>
+            <Field label="नया ज़िम्मेदार">
+              {(p) => <Select {...p} value={target} options={staffOptions(work.people)} onValueChange={setTarget} disabled={busy} />}
+            </Field>
+            <Button type="submit" busy={busy} disabled={!target}>सभी खुले काम सौंपें</Button>
+          </form>
+        )}
+      </>)}
+    </section>
+  );
+}
+
 type Entry = { id: Id; occurredAt: string; action: string; actorEmail: string | null; reason: string | null; diff: unknown };
 type History = { data: Entry[]; nextCursor: string | null };
 const eventLabels: Record<string, string> = {
+  "work.transfer": "खुले काम सौंपे",
   "user.role.set": "मुख्य भूमिका बदली",
   "user.status.set": "खाते की स्थिति बदली",
   "user.grant.add": "अधिकार जोड़ा",
@@ -149,7 +210,7 @@ const diffLabels: Record<string, string> = {
   role: "मुख्य भूमिका", status: "स्थिति", roleKey: "भूमिका", permission: "अधिकार",
   scopeType: "दायरा", scopeId: "दायरे की पहचान", effect: "बदलाव", expiresAt: "अंतिम समय",
   unverifiedEmailOverride: "ईमेल की पुष्टि से छूट", sessionsRevoked: "हटाए गए लॉगिन",
-  from: "पहले", to: "अब",
+  from: "पहले", to: "अब", stories: "खबरें", editions: "अंक", toUserId: "नया ज़िम्मेदार",
 };
 
 function diffText(diff: unknown, catalog: Catalog, field = ""): string {

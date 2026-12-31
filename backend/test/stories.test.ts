@@ -112,7 +112,8 @@ describe("every state edge", () => {
     expect((await app().delete(`/api/articles/${s.id}`).set(boss.bearer)).body.error.code).toBe("BLOCKED");
     const unread = await story(boss);
     expect((await app().delete(`/api/articles/${unread.id}`).set(boss.bearer)).status).toBe(200);
-    expect(await prisma.article.count()).toBe(1);
+    expect(await prisma.article.count({ where: { deletedAt: null } })).toBe(1);
+    expect((await row(unread.id)).deletedAt).toBeInstanceOf(Date);
   });
 });
 
@@ -150,11 +151,9 @@ describe("who may do what", () => {
       (w: Staff) => post(w, `/api/articles/${s.id}/withdraw`, { reason: "x" }),
       (w: Staff) => app().delete(`/api/articles/${s.id}`).set(w.bearer),
     ];
-    const refused = async (who: Staff) => {
-      for (const [i, run] of commands.entries()) expect((await run(who)).status, `command ${i}`).toBe(403);
-    };
-    // Nobody here is assigned to the admin's story (a publisher has global rights, tested below).
-    for (const who of [viewer, contributor, desk, pendingAdmin]) await refused(who);
+    for (const [who, status] of [[viewer, 403], [contributor, 404], [desk, 404], [pendingAdmin, 403]] as const) {
+      for (const [i, run] of commands.entries()) expect((await run(who)).status, `command ${i}`).toBe(status);
+    }
     for (const run of commands) expect((await run({ ...boss, bearer: {} as Staff["bearer"] })).status).toBe(401);
     for (const url of ["/api/admin/articles", `/api/admin/articles/${s.id}`, `/api/admin/articles/${s.id}/revisions`]) {
       for (const who of [viewer, pendingAdmin]) expect((await app().get(url).set(who.bearer)).status, url).toBe(403);
@@ -343,6 +342,7 @@ describe("what readers can reach", () => {
         expect(direct.text).not.toContain(TEXT.title);
         expect((await app().get(uploaded).set(headers)).status).toBe(404);
         expect((await app().get(uploaded).set({ ...headers, Range: "bytes=0-3" })).status).toBe(404);
+        expect((await app().head(uploaded).set({ ...headers, "If-None-Match": "*" })).status).toBe(404);
       }
     };
 

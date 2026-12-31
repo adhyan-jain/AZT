@@ -20,6 +20,18 @@ export type EditionFile = {
   issues?: FileIssue[];
 };
 
+export type StoryAssignmentRole = "AUTHOR" | "EDITOR" | "REVIEWER";
+export type StaffOption = { id: number; name: string | null };
+export type Assignment = {
+  id: number; userId: number; role?: StoryAssignmentRole; dueAt?: string | null; note?: string | null;
+  user: StaffOption & { status: string };
+};
+export type AnnotationState = "OPEN" | "ACCEPTED" | "REJECTED" | "RESOLVED";
+export type Annotation = {
+  id: number; revisionId: Id; kind: "COMMENT" | "SUGGESTION"; state: AnnotationState; field: string;
+  quote?: string | null; text: string; replacement?: string | null; blocking: boolean; author: { name?: string | null };
+};
+
 export type AdminEdition = {
   id: Id;
   title: string;
@@ -37,6 +49,9 @@ export type AdminEdition = {
   liveFileId?: Id | null;
   blockers?: Blocker[];
   allowedActions?: AllowedActions;
+  assignments?: Assignment[];
+  needsOwner?: boolean;
+  deniedActions?: Record<string, string>;
   approval?: { fileId?: Id | null; valid?: boolean } | null;
 };
 
@@ -50,12 +65,14 @@ export type Draft = {
   featuredImage: string;
   imageAlt: string;
   imageCredit: string;
+  imageCaption: string;
   regionIds: Id[];
   communityIds: Id[];
   categoryIds: Id[];
 };
 
 export type Revision = Partial<Draft> & {
+  number?: number;
   id: Id;
   state: RevisionState;
   contentHash?: string;
@@ -65,7 +82,7 @@ export type Revision = Partial<Draft> & {
   actor?: { name?: string | null; email?: string } | null;
 };
 
-export type PageLink = { editionFileId: Id; pageNumber: number };
+export type PageLink = { editionFileId: Id; pageNumber: number; regions?: { x: number; y: number; w: number; h: number }[] };
 
 export type AdminArticle = {
   id: Id;
@@ -73,6 +90,10 @@ export type AdminArticle = {
   version: number;
   publication: Publication;
   working: Revision;
+  deletedAt?: string | null;
+  assignments?: Assignment[];
+  needsOwner?: boolean;
+  annotations?: Annotation[];
   live?: Revision | null;
   pages?: PageLink[];
   blockers?: Blocker[];
@@ -81,6 +102,12 @@ export type AdminArticle = {
 
 export type QueueRow = {
   id: Id;
+  slug: string;
+  version: number;
+  deletedAt?: string | null;
+  assignments: Assignment[];
+  needsOwner: boolean;
+  allowedActions: AllowedActions;
   title: string;
   state: RevisionState;
   publication?: Publication;
@@ -151,6 +178,8 @@ export type RunListItem = {
 };
 
 export type Run = {
+  deniedActions?: Record<string, string>;
+  allowedActions?: AllowedActions;
   id: number;
   editionFileId: number;
   editionId: number;
@@ -162,6 +191,7 @@ export type Run = {
 };
 
 export type RunPage = {
+  allowedActions?: AllowedActions;
   runId: number;
   runState: RunState;
   pageNumber: number;
@@ -174,4 +204,4 @@ export type RunPage = {
   candidates: Candidate[];
 };
 
-export type Drafted = { candidateId: number; articleId: number; missingImages: number };
+export type Drafted = { candidateId: number; articleId: number | null; missingImages: number; created: boolean };

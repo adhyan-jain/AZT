@@ -1,10 +1,10 @@
 import type { Edition } from "@/generated/prisma/client";
 import prisma from "@/utils/prisma";
 import { ApiError } from "@/lib/errors";
-import { assertCan } from "@/lib/authorise";
+import { editionAccessWhere } from "@/modules/stories/access";
 import { clock } from "@/lib/clock";
-import { can, Permission, UserActor } from "@/policy";
-import { approvalBlockers, approvalIsValid, candidateFile, issueNotFound, issueResource } from "./model";
+import { Permission, UserActor } from "@/policy";
+import { approvalBlockers, approvalIsValid, candidateFile, canViewIssue, issueAssignments, issueDecision, issueNotFound, issueResource, type IssueScope } from "./model";
 import { fileView } from "./files";
 
 /**
@@ -75,34 +75,37 @@ const STAFF_ACTIONS: Permission[] = [
   "revision.view",
   "edition.manage",
   "file.manage",
+  "edition.assign",
+  "extraction.run",
+  "proof.work",
+  "draft.prepare",
   "approval.grant",
   "publication.publish",
   "publication.correct",
   "publication.withdraw",
 ];
 
-/** Staff see an issue if they may review it, or if they work on it. */
-export const canViewIssue = (actor: UserActor, edition: Edition) =>
-  (["revision.view", "edition.manage", "file.manage"] as const).some(
-    (p) => can(actor, p, issueResource(edition)).allowed,
-  );
-
-function adminSummary(actor: UserActor, e: Edition) {
+function adminSummary(actor: UserActor, e: IssueScope) {
   const resource = issueResource(e);
-  const { liveFileId, liveCoverPage, approvalHash, approvedFileId, approvedById, approvedAt, ...rest } = e;
-  return { ...rest, allowedActions: STAFF_ACTIONS.filter((a) => can(actor, a, resource).allowed) };
+  const { liveFileId, liveCoverPage, approvalHash, approvedFileId, approvedById, approvedAt, assignments, ...rest } = e;
+  const active = assignments.filter((a) => !a.endedAt);
+  const decisions = STAFF_ACTIONS.map((action) => ({ action, ...issueDecision(actor, action, resource) }));
+  return { ...rest, assignments: active, needsOwner: active.some((a) => a.user.status !== "ACTIVE"),
+    allowedActions: decisions.filter((a) => a.allowed).map((a) => a.action),
+    deniedActions: Object.fromEntries(decisions.filter((a) => !a.allowed).map((a) => [a.action, a.reasonHi])),
+  };
 }
 
 export async function adminListIssues(actor: UserActor) {
   if (actor.role !== "ADMIN" && actor.grants.length === 0) throw new ApiError("FORBIDDEN");
-  const editions = await prisma.edition.findMany({ orderBy: [{ startDate: "desc" }, { id: "desc" }] });
-  return editions.filter((e) => canViewIssue(actor, e)).map((e) => adminSummary(actor, e));
+  const editions = await prisma.edition.findMany({ where: editionAccessWhere(actor),
+    include: { assignments: issueAssignments }, orderBy: [{ startDate: "desc" }, { id: "desc" }] });
+  return editions.map((e) => adminSummary(actor, e));
 }
 
 export async function adminGetIssue(actor: UserActor, id: number) {
-  const edition = await prisma.edition.findUnique({ where: { id } });
-  if (!edition) throw issueNotFound();
-  if (!canViewIssue(actor, edition)) assertCan(actor, "revision.view", issueResource(edition));
+  const edition = await prisma.edition.findUnique({ where: { id }, include: { assignments: issueAssignments } });
+  if (!edition || !canViewIssue(actor, edition)) throw issueNotFound();
   const files = await prisma.editionFile.findMany({
     where: { editionId: id },
     orderBy: { id: "asc" },

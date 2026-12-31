@@ -14,6 +14,7 @@ import { cn } from "@/lib/cn";
 /** `short` puts an item in the phone's bottom bar. */
 const items = [
   { href: "/admin/articles", label: "संपादकीय कतार", short: "कतार", icon: LayoutList },
+  { href: "/admin/articles/bin", label: "खबरों का कूड़ेदान", icon: ArchiveRestore },
   { href: "/admin/inbox", label: "पाठक संदेश", icon: Inbox },
   { href: "/admin/articles/new", label: "नई खबर", short: "नई खबर", icon: PenLine },
   { href: "/admin/media", label: "मीडिया", short: "मीडिया", icon: Images },

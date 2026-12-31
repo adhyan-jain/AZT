@@ -5,120 +5,119 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import ConfirmDialog from "@/components/admin/confirm-dialog";
-import { EmptyState, ErrorState, LoadingState, PageHeader } from "@/components/admin/page-parts";
+import { EmptyState, ErrorState, LoadingState, NoAccess, PageHeader } from "@/components/admin/page-parts";
+import { revisionFields } from "@/components/admin/story-review";
 import { Button, buttonClass } from "@/components/ui/button";
+import { Field, Select } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/toast";
-import { api, errorMessage } from "@/lib/api";
-import { formatDate } from "@/lib/issues";
-import { stateChip } from "@/lib/state-chip";
-import { plainText } from "@/lib/text";
+import { api, errorMessage, errorStatus } from "@/lib/api";
+import { formatDateTime } from "@/lib/issues";
 import { allows } from "@/lib/workflow";
-import type { AdminArticle, Revision } from "@/types/api";
+import type { AdminArticle, Draft, Revision } from "@/types/api";
 
-const when = (r: Revision) => (r.createdAt ? formatDate(r.createdAt, { dateStyle: "medium", timeStyle: "short" }) : "");
-const text = (r: Revision) => `${r.title ?? ""}\n\n${plainText(r.content ?? "")}`;
-const stateName = { draft: "मसौदा", review: "जाँच में", returned: "वापस भेजी", approved: "मंज़ूर", scheduled: "समय तय", published: "प्रकाशित" } as Record<string, string>;
+const when = (r: Revision) => r.createdAt ? formatDateTime(r.createdAt) : "";
+const label = (r: Revision) => `प्रति ${r.number ?? r.id} · ${when(r)}${r.actor?.name ? ` · ${r.actor.name}` : ""}`;
+const value = (r: Revision, key: keyof Draft) => {
+  const field = r[key];
+  return Array.isArray(field) ? field.join(", ") : field ?? "";
+};
+const segmenter = new Intl.Segmenter("hi", { granularity: "word" });
 
 export default function RevisionsPage() {
   const { id } = useParams<{ id: string }>();
+  return <Revisions key={id} id={id} />;
+}
+
+function Revisions({ id }: { id: string }) {
   const router = useRouter();
   const toast = useToast();
   const [data, setData] = useState<{ article: AdminArticle; list: Revision[] } | null>(null);
-  const [picked, setPicked] = useState<Revision["id"]>();
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [error, setError] = useState("");
-  const [confirm, setConfirm] = useState(false);
+  const [forbidden, setForbidden] = useState(false);
+  const [confirm, setConfirm] = useState<Revision | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(
-    () =>
-      Promise.all([api.get<{ data: AdminArticle }>(`/api/admin/articles/${id}`), api.get<{ data: Revision[] }>(`/api/admin/articles/${id}/revisions`)]).then(
-        ([a, r]) => {
-          setData({ article: a.data, list: r.data });
-          setError("");
-        },
-        (err) => setError(errorMessage(err, "बदलावों की सूची लोड नहीं हो सकी।")),
-      ),
-    [id],
-  );
+  const load = useCallback((signal?: AbortSignal) => Promise.all([
+      api.get<{ data: AdminArticle }>(`/api/admin/articles/${id}`, { signal }),
+      api.get<{ data: Revision[] }>(`/api/admin/articles/${id}/revisions`, { signal }),
+    ]).then(([article, history]) => {
+      if (signal?.aborted) return;
+      setData({ article: article.data, list: history.data });
+      setError("");
+      setForbidden(false);
+    }, (err: unknown) => {
+      if (signal?.aborted) return;
+      setForbidden(errorStatus(err) === 403);
+      setError(errorMessage(err, "बदलावों की सूची लोड नहीं हो सकी।"));
+    }), [id]);
 
   useEffect(() => {
-    void load();
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
   }, [load]);
 
-  if (!data) return error ? <ErrorState message={error} onRetry={load} /> : <LoadingState />;
+  if (forbidden) return <NoAccess />;
+  if (error) return <ErrorState message={error} onRetry={() => void load()} />;
+  if (!data) return <LoadingState />;
 
   const { article, list } = data;
-  const current = article.working;
-  const older = list.filter((r) => r.id !== current.id);
-  const chosen = older.find((r) => r.id === picked) ?? older[0];
+  const first = list.find((r) => String(r.id) === from) ?? list.find((r) => r.id !== article.working.id);
+  const second = list.find((r) => String(r.id) === to) ?? article.working;
+  const options = list.map((r) => ({ value: String(r.id), label: label(r) }));
 
-  async function restore() {
+  async function restore(source: Revision) {
     setBusy(true);
     try {
-      await api.post(`/api/articles/${id}/restore-revision`, { revisionId: chosen.id });
-      toast({ message: "पुरानी प्रति नए मसौदे में आ गई" });
+      await api.post(`/api/articles/${id}/restore-revision`, { revisionId: source.id, expectedVersion: article.version });
+      toast({ message: "पुरानी प्रति नए मसौदे में आ गई।" });
       router.push(`/admin/articles/${id}`);
     } catch (err) {
       toast({ message: errorMessage(err, "प्रति वापस नहीं लाई जा सकी।") });
+      await load();
+    } finally {
+      setConfirm(null);
       setBusy(false);
     }
-    setConfirm(false);
   }
 
-  return (
-    <>
-      <PageHeader title="खबर के बदलाव" text={current.title}>
-        <Link href={`/admin/articles/${id}`} className={buttonClass("secondary")}>
-          खबर पर लौटें
-        </Link>
-      </PageHeader>
-      {!chosen ? (
-        <EmptyState title="अभी कोई पुरानी प्रति नहीं है" />
-      ) : (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-          <section aria-label="तुलना" className="order-2 min-w-0 border border-border bg-paper p-5 lg:order-none">
-            <h2 className="mb-2 font-bold">{when(chosen)} की प्रति, अभी वाली से तुलना</h2>
-            <p className="whitespace-pre-wrap break-words leading-[1.9]">
-              {diffWords(text(chosen), text(current), { intlSegmenter: new Intl.Segmenter("hi", { granularity: "word" }) }).map((part, i) =>
-                part.added ? (
-                  <ins key={i} className="bg-success-tint text-success-ink">
-                    {part.value}
-                  </ins>
-                ) : part.removed ? (
-                  <del key={i} className="bg-red-tint text-newspaper-red-dark">
-                    {part.value}
-                  </del>
-                ) : (
-                  part.value
-                ),
+  return <>
+    <PageHeader title="खबर के बदलाव" text={article.working.title}>
+      <Link href={`/admin/articles/${id}`} className={buttonClass("secondary")}>खबर पर लौटें</Link>
+    </PageHeader>
+    {!first ? <EmptyState title="अभी कोई पुरानी प्रति नहीं है" /> : <>
+      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+        <Field label="पहली प्रति">{(p) => <Select {...p} options={options} value={String(first.id)} onValueChange={setFrom} />}</Field>
+        <Field label="दूसरी प्रति">{(p) => <Select {...p} options={options} value={String(second.id)} onValueChange={setTo} />}</Field>
+      </div>
+      {first.id === second.id ? <EmptyState title="तुलना के लिए दो अलग प्रतियाँ चुनें" /> :
+        <section aria-label="प्रति की तुलना" className="space-y-4 border border-border bg-paper p-5">
+          <p className="text-meta">रेखा वाला हरा पाठ जुड़ा है। कटा हुआ लाल पाठ हटाया गया है।</p>
+          {Object.entries(revisionFields).map(([field, name]) => {
+            const before = value(first, field as keyof Draft);
+            const after = value(second, field as keyof Draft);
+            return <section key={field} className="border-t border-border pt-2">
+              <h2 className="font-bold">{name}</h2>
+              {before === after ? <p className="text-meta text-muted">वही है</p> : (
+                <p className="whitespace-pre-wrap break-words leading-relaxed">
+                  {diffWords(before, after, { intlSegmenter: segmenter }).map((part, i) =>
+                    part.added ? <ins key={i} className="bg-success-tint text-success-ink">{part.value}</ins> :
+                    part.removed ? <del key={i} className="bg-red-tint text-newspaper-red-dark">{part.value}</del> : part.value)}
+                </p>
               )}
-            </p>
-            <p className="my-3 text-meta text-muted">रेखा वाला हरा: बाद में जोड़ा गया। कटा हुआ लाल: बाद में हटाया गया।</p>
-            {allows(article.allowedActions, "draft.edit") && <Button onClick={() => setConfirm(true)}>यह प्रति वापस लाएँ</Button>}
-          </section>
-          <ul aria-label="पुरानी प्रतियाँ">
-            {older.map((r) => (
-              <li key={r.id} className="border-b border-border">
-                <button type="button" aria-pressed={r.id === chosen.id} onClick={() => setPicked(r.id)} className="w-full min-h-12 px-3 py-2 text-left aria-pressed:bg-red-tint">
-                  <span className="block font-bold">{stateName[stateChip(r.state)[0]] ?? r.state}</span>
-                  <span className="block text-meta text-muted">
-                    {when(r)} · {r.actor?.name || r.actor?.email || "अज्ञात"}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <ConfirmDialog
-        open={confirm}
-        title="पुरानी प्रति वापस लाएँ?"
-        text="यह एक नए मसौदे में आएगी। अभी की प्रति इतिहास में बनी रहेगी और वेबसाइट अपने आप नहीं बदलेगी।"
-        confirmLabel="वापस लाएँ"
-        busy={busy}
-        onConfirm={restore}
-        onClose={() => setConfirm(false)}
-      />
-    </>
-  );
+            </section>;
+          })}
+        </section>}
+      {!article.deletedAt && allows(article.allowedActions, "draft.edit") && <div className="my-4 flex flex-wrap gap-2">
+        {first.id !== article.working.id && <Button onClick={() => setConfirm(first)}>पहली प्रति से मसौदा बनाएँ</Button>}
+        {second.id !== first.id && second.id !== article.working.id && <Button variant="secondary" onClick={() => setConfirm(second)}>दूसरी प्रति से मसौदा बनाएँ</Button>}
+      </div>}
+    </>}
+    <ConfirmDialog open={!!confirm} title="इस प्रति से नया मसौदा बनाएँ?"
+      text="अभी की प्रति इतिहास में रहेगी। वेबसाइट पर प्रकाशित खबर अपने आप नहीं बदलेगी।"
+      confirmLabel="मसौदा बनाएँ" busy={busy} onConfirm={() => { if (confirm) void restore(confirm); }}
+      onClose={() => { if (!busy) setConfirm(null); }} />
+  </>;
 }

@@ -3,7 +3,7 @@ import { Request, Response, NextFunction } from "express";
 import { asyncHandler } from "@/lib/http";
 import { ApiError } from "@/lib/errors";
 import { csrfToken, loadSession, readToken, SessionInfo } from "@/modules/auth/session";
-import { can, isStaff } from "@/policy";
+import { isStaff } from "@/policy";
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -67,6 +67,3 @@ export function requireStaff(req: Request, res: Response, next: NextFunction) {
   if (!isStaff(req.auth.actor)) return next(new ApiError("FORBIDDEN"));
   next();
 }
-
-export const canSeeUnpublished = (req: Request) =>
-  !!req.auth && can(req.auth.actor, "revision.view").allowed;

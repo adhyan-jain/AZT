@@ -4,7 +4,7 @@ import Image from "@tiptap/extension-image";
 import { Plugin } from "@tiptap/pm/state";
 import { EditorContent, Extension, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import ActionDialog, { type Ask } from "@/components/admin/action-dialog";
 import { Notice } from "@/components/azt/messages";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,7 @@ const extensions = [
   MarkUndescribed,
 ];
 
-export default function RichText({ label, value, onChange }: { label: string; value: string; onChange: (html: string) => void }) {
+export default function RichText({ label, value, onChange, editable = true, canUpload = true }: { label: string; value: string; onChange: (html: string) => void; editable?: boolean; canUpload?: boolean }) {
   const id = useId();
   const picker = useRef<HTMLInputElement>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -40,6 +40,7 @@ export default function RichText({ label, value, onChange }: { label: string; va
       attributes: { class: `${controlClass} article-content min-h-72 py-3`, role: "textbox", "aria-multiline": "true", "aria-labelledby": id },
     },
   });
+  useEffect(() => { editor?.setEditable(editable, false); }, [editor, editable]);
   const active = useEditorState({
     editor,
     selector: ({ editor }) => ({
@@ -98,7 +99,7 @@ export default function RichText({ label, value, onChange }: { label: string; va
             {t.name}
           </Button>
         ))}
-        <Button variant="secondary" busy={busy} disabled={!editor} onClick={() => picker.current?.click()}>
+        <Button variant="secondary" busy={busy} disabled={!editor} hidden={!canUpload} onClick={() => picker.current?.click()}>
           तस्वीर
         </Button>
         {active?.alt != null && (
@@ -114,7 +115,7 @@ export default function RichText({ label, value, onChange }: { label: string; va
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
-            if (file) setAsk({ title: "तस्वीर का विवरण", text: altText, confirm: "तस्वीर जोड़ें", field: altField(), run: (alt) => void insert(file, alt) });
+            if (file && canUpload) setAsk({ title: "तस्वीर का विवरण", text: altText, confirm: "तस्वीर जोड़ें", field: altField(), run: (alt) => void insert(file, alt) });
           }}
         />
       </div>

@@ -5,10 +5,9 @@ import type { Request, Response } from "express";
 import prisma from "@/utils/prisma";
 import { ApiError } from "@/lib/errors";
 import { s3Bucket as Bucket, s3Client } from "@/lib/s3";
-import { assertCan } from "@/lib/authorise";
 import { UserActor } from "@/policy";
-import { canViewIssue } from "./queries";
-import { currentFile, issueNotFound, issueResource, keys } from "./model";
+
+import { canViewIssue, currentFile, issueAssignments, issueNotFound, keys } from "./model";
 
 export type Asset = { kind: "pdf" } | { kind: "cover" } | { kind: "preview" | "thumb"; page: number };
 
@@ -27,7 +26,7 @@ async function stored(file: { id: number; editionId: number }, asset: FileAsset)
  * issues are public; anything else needs staff access and looks absent otherwise.
  */
 async function locate(req: Request, slug: string, asset: Asset): Promise<Stored> {
-  const edition = await prisma.edition.findUnique({ where: { slug }, include: { files: true } });
+  const edition = await prisma.edition.findUnique({ where: { slug }, include: { files: true, assignments: issueAssignments } });
   if (!edition) throw issueNotFound();
   const staff = !!req.auth && !req.auth.actor.mfaPending && canViewIssue(req.auth.actor, edition);
   const live = edition.publication === "LIVE";
@@ -44,9 +43,9 @@ async function locate(req: Request, slug: string, asset: Asset): Promise<Stored>
 
 /** Any uploaded file of an issue, for the staff who decide whether to release it. */
 async function locateFile(actor: UserActor, fileId: number, asset: FileAsset): Promise<Stored> {
-  const file = await prisma.editionFile.findUnique({ where: { id: fileId }, include: { edition: true } });
+  const file = await prisma.editionFile.findUnique({ where: { id: fileId }, include: { edition: { include: { assignments: issueAssignments } } } });
   if (!file) throw new ApiError("NOT_FOUND", "File not found", "फ़ाइल नहीं मिली");
-  if (!canViewIssue(actor, file.edition)) assertCan(actor, "revision.view", issueResource(file.edition));
+  if (!canViewIssue(actor, file.edition)) throw issueNotFound();
   if (file.state === "UPLOADING" || file.state === "CANCELLED") throw issueNotFound();
   return { ...(await stored(file, asset)), cache: "private, no-store", downloadName: `${file.edition.slug}-${file.id}.pdf` };
 }

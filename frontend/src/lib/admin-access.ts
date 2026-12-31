@@ -4,7 +4,7 @@ import { loginPath } from "./next-path.ts";
 const sections: Record<string, readonly string[]> = {
   "/admin/articles": ["revision.view", "draft.edit", "draft.create"],
   "/admin/inbox": ["submission.manage", "lead.manage"],
-  "/admin/editions": ["edition.manage", "extraction.run", "proof.work", "file.manage", "revision.view"],
+  "/admin/editions": ["edition.manage", "extraction.run", "proof.work", "file.manage", "revision.view", "edition.assign", "draft.prepare"],
   "/admin/events": ["event.manage"],
   "/admin/users": ["user.manage"],
   "/admin/directory": ["settings.manage"],
@@ -16,7 +16,9 @@ const sections: Record<string, readonly string[]> = {
 };
 
 const pages: Record<string, readonly string[]> = {
+  "/admin/articles/:id/revisions": ["revision.view"],
   "/admin/articles/new": ["draft.create"],
+  "/admin/articles/bin": ["draft.edit", "article.purge"],
   "/admin/editions/new": ["edition.manage"],
 };
 
@@ -25,7 +27,7 @@ const sectionPath = (path: string) => pathname(path).split("/").slice(0, 3).join
 
 export function canOpenAdmin(path: string, role: Role, access: Access): boolean {
   if (!access.staff) return false;
-  const permissions = pages[pathname(path)] ?? sections[sectionPath(path)];
+  const permissions = pages[pathname(path).replace(/^\/admin\/articles\/\d+\/revisions$/, "/admin/articles/:id/revisions")] ?? sections[sectionPath(path)];
   return !!permissions && (role === "ADMIN" || permissions.some((key) => access.permissions.includes(key)));
 }
 

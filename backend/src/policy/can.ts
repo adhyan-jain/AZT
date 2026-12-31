@@ -29,6 +29,7 @@ export type Actor = UserActor | JobActor | { type: "anonymous" };
 export interface Resource {
   ownerId?: number;
   assigneeIds?: number[];
+  authorIds?: number[];
   state?: string;
   editionId?: number | string;
   regionIds?: (number | string)[];
@@ -64,6 +65,7 @@ function meets(when: Condition | undefined, userId: number, resource: Resource |
   if (!when) return true;
   if (!resource) return false;
   if (when === "assigned") return !!resource.assigneeIds?.includes(userId);
+  if (when === "assignedReturned") return !!resource.authorIds?.includes(userId) && !!resource.state && RETURNED_STATES.includes(resource.state);
   const own = resource.ownerId === userId;
   return when === "own" ? own : own && !!resource.state && RETURNED_STATES.includes(resource.state);
 }

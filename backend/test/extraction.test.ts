@@ -41,8 +41,8 @@ type Item = {
 };
 
 /** Stands in for the worker: a run that has been read and assembled. */
-async function assembled(owner: Staff, items: Item[], state: "REVIEW_READY" | "PARTIAL" = "REVIEW_READY") {
-  const source = await file(owner);
+async function assembled(owner: Staff, items: Item[], state: "REVIEW_READY" | "PARTIAL" = "REVIEW_READY", existingFile?: Awaited<ReturnType<typeof file>>) {
+  const source = existingFile ?? await file(owner);
   const run = await prisma.importRun.create({
     data: {
       editionFileId: source.id,
@@ -85,6 +85,45 @@ const actions = async (resourceType: string, resourceId: number) =>
     (a) => a.action,
   );
 
+it("links a second extraction of the same story and keeps matching text on another page separate", async () => {
+  const who = await operator();
+  const original: Item = { title: "खेल दिवस", kind: "STORY", state: "VERIFIED", blocks: [{ text: "बच्चों की दौड़" }] };
+  const first = await assembled(who, [original]);
+  const second = await assembled(who, [
+    { ...original, title: " खेल  दिवस ", blocks: [{ text: "बच्चों की  दौड़" }] },
+    { ...original, blocks: [{ text: "बच्चों की दौड़", page: 2 }] },
+  ], "REVIEW_READY", first.file);
+  const draft = (runId: number, candidateIds: number[]) => post(who, `/imports/${runId}/drafts`, { candidateIds });
+  const made = await draft(first.run.id, [first.items[0].id]);
+  expect(made.status).toBe(200);
+  const firstDraft = made.body.data.drafts[0];
+  const rerun = await draft(second.run.id, second.items.map((item) => item.id));
+  expect(rerun.status).toBe(200);
+  expect(rerun.body.data.drafts).toMatchObject([
+    { candidateId: second.items[0].id, articleId: firstDraft.articleId, slug: firstDraft.slug, created: false },
+    { candidateId: second.items[1].id, created: true },
+  ]);
+  expect((await get(who, `/imports/${second.run.id}`)).body.data.candidates[0])
+    .toMatchObject({ state: "LINKED", articleId: firstDraft.articleId });
+  expect(await prisma.article.count()).toBe(2);
+});
+
+it("retains hand-entered title and byline on the first split part", async () => {
+  const who = await operator();
+  const { items: [item] } = await assembled(who, [{ kind: "STORY", blocks: [
+    { role: "HEADLINE", text: "पहली खबर" }, { role: "BYLINE", text: "पहले लेखक" }, { text: "पहला पाठ" },
+    { role: "HEADLINE", text: "दूसरी खबर" }, { role: "BYLINE", text: "दूसरे लेखक" }, { text: "दूसरा पाठ" },
+  ] }]);
+  const url = `/candidates/${item.id}`;
+  expect((await patch(who, url, { expectedVersion: 1, title: "सही शीर्षक", byline: "सही लेखक" })).status).toBe(200);
+  const split = await post(who, `${url}/split`, { expectedVersion: 2, blockIds: item.blocks.slice(3).map((block) => block.id) });
+  expect(split.status).toBe(200);
+  expect(split.body.data).toMatchObject([
+    { title: "सही शीर्षक", byline: "सही लेखक" },
+    { title: "दूसरी खबर", byline: "दूसरे लेखक" },
+  ]);
+});
+
 describe("extraction runs", () => {
   it("starts one run per ready file, with one job per page, for those allowed", async () => {
     const owner = await operator();
@@ -93,7 +132,7 @@ describe("extraction runs", () => {
 
     expect((await app().post(`/api${url}`)).status).toBe(401);
     expect((await post(await signedIn(), url)).status).toBe(403);
-    expect((await post(await operator(), url)).status).toBe(403); // someone else's issue
+    expect((await post(await operator(), url)).status).toBe(404); // someone else's issue
     const pending = await admin();
     await prisma.session.update({ where: { id: pending.sessionId }, data: { mfaVerifiedAt: null } });
     expect((await post(pending, url)).status).toBe(403);
@@ -118,14 +157,14 @@ describe("extraction runs", () => {
 
     const list = await get(owner, url);
     expect(list.body.data).toMatchObject([{ id: runId, state: "QUEUED", pageCount: 2, pagesDone: 0, failedPages: [] }]);
-    expect((await get(await operator(), url)).status).toBe(403);
+    expect((await get(await operator(), url)).status).toBe(404);
   });
 
   it("cancels an open run and its waiting jobs, and nothing finished", async () => {
     const owner = await operator();
     const source = await file(owner);
     const runId = (await post(owner, `/edition-files/${source.id}/imports`)).body.data.id;
-    expect((await post(await operator(), `/imports/${runId}/cancel`)).status).toBe(403);
+    expect((await post(await operator(), `/imports/${runId}/cancel`)).status).toBe(404);
 
     expect((await post(owner, `/imports/${runId}/cancel`)).body.data.state).toBe("CANCELLED");
     expect((await jobs()).map((j) => j.status)).toEqual(["CANCELLED", "CANCELLED"]);
@@ -215,7 +254,7 @@ describe("the proof desk", () => {
     expect(page.body.data.candidates.map((c: { id: number }) => c.id)).toEqual([made[0].id]);
     expect(page.body.data.candidates[0].blocks).toHaveLength(2);
     expect((await get(owner, `/imports/${run.id}/pages/9`)).status).toBe(404);
-    expect((await get(await operator(), `/imports/${run.id}`)).status).toBe(403);
+    expect((await get(await operator(), `/imports/${run.id}`)).status).toBe(404);
     expect((await get(await operator("publisher"), `/imports/${run.id}/pages/1`)).status).toBe(403);
   });
 
@@ -226,7 +265,7 @@ describe("the proof desk", () => {
     const url = `/candidates/${story.id}`;
     const block = story.blocks[0].id;
 
-    expect((await patch(await operator(), url, { expectedVersion: 1, title: "x" })).status).toBe(403);
+    expect((await patch(await operator(), url, { expectedVersion: 1, title: "x" })).status).toBe(404);
     expect((await patch(owner, url, { title: "x" })).status).toBe(400);
     const other = made[1].blocks[0].id;
     expect((await patch(owner, url, { expectedVersion: 1, blocks: [{ id: other, text: "x" }] })).status).toBe(400);
@@ -334,7 +373,7 @@ describe("the proof desk", () => {
     const [story, ad, unchecked] = made.map((c) => c.id);
     const url = `/imports/${run.id}/drafts`;
 
-    expect((await post(await operator("contributor"), url, { candidateIds: [story] })).status).toBe(403);
+    expect((await post(await operator("contributor"), url, { candidateIds: [story] })).status).toBe(404);
     const refused = await post(owner, url, { candidateIds: [story, ad, unchecked] });
     expect(refused.status).toBe(409);
     expect(refused.body.error.details.map((d: { candidateId: number; code: string }) => [d.candidateId, d.code])).toEqual([
@@ -437,9 +476,10 @@ describe("printed photos", () => {
     expect(res.body.data.drafts).toMatchObject([{ created: true, missingImages: 0 }]);
     const draft = await article(res.body.data.drafts[0].articleId);
     const main = draft.featuredImage!;
+    expect(draft.imageCaption).toBe("पहली तस्वीर का कैप्शन");
     const inBody = /<img src="(\/api\/media\/[0-9a-f-]{36}\.webp)">/.exec(draft.content!)![1];
     expect(draft.content).toBe(
-      `<p>पहली तस्वीर का कैप्शन</p><p>पाठ</p><p>आख़िरी अनुच्छेद</p><img src="${inBody}"><p>दूसरी तस्वीर का कैप्शन</p>`,
+      `<p>पाठ</p><p>आख़िरी अनुच्छेद</p><img src="${inBody}"><p>दूसरी तस्वीर का कैप्शन</p>`,
     );
     expect(draft.imageAlt).toBeNull();
     expect(draft.workingRevision).toMatchObject({ featuredImage: main, content: draft.content });
@@ -508,7 +548,7 @@ describe("printed photos", () => {
 
     expect((await draftsOf(owner, run.id, [id, unverified])).status).toBe(409);
     await nothing();
-    expect((await draftsOf(await operator(), run.id, [id])).status).toBe(403);
+    expect((await draftsOf(await operator(), run.id, [id])).status).toBe(404);
     await nothing();
 
     // Storage fails on the second picture.
@@ -546,7 +586,7 @@ describe("printed photos", () => {
     await crop(run.id, 1, b.key);
     const desk = await operator("desk_editor");
     // Drafting is not a desk editor's job.
-    expect((await draftsOf(desk, run.id, [made[0].id])).status).toBe(403);
+    expect((await draftsOf(desk, run.id, [made[0].id])).status).toBe(404);
     const { articleId } = (await draftsOf(owner, run.id, [made[0].id])).body.data.drafts[0];
     const draft = await article(articleId);
     const pictures = [draft.featuredImage!, /src="([^"]+)"/.exec(draft.content!)![1]];
