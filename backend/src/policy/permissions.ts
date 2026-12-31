@@ -26,6 +26,7 @@ export const PERMISSIONS = {
   "publication.publish": ["Publish", "प्रकाशित करना"],
   "publication.correct": ["Publish corrections", "सुधार प्रकाशित करना"],
   "publication.withdraw": ["Withdraw publication", "प्रकाशन वापस लेना"],
+  "submission.manage": ["Handle reader submissions", "पाठकों के संदेश सँभालना"],
   "lead.manage": ["Manage leads", "लीड प्रबंधन"],
   "client.manage": ["Manage clients", "ग्राहक प्रबंधन"],
   "campaign.manage": ["Manage campaigns", "अभियान प्रबंधन"],

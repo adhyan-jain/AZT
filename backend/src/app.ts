@@ -5,6 +5,7 @@ import { MemoryStore } from "express-rate-limit";
 import cookieParser from "cookie-parser";
 import { editionFilesRouter, editionsRouter } from "@/modules/issues/routes";
 import { candidatesRouter, importsRouter } from "@/modules/extraction/routes";
+import { adminSubmissionsRouter, submissionsRouter } from "@/modules/submissions/routes";
 import adminRouter from "@/routes/admin";
 import articlesRouter from "@/modules/stories/routes";
 import mediaRouter from "@/modules/media/routes";
@@ -68,6 +69,8 @@ export function createApp() {
   app.use("/api/edition-files", editionFilesRouter);
   app.use("/api/imports", importsRouter);
   app.use("/api/candidates", candidatesRouter);
+  app.use("/api/submissions", submissionsRouter());
+  app.use("/api/admin/submissions", adminSubmissionsRouter);
   app.use("/api/admin", adminRouter);
   app.use("/api/media", mediaRouter);
   app.use("/api/search", searchRouter);

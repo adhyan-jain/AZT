@@ -165,8 +165,8 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
 
           <p className="mt-6 border-t border-border-dark pt-2">
             इस खबर में कोई गलती दिखी?{" "}
-            <Link href={correction.href} className="inline-flex min-h-11 items-center font-semibold text-newspaper-red underline underline-offset-4">
-              {correction.label}
+            <Link href={`${correction.href}?article=${encodeURIComponent(article.slug)}`} className="inline-flex min-h-11 items-center font-semibold text-newspaper-red underline underline-offset-4">
+              गलती बताएँ
             </Link>
           </p>
         </article>

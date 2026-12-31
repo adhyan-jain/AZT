@@ -32,6 +32,7 @@ export default async function DirectoryPage() {
     <div className="page-wrap py-4">
       <Breadcrumb items={[{ label: "मुखपृष्ठ", href: "/" }, { label: "निर्देशिका" }]} />
       <h1 className="mb-4 font-heading text-headline-lead">निर्देशिका</h1>
+      <Link className={buttonClass("secondary", "mb-4")} href="/contact?kind=listing">निर्देशिका में बदलाव भेजें</Link>
       {!releases ? (
         <LoadError message="निर्देशिका लोड नहीं हो सकी।" />
       ) : releases.length === 0 ? (

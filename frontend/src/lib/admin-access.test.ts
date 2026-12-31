@@ -35,6 +35,19 @@ test("redirects missing sessions and pending MFA with the original path and quer
   assert.deepEqual(decide(200, { ...signedIn, mfa: { required: false, enrolled: false, verified: false } }, path), { kind: "missing" });
 });
 
+test("opens the inbox and its detail pages to submissions and lead staff", () => {
+  for (const permission of ["submission.manage", "lead.manage"]) {
+    const access = staff(permission);
+    assert.ok(canOpenAdmin("/admin/inbox", "VIEWER", access));
+    assert.deepEqual(decide(200, { ...session(), access }, "/admin/inbox/123"), { kind: "allow" });
+    assert.equal(firstAdminSection("VIEWER", access), "/admin/inbox");
+  }
+  const unrelated = staff("draft.edit");
+  assert.equal(canOpenAdmin("/admin/inbox", "VIEWER", unrelated), false);
+  assert.deepEqual(decide(200, { ...session(), access: unrelated }, "/admin/inbox/123"), { kind: "forbidden" });
+  assert.ok(canOpenAdmin("/admin/inbox", "ADMIN", sessionAccess("ADMIN")));
+});
+
 test("conceals admin pages from readers and chooses staff landing pages", () => {
   assert.deepEqual(decide(200, session(), "/admin"), { kind: "missing" });
   assert.deepEqual(decide(200, { ...session("ADMIN"), access: { staff: false, permissions: [] } }, "/admin"), { kind: "missing" });

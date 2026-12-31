@@ -68,7 +68,7 @@ export const errorStatus = (err: unknown) => (err instanceof ApiError ? err.stat
 export const errorMessage = (err: unknown, fallback: string) => (err instanceof ApiError && err.message) || fallback;
 
 /** Contract shape `{error:{code,message,messageHi,details}}`, or the older flat one. */
-function toError(status: number, body: unknown): ApiError {
+export function toError(status: number, body: unknown): ApiError {
   const b = body as { error?: string | { code?: string; message?: string; messageHi?: string; details?: unknown }; message?: string } | null;
   const e = typeof b?.error === "object" ? b.error : undefined;
   const message = e?.messageHi || e?.message || (typeof b?.error === "string" ? b.error : b?.message) || `अनुरोध पूरा नहीं हुआ (${status})`;
@@ -114,16 +114,17 @@ async function refreshCsrf() {
 
 export type RequestOptions = {
   signal?: AbortSignal;
+  anonymous?: boolean;
   /** Keep the page on an MFA error, for work that must not be lost. */
   stay?: boolean;
 };
 
 async function apiRequest<T>(method: string, path: string, data?: unknown, options: RequestOptions = {}, retry: "none" | "csrf" | "reauth" = "none"): Promise<T> {
   const write = method !== "GET";
-  if (write && !csrf && !/^\/api\/auth\/(login|register|google|invitations\/accept)$/.test(path)) await refreshCsrf();
+  if (write && !options.anonymous && !csrf && !/^\/api\/auth\/(login|register|google|invitations\/accept)$/.test(path)) await refreshCsrf();
   const raw = data instanceof FormData || data instanceof Blob;
   const headers: Record<string, string> = {};
-  if (write && csrf) headers["X-CSRF-Token"] = csrf;
+  if (write && !options.anonymous && csrf) headers["X-CSRF-Token"] = csrf;
   if (data instanceof Blob) headers["Content-Type"] = "application/octet-stream";
   else if (write && !raw) headers["Content-Type"] = "application/json";
 
@@ -132,6 +133,7 @@ async function apiRequest<T>(method: string, path: string, data?: unknown, optio
     headers,
     signal: options.signal,
     cache: "no-store",
+    credentials: options.anonymous ? "omit" : "same-origin",
     body: !write ? undefined : raw ? (data as BodyInit) : JSON.stringify(data ?? {}),
   });
   const body = parse(await res.text());
@@ -146,7 +148,7 @@ async function apiRequest<T>(method: string, path: string, data?: unknown, optio
     }
   } else if (needsMfa(error)) {
     if (!options.stay) window.location.assign(loginPath("/login/mfa", window.location.pathname + window.location.search));
-  } else if (write && res.status === 403 && retry === "none") {
+  } else if (write && !options.anonymous && res.status === 403 && retry === "none") {
     // Another tab may have signed in again, which changes the token.
     const old = csrf;
     await refreshCsrf();

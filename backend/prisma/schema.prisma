@@ -33,6 +33,7 @@ model User {
   totp          TotpCredential?
   recoveryCodes RecoveryCode[]
   grants        RoleGrant[]
+  assignedSubmissions Submission[]
 }
 
 model DirectoryRelease {
@@ -117,6 +118,8 @@ model Article {
   workingRevision   ArticleRevision?   @relation("WorkingRevision", fields: [workingRevisionId], references: [id], onDelete: SetNull)
   revisions         ArticleRevision[]  @relation("ArticleRevisions")
   pageLinks         ArticlePageLink[]
+  submittedCorrections Submission[] @relation("SubmissionCorrection")
+  sourceSubmission Submission? @relation("SubmissionDraft")
 
   @@index([title(ops: raw("gin_trgm_ops"))], type: Gin)
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin)
@@ -605,4 +608,98 @@ model SearchAlias {
   groupKey String
 
   @@index([groupKey])
+}
+
+enum SubmissionKind {
+  NEWS
+  EVENT
+  CORRECTION
+  LISTING
+  CONTACT
+  ADVERTISING
+}
+
+enum SubmissionState {
+  RECEIVED
+  SCREENING
+  ASSIGNED
+  VERIFYING
+  NEEDS_DETAILS
+  CONVERTED
+  RESOLVED
+  DUPLICATE
+  SPAM
+  REJECTED
+  WITHDRAWN
+}
+
+enum SubmissionDirection {
+  FROM_SENDER
+  TO_SENDER
+  INTERNAL
+}
+
+model Submission {
+  id                 Int         @id @default(autoincrement())
+  kind               SubmissionKind
+  reference          String      @unique
+  followUpHash       String
+  state              SubmissionState @default(RECEIVED)
+  name               String?
+  phone              String?
+  email              String?
+  title              String
+  body               String
+  locality           String?
+  eventDate          DateTime?   @db.Date
+  articleId          Int?
+  article            Article?    @relation("SubmissionCorrection", fields: [articleId], references: [id], onDelete: SetNull)
+  page               Int?
+  listingReference   String?
+  whatsappOk         Boolean     @default(false)
+  contactPermission  Boolean     @default(false)
+  consentAt          DateTime
+  consentText        String
+  assignedToId       Int?
+  assignedTo         User?       @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
+  duplicateOfId      Int?
+  duplicateOf        Submission? @relation("SubmissionDuplicate", fields: [duplicateOfId], references: [id], onDelete: SetNull)
+  duplicates         Submission[] @relation("SubmissionDuplicate")
+  convertedArticleId Int?        @unique
+  convertedArticle   Article?    @relation("SubmissionDraft", fields: [convertedArticleId], references: [id], onDelete: SetNull)
+  convertedAt        DateTime?
+  redactedAt         DateTime?
+  textHash           String
+  version            Int         @default(1)
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  attachments        SubmissionAttachment[]
+  messages           SubmissionMessage[]
+
+  @@index([textHash, createdAt])
+  @@index([kind, state, createdAt])
+  @@index([assignedToId, createdAt])
+}
+
+model SubmissionAttachment {
+  id           Int        @id @default(autoincrement())
+  submissionId Int
+  submission   Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  storageKey   String     @unique
+  contentType  String
+  size         Int
+  createdAt    DateTime   @default(now())
+
+  @@index([submissionId])
+}
+
+model SubmissionMessage {
+  id           Int                 @id @default(autoincrement())
+  submissionId Int
+  submission   Submission          @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  direction    SubmissionDirection
+  text         String
+  createdAt    DateTime            @default(now())
+
+  @@index([submissionId, id])
 }

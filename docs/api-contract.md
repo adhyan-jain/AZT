@@ -170,3 +170,26 @@ Drafts       {runId, state, drafts: [{candidateId, articleId, slug, created, mis
 ### Known gaps
 - A second run on the same file can draft a story that an earlier run already drafted.
 - LINKED (attach a candidate to an existing article) has no route yet.
+
+## Reader submissions
+
+Public routes require no sign-in and use `Cache-Control: private, no-store`.
+
+| Method and path | Body and result |
+|---|---|
+| POST /submissions | Multipart with `kind, name, phone?, email?, title, body, locality?, eventDate?, articleSlug?, page?, listingReference?, contactPermission?, whatsappOk?, consent, photoPermission?, startedAt?, website?`. Supply phone or email, `consent=true` and a millisecond form start time. Returns 201 `{data:{reference, followUpCode}}`. The code is shown only in this response. Reusing an intake idempotency key returns 409 without the code. |
+| POST /submissions/lookup | `{reference, code}` returns `{data:{state, messages:[{direction, text, createdAt}]}}`. State is a Hindi label. A wrong reference or code returns the same 404. |
+| POST /submissions/reply, /submissions/withdraw | Same credentials, plus `text` for reply. Returns the updated follow-up view. |
+
+Files use multipart fields `photos` (6 JPEG/PNG/WebP, 10 MiB each, re-encoded, photo permission required), `voice` (1 WebM/Ogg/M4A/MP3/WAV, 25 MiB) and `clip` (1 MP4, 60 MiB). Intake allows 6 attempts per IP per hour. Lookup, reply and withdrawal share a separate limit of 10 attempts per IP per 15 minutes. Both counters are stored in Postgres and shared across API processes. Deployments behind proxies need the correct `TRUST_PROXY` hop count and a trusted forwarding chain for Express client IP resolution. The honeypot and a fill time under two seconds mark an item SPAM. Matching normalized text of the same kind within a day is linked as DUPLICATE.
+
+Staff routes require an active staff session with MFA satisfied. NEWS, EVENT, CORRECTION, LISTING and CONTACT use `submission.manage`. ADVERTISING uses `lead.manage`. ADMIN can see both. Unavailable or out-of-scope items return 404. Writes recheck the session and the caller's permission on the item inside the transaction, including when replaying an idempotency key.
+
+| Method and path | Notes |
+|---|---|
+| GET /admin/submissions | `q, kind, state, assignee, page, limit`. Assignee accepts an ID, `mine` or `unassigned`. Returns `{data,total,page,limit,assignees}` within the caller's scope. |
+| GET /admin/submissions/:id | Detail, private contacts, thread, attachment metadata, available actions, transitions and draft blockers. |
+| GET /admin/submissions/:id/attachments/:attachmentId | Authorized stream with private no-store and nosniff. Audio and video are attachments. |
+| POST /admin/submissions/:id/{assign,transition,request-details,note,duplicate,convert,reopen,redact} | All take `expectedVersion`. Assign takes `assignedToId`. Transition takes `state` and requires `reason` to resolve, reject or mark spam. Request-details and note take `text`. Duplicate takes the original `reference` and `reason`. Reopen and redact require `reason`. Request-details writes to the thread only. Convert makes one unpublished draft and requires `draft.create`, plus `media.upload` when copying photos. Redact requires `submission.manage`, revokes attachment access immediately and queues permanent object removal. |
+
+Main path is RECEIVED → SCREENING → ASSIGNED → VERIFYING → CONVERTED or RESOLVED. NEEDS_DETAILS accepts reader replies. The DUPLICATE, SPAM, REJECTED and WITHDRAWN branches can reopen to SCREENING. Internal notes, contact details, storage keys and code hashes are absent from public responses.

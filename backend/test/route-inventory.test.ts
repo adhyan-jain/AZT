@@ -104,6 +104,16 @@ const inventory: Route[] = [
   staff("post", "/api/articles/:id/withdraw", "publication.withdraw"),
   publicRoute("get", "/api/media/:name"),
   publicRoute("get", "/api/search"),
+  publicRoute("post", "/api/submissions"),
+  publicRoute("post", "/api/submissions/lookup"),
+  publicRoute("post", "/api/submissions/reply"),
+  publicRoute("post", "/api/submissions/withdraw"),
+  staff("get", "/api/admin/submissions", "submission.manage", "lead.manage"),
+  staff("get", "/api/admin/submissions/:id", "submission.manage", "lead.manage"),
+  staff("get", "/api/admin/submissions/:id/attachments/:attachmentId", "submission.manage", "lead.manage"),
+  ...["assign", "transition", "request-details", "note", "duplicate", "reopen", "redact"].map((action) =>
+    staff("post", `/api/admin/submissions/:id/${action}`, "submission.manage", "lead.manage")),
+  staff("post", "/api/admin/submissions/:id/convert", "submission.manage", "draft.create", "media.upload"),
   staff("post", "/api/upload/image", "media.upload"),
   staff("post", "/api/upload/pdf", "settings.manage"),
   ...["regions", "communities", "categories", "directory"].flatMap((kind) => [

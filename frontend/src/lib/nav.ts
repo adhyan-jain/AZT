@@ -28,14 +28,11 @@ export const issueLinks = {
 
 export const home: NavItem = { label: "होम", href: "/" };
 
-export const submitNews = topic(
-  "समाचार भेजें",
-  "samachar-bhejein",
-  "वेबसाइट से समाचार भेजने की सुविधा अभी शुरू नहीं हुई है।",
-);
-export const advertise = topic("विज्ञापन दें", "vigyapan", "विज्ञापन की जानकारी अभी जोड़ी नहीं गई है।");
-export const contact = topic("संपर्क करें", "sampark", "संपर्क विवरण अभी जोड़े नहीं गए हैं।");
-export const correction = topic("सुधार बताएँ", "sudhar", "वेबसाइट से सुधार भेजने की सुविधा अभी शुरू नहीं हुई है।");
+export const submitNews: NavItem = { label: "समाचार भेजें", href: "/submit" };
+export const advertise: NavItem = { label: "विज्ञापन दें", href: "/advertise" };
+export const contact: NavItem = { label: "संपर्क करें", href: "/contact" };
+export const correction: NavItem = { label: "सुधार बताएँ", href: "/correction" };
+export const submissionStatus: NavItem = { label: "संदेश की स्थिति", href: "/submission-status" };
 
 export const navGroups: NavGroup[] = [
   {
@@ -85,7 +82,7 @@ export const navGroups: NavGroup[] = [
 
 export const aboutGroup: NavGroup = {
   label: "हमसे जुड़ें",
-  items: [{ label: "हमारे बारे में", href: "/about" }, submitNews, correction, advertise, contact],
+  items: [{ label: "हमारे बारे में", href: "/about" }, submitNews, correction, advertise, contact, submissionStatus],
 };
 
 /** Everything in the full menu (brief section 3). */

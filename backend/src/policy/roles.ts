@@ -63,8 +63,14 @@ export const ROLES = {
       "article.classify",
       "article.verify",
       "suggestion.resolve",
+      "submission.manage",
       "approval.request",
     ),
+  },
+  intake_editor: {
+    label: "Intake editor",
+    labelHi: "पाठक-डेस्क संपादक",
+    grants: grant(undefined, "submission.manage", "draft.create", "media.upload"),
   },
   production_operator: {
     label: "Production operator",
@@ -88,7 +94,7 @@ export const ROLES = {
   sales: {
     label: "Sales",
     labelHi: "बिक्री",
-    grants: grant("assigned", "lead.manage", "client.manage", "campaign.manage", "sales.report.read"),
+    grants: [...grant(undefined, "lead.manage"), ...grant("assigned", "client.manage", "campaign.manage", "sales.report.read")],
   },
   analyst: { label: "Analyst", labelHi: "विश्लेषक", grants: grant(undefined, "analytics.aggregate.read") },
   admin: { label: "Admin", labelHi: "व्यवस्थापक", grants: grant(undefined, ...ALL_PERMISSIONS) },

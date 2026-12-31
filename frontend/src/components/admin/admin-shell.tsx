@@ -1,6 +1,6 @@
 "use client";
 
-import { ArchiveRestore, Eye, FileUp, History, Images, LayoutList, Menu as MenuIcon, Newspaper, PenLine, ScanSearch, Send, Users } from "lucide-react";
+import { ArchiveRestore, Eye, FileUp, History, Images, Inbox, LayoutList, Menu as MenuIcon, Newspaper, PenLine, ScanSearch, Send, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -14,6 +14,7 @@ import { cn } from "@/lib/cn";
 /** `short` puts an item in the phone's bottom bar. */
 const items = [
   { href: "/admin/articles", label: "संपादकीय कतार", short: "कतार", icon: LayoutList },
+  { href: "/admin/inbox", label: "पाठक संदेश", icon: Inbox },
   { href: "/admin/articles/new", label: "नई खबर", short: "नई खबर", icon: PenLine },
   { href: "/admin/media", label: "मीडिया", short: "मीडिया", icon: Images },
   { href: "/admin/editions/new", label: "अंक अपलोड", icon: FileUp },
