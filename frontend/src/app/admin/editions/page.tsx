@@ -70,7 +70,7 @@ export default function AdminEditionsPage() {
 
   return (
     <>
-      <PageHeader title="अंकों की सूची">{upload}</PageHeader>
+      <PageHeader title="All Issues">{upload}</PageHeader>
       {error ? (
         <ErrorState message={error} onRetry={load} />
       ) : (

@@ -77,7 +77,7 @@ export default async function HomePage() {
   const [lead, second, third, ...others] = published;
   const latest = others.slice(0, 5);
   const seen = new Set([lead, second, third, ...latest].filter(Boolean).map((article) => article.id));
-  const feeds = [{ title: "समाज", field: "communities" }, { title: "दिल्ली", field: "regions" }] as const;
+  const feeds = [{ title: "Community", field: "communities" }, { title: "Delhi", field: "regions" }] as const;
   function selectTopic(field: typeof feeds[number]["field"]) {
     const tagged = published.filter((article) => article[field]?.length);
     const fresh = tagged.filter((article) => !seen.has(article.id));
@@ -110,7 +110,7 @@ export default async function HomePage() {
 
         <div className="grid gap-6 lg:grid-cols-[15rem_1fr_17rem]">
           {issue && (
-            <aside aria-label="अंक" className="order-2 grid grid-cols-[6rem_1fr] content-start gap-x-4 border-y border-border-dark py-4 lg:order-none lg:block lg:border-y-0 lg:py-0 lg:border-r lg:border-border-dark lg:pr-6">
+            <aside aria-label="Current issue" className="order-2 grid grid-cols-[6rem_1fr] content-start gap-x-4 border-y border-border-dark py-4 lg:order-none lg:block lg:border-y-0 lg:py-0 lg:border-r lg:border-border-dark lg:pr-6">
               <IssueCover edition={issue.edition} badge={issue.late ? "नवीनतम उपलब्ध अंक" : "वर्तमान माह"} className="row-span-3" />
               <p className="font-heading lg:mt-3 lg:font-heading text-headline-list">{issueRange(issue.edition)}</p>
               <TextLink href={`/digital-paper/${issue.edition.slug}`}>अख़बार खोलें</TextLink>
@@ -149,10 +149,10 @@ export default async function HomePage() {
           </div>
 
           {latest.length > 0 && (
-            <section aria-label="ताज़ा खबरें" className="order-3 lg:order-none lg:border-l lg:border-border-dark lg:pl-6">
-              <SectionTitle>ताज़ा खबरें</SectionTitle>
+            <section aria-label="Latest News" className="order-3 lg:order-none lg:border-l lg:border-border-dark lg:pl-6">
+              <SectionTitle>Latest News</SectionTitle>
               <StoryList articles={latest} />
-              <TextLink href="/articles">सभी खबरें</TextLink>
+              <TextLink href="/articles">All news</TextLink>
             </section>
           )}
         </div>
@@ -164,8 +164,8 @@ export default async function HomePage() {
         {!!upcoming?.data.length && (
           <>
             <Divider />
-            <section aria-label="आगामी कार्यक्रम">
-              <SectionTitle href="/events" linkLabel="सभी कार्यक्रम">आगामी कार्यक्रम</SectionTitle>
+            <section aria-label="Upcoming Events">
+              <SectionTitle href="/events" linkLabel="All events">Upcoming Events</SectionTitle>
               <EventList events={upcoming.data} />
             </section>
           </>
@@ -173,7 +173,7 @@ export default async function HomePage() {
 
         <Divider />
         <div className="grid gap-8 md:grid-cols-3">
-          {["विशेष", "जीवनशैली", "संग्रह"].map((label) => (
+          {["Special", "Lifestyle", "Library"].map((label) => (
             <section key={label} className="border-t-2 border-charcoal pt-3">
               <h2 className="font-heading text-section">{label}</h2>
               <ul>

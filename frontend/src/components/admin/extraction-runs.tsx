@@ -66,7 +66,7 @@ export default function ExtractionRuns({ fileId, actions, reasons }: {
   return (
     <section aria-labelledby="extraction" className="flex flex-col gap-3 border-t-2 border-charcoal pt-3">
       <h2 id="extraction" className="font-heading text-section">
-        खबरें अलग करना
+        Splitting into Stories
       </h2>
       {!runner && <p className="text-muted">आपको पेज पढ़ने का काम शुरू करने की अनुमति नहीं है। {reasons?.["extraction.run"]}</p>}
       {runner && !prover && <p className="text-muted">प्रूफ़ डेस्क की अनुमति नहीं है। {reasons?.["proof.work"]}</p>}

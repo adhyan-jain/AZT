@@ -16,13 +16,13 @@ export default function PagesDesk() {
   const [slug, setSlug] = useState("");
   const { data, error, reload } = useDesk<Row[]>(`${siteDesk}/pages?q=${encodeURIComponent(search)}`);
   if (slug) return <>
-    <PageHeader title={data?.find((row) => row.slug === slug)?.revisions[0]?.payload.title || "नया पेज"} text={`/pages/${slug}`} />
+    <PageHeader title={data?.find((row) => row.slug === slug)?.revisions[0]?.payload.title || "New Page"} text={`/pages/${slug}`} />
     {/* A plain link: unsaved work is asked about before leaving. */}
     <div className="mb-4"><Button asChild variant="secondary"><Link href="/admin/pages?list" onClick={() => setSlug("")}><ArrowLeft aria-hidden className="size-5" />सभी पेज</Link></Button></div>
     <RevisionDesk key={slug} section="page" slug={slug} onSaved={reload} />
   </>;
   return <>
-    <PageHeader title="पेज" text="जैसे हमारे बारे में, निजता और संपर्क।" />
+    <PageHeader title="Pages" text="जैसे हमारे बारे में, निजता और संपर्क।" />
     <div className="space-y-4">
       <div className="sm:w-96"><SearchBox label="पेज खोजें" onSearch={setSearch} /></div>
       {error ? <ErrorState message="पेज नहीं खुले।" onRetry={reload} /> : !data ? <LoadingState /> : !data.length ? <EmptyState title="कोई पेज नहीं मिला" />

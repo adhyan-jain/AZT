@@ -140,7 +140,7 @@ export default function InboxDetailPage() {
     {success && <Notice tone="success">{success}</Notice>}
     {error && <Notice tone="error" action={conflict ? <Button variant="secondary" onClick={reload}>नई जानकारी देखें</Button> : undefined}>{error}</Notice>}
     <section className="grid gap-3 border-b border-border-dark pb-5">
-      <h2 className="font-heading text-section">अगला काम</h2>
+      <h2 className="font-heading text-section">Next Step</h2>
       <div className="flex flex-wrap gap-2">
         {next && <Button disabled={busy || conflict} onClick={() => choose(next)}>{label(next)}</Button>}
         {item.convertedArticle && <Link href={`/admin/articles/${item.convertedArticle.id}`} className={buttonClass("secondary")}>मसौदा खोलें</Link>}
@@ -172,7 +172,7 @@ export default function InboxDetailPage() {
       </form>}
     </section>
     <section className="grid gap-3">
-      <h2 className="font-heading text-section">भेजी गई जानकारी</h2>
+      <h2 className="font-heading text-section">What Was Sent</h2>
       <dl className="grid gap-3 sm:grid-cols-2">
         {values.filter(([, value]) => value !== null).map(([key, value]) => <div key={key}><dt className="text-meta text-muted">{key}</dt><dd>{value}</dd></div>)}
       </dl>
@@ -181,7 +181,7 @@ export default function InboxDetailPage() {
       <p className="whitespace-pre-wrap break-words border border-border-dark bg-paper p-4">{item.body}</p>
     </section>
     <section className="grid gap-3">
-      <h2 className="font-heading text-section">निजी संपर्क</h2>
+      <h2 className="font-heading text-section">Private Contact</h2>
       {item.redactedAt ? <p>निजी जानकारी हटा दी गई है।</p> : <div className="space-y-2">
         <p>{item.name}</p>
         {item.phone && <p>मोबाइल: <span dir="ltr">{item.phone}</span></p>}
@@ -191,7 +191,7 @@ export default function InboxDetailPage() {
       </div>}
     </section>
     <section className="grid gap-3">
-      <h2 className="font-heading text-section">फ़ाइलें</h2>
+      <h2 className="font-heading text-section">Files</h2>
       {item.attachments.length ? <ul className="grid gap-3 sm:grid-cols-2">
         {item.attachments.map((file, index) => {
           const path = `${url}/attachments/${file.id}`;
@@ -205,7 +205,7 @@ export default function InboxDetailPage() {
       </ul> : <p className="text-muted">कोई फ़ाइल नहीं है।</p>}
     </section>
     <section className="grid gap-3">
-      <h2 className="font-heading text-section">बातचीत और टिप्पणियाँ</h2>
+      <h2 className="font-heading text-section">Conversation and Notes</h2>
       {item.messages.length ? <ol className="grid gap-3">{item.messages.map((message) => <li key={message.id}
         className={`border border-border-dark p-4 ${message.direction === "INTERNAL" ? "bg-cream-dark" : "bg-paper"}`}>
         <p className="text-meta font-semibold">{threadLabel[message.direction]}, {formatDateTime(message.createdAt)}</p>

@@ -2,9 +2,9 @@ import Link from "next/link";
 import { aboutGroup, contact, issueLinks, site, topics, type NavGroup } from "@/lib/nav";
 
 const columns: NavGroup[] = [
-  { label: "अख़बार", items: [issueLinks.current, issueLinks.archive, topics.find((t) => t.slug === "photo-gallery")!] },
+  { label: "Newspaper", items: [issueLinks.current, issueLinks.archive, topics.find((t) => t.slug === "photo-gallery")!] },
   { label: aboutGroup.label, items: aboutGroup.items.filter((i) => i !== contact) },
-  { label: "संपर्क", items: [contact, { label: "लॉगिन", href: "/login" }] },
+  { label: "Contact", items: [contact, { label: "Login", href: "/login" }] },
 ];
 
 export const defaultFooter = { description: site.description, groups: columns };
@@ -17,7 +17,7 @@ export default function SiteFooter({ footer = defaultFooter, social = [] }: { fo
           <p className="font-heading text-headline-story text-newspaper-red-light">{site.name}</p>
           <p className="mt-2 max-w-xs text-on-dark-muted">{footer.description}</p>
         </div>
-        {social.length > 0 && <nav aria-label="सोशल लिंक">
+        {social.length > 0 && <nav aria-label="Social links">
           <ul>{social.map((link) => <li key={link.href}><a href={link.href} rel="noreferrer" className="inline-flex min-h-11 items-center underline">{link.label}</a></li>)}</ul>
         </nav>}
         {footer.groups.map((col) => (

@@ -102,7 +102,7 @@ export default function AdminEditionPage() {
         {error && <Notice tone="error">{error}</Notice>}
         {can("file.manage") && (
           <>
-            {live && <h2 className="font-heading text-section">नई PDF से बदलें</h2>}
+            {live && <h2 className="font-heading text-section">Replace with a New PDF</h2>}
             <FileUpload key={upload?.id ?? "new"} editionId={edition.id} current={upload} exportForId={waiting?.id} onDone={load} />
           </>
         )}
@@ -118,7 +118,7 @@ export default function AdminEditionPage() {
         {!!edition.pages?.length && (
           <section aria-labelledby="pages">
             <h2 id="pages" className="mb-2 font-heading text-section">
-              पन्ने और मुखपृष्ठ
+              Pages and Cover
             </h2>
             {ready && can("file.manage") && (
               <details className="mb-3 border border-border p-3">

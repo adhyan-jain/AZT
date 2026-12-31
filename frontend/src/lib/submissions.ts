@@ -50,11 +50,11 @@ export type PublicStatus = { state: string; messages: (Omit<Message, "direction"
 export type ReceiptCredentials = { reference: string; followUpCode: string };
 
 export const copy = {
-  NEWS: { heading: "समाचार भेजें", intro: "अपने समाज या इलाके की खबर भेजें। छापने से पहले हमारी टीम आपसे बात करेगी।", send: "समाचार भेजें", sent: "आपका समाचार मिल गया।" },
-  CORRECTION: { heading: "सुधार बताएँ", intro: "गलती बताने के लिए धन्यवाद। सुधार छपने पर खबर के ऊपर तारीख के साथ दिखेगा।", send: "सुधार भेजें", sent: "आपका सुधार मिल गया।" },
-  CONTACT: { heading: "संदेश भेजें", intro: "", send: "संदेश भेजें", sent: "आपका संदेश मिल गया।" },
-  LISTING: { heading: "निर्देशिका में बदलाव बताएँ", intro: "बताएँ कि किस जानकारी में बदलाव चाहिए।", send: "बदलाव भेजें", sent: "आपका अनुरोध मिल गया।" },
-  ADVERTISING: { heading: "विज्ञापन दें", intro: "अख़बार में जगह चुनें। दर और तारीख हम संपर्क करने पर बताएँगे।", send: "जानकारी भेजें", sent: "आपकी जानकारी मिल गई।" },
+  NEWS: { heading: "Send News", intro: "अपने समाज या इलाके की खबर भेजें। छापने से पहले हमारी टीम आपसे बात करेगी।", send: "समाचार भेजें", sent: "आपका समाचार मिल गया।" },
+  CORRECTION: { heading: "Report a Correction", intro: "गलती बताने के लिए धन्यवाद। सुधार छपने पर खबर के ऊपर तारीख के साथ दिखेगा।", send: "सुधार भेजें", sent: "आपका सुधार मिल गया।" },
+  CONTACT: { heading: "Send a Message", intro: "", send: "संदेश भेजें", sent: "आपका संदेश मिल गया।" },
+  LISTING: { heading: "Update a Directory Entry", intro: "बताएँ कि किस जानकारी में बदलाव चाहिए।", send: "बदलाव भेजें", sent: "आपका अनुरोध मिल गया।" },
+  ADVERTISING: { heading: "Advertise", intro: "अख़बार में जगह चुनें। दर और तारीख हम संपर्क करने पर बताएँगे।", send: "जानकारी भेजें", sent: "आपकी जानकारी मिल गई।" },
 };
 
 export const photoFormats = ["image/jpeg", "image/png", "image/webp"];

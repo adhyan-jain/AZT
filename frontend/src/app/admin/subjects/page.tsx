@@ -185,7 +185,7 @@ export default function AdminSubjects() {
 
   if (forbidden) return <NoAccess />;
   return <>
-    <PageHeader title="खबरों के विषय">
+    <PageHeader title="Story Subjects">
       <a className={buttonClass("secondary")} href={`${endpoint}/export?${new URLSearchParams({ kind, q: query.q })}`} download>CSV डाउनलोड करें</a>
       <Button onClick={() => { setJoining(undefined); setImpact(undefined); setEditing(null); }}>नया नाम</Button></PageHeader>
     <nav aria-label="विषय का प्रकार" className="my-4 flex flex-wrap gap-2">

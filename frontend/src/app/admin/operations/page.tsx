@@ -176,19 +176,19 @@ function SystemStatus({ data, reload }: { data: Overall; reload: () => void }) {
   return <div className="space-y-4">
     <Button variant="secondary" onClick={reload}>ताज़ा करें</Button>
     <div className="grid gap-4 xl:grid-cols-2">
-      <Panel title="सिस्टम चल रहा है या नहीं">
+      <Panel title="System Health">
         {data.workers.length ? <ul className="space-y-2">{data.workers.map((row) => <li key={row.kind} className="flex flex-wrap items-center justify-between gap-2">
           <span>{row.kind === "extraction" ? "पन्ने पढ़ने वाला" : "वेबसाइट के काम"}<span className="block text-meta text-muted">आखिरी बार {timeText(row.heartbeatAt)}</span></span>
           {data.checkedAt - +new Date(row.heartbeatAt) < 300_000 ? <StatusChip status="published">चल रहा है</StatusChip> : <StatusChip status="importFailed">रुका हुआ</StatusChip>}
         </li>)}</ul> : <EmptyState title="अभी कोई स्थिति दर्ज नहीं है" />}
       </Panel>
-      <Panel title="फ़ाइलों की जगह">
+      <Panel title="File Storage">
         <dl className="space-y-2">{data.storage.map(({ prefix, bytes: size, unknown }) => <div key={prefix} className="flex flex-wrap justify-between gap-2">
           <dt>{({ "editions/": "अंक", "submissions/": "पाठक संदेश", "events/": "कार्यक्रम", "media/": "फ़ोटो और फ़ाइलें" })[prefix]}</dt><dd>{bytes(size)}
             {unknown > 0 && ` (${numberText(unknown)} फ़ाइलें गिनी नहीं गईं)`}</dd>
         </div>)}</dl>
       </Panel>
-      <Panel title="पन्ने पढ़ने की अस्थायी फ़ाइलें">
+      <Panel title="Temporary Page Files">
         <p>{cache?.cacheAt && cache.cacheBytes !== null && cache.cacheEntries !== null
           ? `${numberText(cache.cacheEntries)} फ़ाइलें, ${bytes(cache.cacheBytes)}` : "आकार अभी पता नहीं है।"}</p>
         <p>{data.config.cacheDays} दिन से पुरानी फ़ाइलें हटाने से जगह खाली होगी। खबरों पर कोई असर नहीं पड़ेगा।</p>
@@ -199,10 +199,10 @@ function SystemStatus({ data, reload }: { data: Overall; reload: () => void }) {
         </form>
         {prune.done && <Notice tone="success">सफ़ाई शुरू हो गई।</Notice>}
       </Panel>
-      <Panel title="आज का इस्तेमाल">
+      <Panel title="Today's Usage">
         <p>पढ़ने के लिए {numberText(data.usedToday)} पन्ने भेजे गए। एक दिन की सीमा {numberText(data.config.dailyExtractionJobs)} है।</p>
       </Panel>
-      <Panel title="बैकअप">
+      <Panel title="Backups">
         <p>{data.backup.state === "recorded" ? `आखिरी बैकअप ${timeText(data.backup.finishedAt)}, ${bytes(data.backup.bytes)}`
           : data.backup.state === "missing" ? "अभी तक कोई बैकअप नहीं लिया गया।" : "बैकअप की जानकारी नहीं खुली।"}</p>
       </Panel>
@@ -239,7 +239,7 @@ function SettingsForm({ data, reload }: { data: Overall; reload: () => void }) {
     {!!save.error && <Notice tone="error" action={<Button variant="secondary" onClick={reload}>सेटिंग फिर खोलें</Button>}>
       {errorMessage(save.error, "सेटिंग नहीं सहेजी गई।")}
     </Notice>}
-    <Panel title="अंक और पन्ने">
+    <Panel title="Issues and Pages">
       <div className="grid gap-3 sm:grid-cols-2">
         <Line label="हर महीने नया अंक किस तारीख को" name="issueDay" type="number" required min={1} max={28} defaultValue={config.issueDay} error={errors.issueDay} />
         <Line label="एक दिन में ज़्यादा से ज़्यादा कितने पन्ने पढ़ें" name="dailyExtractionJobs" type="number" required min={1} max={10000}
@@ -256,7 +256,7 @@ function SettingsForm({ data, reload }: { data: Overall; reload: () => void }) {
         </div>
       </details>
     </Panel>
-    <Panel title="चालू या बंद">
+    <Panel title="Features On or Off">
       {data.featureFlags.map((key) => <Checkbox key={key} name={key} label={flagNames[key]} defaultChecked={config[key]} />)}
     </Panel>
     <Button type="submit" busy={save.busy}>सेटिंग सहेजें</Button>
@@ -267,7 +267,7 @@ export default function OperationsPage() {
   const search = useSearchParams();
   const [tab, setTab] = useState<Tab>("jobs");
   return <>
-    <PageHeader title="सिस्टम का काम" />
+    <PageHeader title="System Jobs" />
     <Choices options={tabs} selected={tab} onChange={setTab} />
     {tab === "jobs" ? <Jobs initial={search.get("state") ?? ""} /> : tab === "orphans" ? <Orphans /> : <Overview tab={tab} />}
   </>;

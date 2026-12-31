@@ -231,7 +231,7 @@ function Queue({ params, bin }: { params: string; bin: boolean }) {
   </form>;
 
   return <>
-    <PageHeader title={bin ? "खबरों का कूड़ेदान" : "खबरों की सूची"}>
+    <PageHeader title={bin ? "Story Bin" : "All Stories"}>
       {bin ? <Link href="/admin/articles" className={buttonClass("secondary")}>कतार पर लौटें</Link> :
         (can("draft.edit") || can("article.purge")) && <Link href="/admin/articles/bin" className={buttonClass("link")}>कूड़ेदान</Link>}
       {!bin && can("draft.create") && <Link href="/admin/articles/new" className={buttonClass("primary")}><PenLine aria-hidden />नई खबर</Link>}

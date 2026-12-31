@@ -90,7 +90,7 @@ export default function PersonDetail({ person, catalog, self, manageRole, onChan
       </section>
 
       <section aria-labelledby="grants" className="space-y-3 border-t border-border-dark pt-5">
-        <h2 id="grants" className="font-heading text-section">अतिरिक्त अधिकार</h2>
+        <h2 id="grants" className="font-heading text-section">Extra Permissions</h2>
         {!person.grants.length ? <p>अभी कोई अतिरिक्त भूमिका या रोक नहीं है।</p> : (
           <ul className="divide-y divide-border border-y border-border">
             {person.grants.map((grant) => {
@@ -116,7 +116,7 @@ export default function PersonDetail({ person, catalog, self, manageRole, onChan
             })}
           </ul>
         )}
-        <h3 className="font-heading text-headline-list">भूमिका या रोक जोड़ें</h3>
+        <h3 className="font-heading text-headline-list">Add a Role or Block</h3>
         {catalog.roles.length ? (
           <AccessForm mode="grant" catalog={catalog} onSubmit={async (input) => {
             await api.post(`${path}/grants`, input);
@@ -176,7 +176,7 @@ function TransferWork({ path, status, onSaved }: { path: string; status: Status;
 
   return (
     <section aria-labelledby="transfer-work" className="space-y-3 border-t border-border-dark pt-5">
-      <h2 id="transfer-work" className="font-heading text-section">सौंपा हुआ काम</h2>
+      <h2 id="transfer-work" className="font-heading text-section">Assigned Work</h2>
       {error && <Notice tone="error">{error}</Notice>}
       <Button variant="secondary" busy={busy} onClick={() => void load()}>खुले काम देखें</Button>
       {work && (!work.stories && !work.editions ? <p>कोई खुला काम नहीं है।</p> : <>
@@ -270,7 +270,7 @@ function AccessHistory({ path, version, catalog }: { path: string; version: numb
 
   return (
     <section aria-labelledby="history" className="space-y-3 border-t border-border-dark pt-5">
-      <h2 id="history" className="font-heading text-section">अनुमतियों का इतिहास</h2>
+      <h2 id="history" className="font-heading text-section">Permission History</h2>
       {error && (error.forbidden ? <NoAccess /> : <ErrorState message={error.message} onRetry={() => void fetchHistory()} />)}
       {!history && !error && <LoadingState />}
       {history && !history.data.length && !busy && !error && <EmptyState title="अभी कोई बदलाव दर्ज नहीं है" />}

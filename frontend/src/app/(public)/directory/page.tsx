@@ -21,7 +21,7 @@ interface DirectoryRelease {
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "निर्देशिका",
+  title: "Directory",
   description: "ऑल जोन टाइम्स की प्रकाशित निर्देशिकाएँ।",
   alternates: { canonical: "/directory" },
 };
@@ -37,11 +37,11 @@ export default async function DirectoryPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="page-wrap py-4">
-      <Breadcrumb items={[{ label: "मुखपृष्ठ", href: "/" }, { label: "निर्देशिका" }]} />
-      <h1 className="mb-4 font-heading text-headline-lead">निर्देशिका</h1>
+      <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Directory" }]} />
+      <h1 className="mb-4 font-heading text-headline-lead">Directory</h1>
       <Link className={buttonClass("secondary", "mb-4")} href="/contact?kind=listing">निर्देशिका में बदलाव भेजें</Link>
       <nav aria-label="निर्देशिका" className="mb-3 flex flex-wrap gap-2">
-        <Link aria-current={!listings ? "page" : undefined} href="/directory" className={buttonClass(listings ? "secondary" : "primary")}>छपी निर्देशिकाएँ</Link>
+        <Link aria-current={!listings ? "page" : undefined} href="/directory" className={buttonClass(listings ? "secondary" : "primary")}>Printed Directories</Link>
         <Link aria-current={listings ? "page" : undefined} href="/directory?tab=listings" className={buttonClass(listings ? "primary" : "secondary")}>नामों की सूची</Link>
       </nav>
       {listings ? <Suspense fallback={<LoadingState />}><Listings q={typeof query.q === "string" ? query.q.slice(0, 150) : ""} page={Math.min(1000, Math.max(1, Number.parseInt(query.page ?? "", 10) || 1))} /></Suspense> : !releases ? (

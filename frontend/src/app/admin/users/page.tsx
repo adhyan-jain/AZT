@@ -136,7 +136,7 @@ export default function AdminUsersPage() {
   return (
     <>
       <div tabIndex={-1} ref={listHeading}>
-        <PageHeader title="लोग और अनुमति">
+        <PageHeader title="People and Access">
           {catalog && !current && (
             <>
               {catalog.roles.length > 0 && <Button onClick={(event) => openDialog("invite", event.currentTarget)}>निमंत्रण बनाएँ</Button>}
@@ -172,7 +172,7 @@ export default function AdminUsersPage() {
           <DataTable caption="लोग और उनकी अनुमति" columns={columns} rows={rows} rowKey={(person) => person.id}
             empty={{ title: snapshot.people.length ? "खोज से कोई खाता नहीं मिला" : "अभी कोई खाता नहीं है" }} />
           <section aria-labelledby="pending-invites" className="space-y-3 border-t border-border-dark pt-5">
-            <h2 id="pending-invites" className="font-heading text-section">लंबित निमंत्रण</h2>
+            <h2 id="pending-invites" className="font-heading text-section">Pending Invitations</h2>
             {!pending.length ? <EmptyState title="अभी कोई निमंत्रण लंबित नहीं है" /> : (
               <ul className="divide-y divide-border border-y border-border">
                 {pending.map((invitation) => (

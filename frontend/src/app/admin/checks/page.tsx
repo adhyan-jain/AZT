@@ -21,7 +21,7 @@ type Check = { id: string; label: string; detail: string; href: string };
 export default function ChecksPage() {
   const { access, user } = useAuth();
   const options = tabs.filter(({ right }) => user?.role === "ADMIN" || access.permissions.includes(right));
-  return <><PageHeader title="अधूरी जानकारी" text="जिन चीज़ों में कुछ लिखना या ठीक करना बाकी है।" />{options.length ? <Checks options={options} /> : <NoAccess />}</>;
+  return <><PageHeader title="Missing Details" text="जिन चीज़ों में कुछ लिखना या ठीक करना बाकी है।" />{options.length ? <Checks options={options} /> : <NoAccess />}</>;
 }
 
 function Checks({ options }: { options: readonly (typeof tabs)[number][] }) {

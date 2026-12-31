@@ -54,7 +54,7 @@ export default function StoryReview({ article, write }: { article: AdminArticle;
 
   return (
     <section aria-label="समीक्षा" className="@container my-6 flex flex-col gap-3 border-t border-border-dark pt-4">
-      <h2 className="font-heading text-section">टिप्पणियाँ और सुझाव</h2>
+      <h2 className="font-heading text-section">Comments and Suggestions</h2>
       {!article.annotations?.length && <p>अभी कोई टिप्पणी या सुझाव नहीं है।</p>}
       {error && <Notice tone="error">{error}</Notice>}
       {!!article.annotations?.length && <ul className="flex flex-col gap-3">

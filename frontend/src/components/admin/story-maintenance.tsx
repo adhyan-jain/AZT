@@ -61,7 +61,7 @@ export default function StoryMaintenance({ article, disabled, write }: {
   if (!edit && !purge && !changeSlug) return null;
   return (
     <section aria-label="खबर का प्रबंधन" className="my-6 flex flex-col gap-3 border-t border-border-dark pt-4">
-      <h2 className="font-heading text-section">खबर का प्रबंधन</h2>
+      <h2 className="font-heading text-section">Manage Story</h2>
       {error && confirm !== "purge" && <Notice tone="error">{error}</Notice>}
       <div className="flex flex-wrap gap-2">
         {edit && !article.deletedAt && <>

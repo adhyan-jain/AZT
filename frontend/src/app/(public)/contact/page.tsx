@@ -6,7 +6,7 @@ import { buttonClass } from "@/components/ui/button";
 import { advertise, correction, submitNews } from "@/lib/nav";
 import { copy } from "@/lib/submissions";
 
-export const metadata = { title: "संपर्क" };
+export const metadata = { title: "Contact Us" };
 
 const routes = [
   { ...submitNews, text: "कार्यक्रम, सूचना या तस्वीर" },
@@ -26,7 +26,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
   </div>;
 
   return <div className="mx-auto max-w-[56rem] px-4 py-7">
-    <FormHeading title="संपर्क" intro="जिस काम के लिए बात करनी है, उसे चुनें।" />
+    <FormHeading title="Contact Us" intro="जिस काम के लिए बात करनी है, उसे चुनें।" />
     {(email || phone || whatsapp) && <section aria-label="संपर्क का विवरण" className="mb-6 grid gap-6 border-t-2 border-charcoal py-5 sm:grid-cols-2">
       {whatsapp && <div>
         <h2 className="font-bold text-newspaper-red">WhatsApp</h2>
@@ -51,7 +51,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
       </li>)}
     </ul>
     <section className="max-w-[42rem] border-t-2 border-charcoal pt-5">
-      <h2 className="mb-5 font-heading text-section">संदेश भेजें</h2>
+      <h2 className="mb-5 font-heading text-section">Send a Message</h2>
       <SubmissionForm mode="CONTACT" />
     </section>
   </div>;

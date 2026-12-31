@@ -102,7 +102,7 @@ export default function LoginClient({ next }: { next: string | null }) {
     }
   }
 
-  const heading = mode === "login" ? "लॉगिन" : "नया खाता";
+  const heading = mode === "login" ? "Login" : "New Account";
 
   return (
     <div className="mx-auto max-w-md px-4 py-8">

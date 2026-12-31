@@ -2,10 +2,10 @@ import { ContentPage, ContentState, Picture } from "@/components/azt/site-conten
 import { loadSiteList } from "@/lib/site-api";
 import type { Team } from "@/lib/site-content";
 
-export const metadata = { title: "हमारी टीम" };
+export const metadata = { title: "Our Team" };
 export default async function TeamPage() {
   const members = await loadSiteList<Team>("/team");
-  return <ContentPage title="हमारी टीम">
+  return <ContentPage title="Our Team">
     {members?.length ? <ul className="grid gap-6 sm:grid-cols-2">{members.map((member) => <li key={member.id} className="border-b border-border pb-4">
       {member.photo && <Picture picture={member.photo} />}
       <h2 className="mt-2 font-heading text-headline-story">{member.name}</h2>

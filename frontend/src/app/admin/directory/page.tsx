@@ -62,7 +62,7 @@ function ReleaseForm({ onDone, onCancel }: { onDone: () => void; onCancel: () =>
 
   return (
     <form noValidate onSubmit={submit} className="mb-6 flex max-w-2xl flex-col gap-4 border border-border bg-paper p-5">
-      <h2 className="font-heading text-headline-list">नई निर्देशिका</h2>
+      <h2 className="font-heading text-headline-list">New Directory</h2>
       {failure && <Notice tone="error">{failure}</Notice>}
       <Field label="नाम" error={errors.title}>
         {(p) => <Input {...p} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />}
@@ -165,7 +165,7 @@ export default function AdminDirectoryPage() {
 
   return (
     <>
-      <PageHeader title="निर्देशिका">
+      <PageHeader title="Printed Directories">
         {!adding && (
           <Button onClick={() => setAdding(true)}>
             <Plus aria-hidden className="size-5" /> नई निर्देशिका

@@ -3,7 +3,7 @@ import { ContentBody, ContentPage, ContentState } from "@/components/azt/site-co
 import { loadSite, loadSitePage } from "@/lib/site-api";
 import { mediaUrl } from "@/lib/site-content";
 
-const titles: Record<string, string> = { about: "हमारे बारे में", privacy: "गोपनीयता नीति", "correction-policy": "सुधार नीति", "publication-details": "प्रकाशन विवरण" };
+const titles: Record<string, string> = { about: "About Us", privacy: "Privacy Policy", "correction-policy": "Correction Policy", "publication-details": "Publication Details" };
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

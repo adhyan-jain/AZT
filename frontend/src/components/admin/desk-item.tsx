@@ -171,7 +171,7 @@ export default function DeskItem({ candidate, latest, canWork, pageNumber, onPag
           )}
         </Field>
 
-        <h3 className="font-heading text-ui font-bold">खंड (पढ़ने के क्रम में)</h3>
+        <h3 className="font-heading text-ui font-bold">Blocks (in Reading Order)</h3>
         <ol className="flex flex-col gap-4">
           {draft.blocks.map((block, i) => {
             const read = base.blocks.find((b) => b.id === block.id)!;

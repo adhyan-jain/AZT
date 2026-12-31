@@ -33,20 +33,20 @@ export default async function TopicPage({ params }: Props) {
   } catch (error) {
     unstable_rethrow(error);
     if (errorStatus(error) === 404) notFound();
-    return <ContentPage title={topics.find((row) => row.slug === slug)?.label ?? "विषय"}><ContentState failed /></ContentPage>;
+    return <ContentPage title={topics.find((row) => row.slug === slug)?.label ?? "Topic"}><ContentState failed /></ContentPage>;
   }
   if (topic.type === "GALLERY") permanentRedirect(`/gallery/${topic.slug}`);
   const articles = await loadAllArticles();
   const fields = ["categories", "communities", "regions", "tags"] as const;
   const stories = topic.version === 1 && !fields.some((field) => topic[field].length) && topics.some((row) => row.slug === slug)
-    ? topicStories(topic, articles ?? [])
+    ? topicStories(topics.find((row) => row.slug === slug)!, articles ?? [])
     : (articles ?? []).filter((article) => article.isPublished && fields.some((field) => article[field]?.some(
         (value) => topic[field].some((tag) => String(tag.id) === String(value.id)),
       )));
 
   return (
     <div className="page-wrap py-4">
-      <Breadcrumb items={[{ label: "मुखपृष्ठ", href: "/" }, { label: topic.label }]} />
+      <Breadcrumb items={[{ label: "Home", href: "/" }, { label: topic.label }]} />
       <h1 className="mb-4 font-heading text-headline-lead">{topic.label}</h1>
       {topic.intro && <p className="mb-4 whitespace-pre-line">{topic.intro}</p>}
       {!articles ? <ContentState failed /> : stories.length ? (
@@ -54,7 +54,7 @@ export default async function TopicPage({ params }: Props) {
       ) : (
       <EmptyState title="यहाँ अभी कुछ प्रकाशित नहीं है" text={topic.emptyText || "इस विषय का पेज अभी तैयार हो रहा है।"}>
         <Link href="/articles" className={buttonClass("primary")}>
-          ताजा खबरें
+          Latest News
         </Link>
         <Link href={issueLinks.current.href} className={buttonClass("secondary")}>
           {issueLinks.current.label}

@@ -103,19 +103,19 @@ test("site desks require site.manage even for staff who can upload story picture
 
 test("groups the menu and keeps each link scoped while leaving the bin in the story list", () => {
   const full = adminMenu("ADMIN", sessionAccess("ADMIN"));
-  assert.deepEqual(full.map(({ heading }) => heading), ["मेरा काम", "खबरें", "अंक", "वेबसाइट", "लोग", "सिस्टम"]);
+  assert.deepEqual(full.map(({ heading }) => heading), ["My Work", "Stories", "Issues", "Website", "People", "System"]);
   assert.ok(full.every(({ links }) => !links.some((href) => href.startsWith("/admin/articles/bin"))));
   assert.deepEqual(adminMenu("VIEWER", staff("draft.edit", "edition.assign", "user.manage")), [
-    { heading: "मेरा काम", links: ["/admin"] },
-    { heading: "खबरें", links: ["/admin/articles", "/admin/restore"] },
-    { heading: "अंक", links: ["/admin/editions"] },
-    { heading: "लोग", links: ["/admin/users"] },
+    { heading: "My Work", links: ["/admin"] },
+    { heading: "Stories", links: ["/admin/articles", "/admin/restore"] },
+    { heading: "Issues", links: ["/admin/editions"] },
+    { heading: "People", links: ["/admin/users"] },
   ]);
   assert.deepEqual(adminMenu("VIEWER", staff("site.manage")), [
-    { heading: "मेरा काम", links: ["/admin"] },
-    { heading: "खबरें", links: ["/admin/restore"] },
-    { heading: "अंक", links: ["/admin/checks"] },
-    { heading: "वेबसाइट", links: ["/admin/site", "/admin/pages", "/admin/collections", "/admin/media", "/admin/galleries", "/admin/timeline"] },
+    { heading: "My Work", links: ["/admin"] },
+    { heading: "Stories", links: ["/admin/restore"] },
+    { heading: "Issues", links: ["/admin/checks"] },
+    { heading: "Website", links: ["/admin/site", "/admin/pages", "/admin/collections", "/admin/media", "/admin/galleries", "/admin/timeline"] },
   ]);
 });
 

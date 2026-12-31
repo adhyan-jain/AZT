@@ -18,7 +18,7 @@ function LinkChecks() {
   if (error) return <ErrorState message={errorMessage(error, "लिंक की जाँच नहीं खुली।")} onRetry={reload} />;
   if (!data) return <LoadingState />;
   return <section className="space-y-3">
-    <h2 className="font-heading text-headline-story">टूटे लिंक</h2>
+    <h2 className="font-heading text-headline-story">Broken Links</h2>
     <div className="flex flex-wrap gap-2">
       <Button disabled={busy || pending} onClick={() => {
         setBusy(true);
@@ -51,7 +51,7 @@ function Sections() {
 
 export default function SiteDeskPage() {
   return <>
-    <PageHeader title="वेबसाइट" />
+    <PageHeader title="Website" />
     <Suspense fallback={<LoadingState />}><Sections /></Suspense>
   </>;
 }

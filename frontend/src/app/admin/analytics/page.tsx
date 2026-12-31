@@ -21,7 +21,7 @@ type Report = { data: Row[]; totals: Total[]; from: string; to: string; page: nu
 
 function Totals({ totals }: { totals: Total[] }) {
   const max = Math.max(1, ...totals.map(({ count }) => count));
-  return <Panel title="चुनी तारीखों का कुल">
+  return <Panel title="Totals for These Dates">
     <ul className="space-y-3" aria-label="पाठक आँकड़ों का चार्ट">
       {totals.map(({ metric, count }) => <li key={metric} className="space-y-1">
         <p className="flex flex-wrap justify-between gap-2"><span>{metrics[metric]}</span><span className="font-bold tabular-nums">{numberText(count)}</span></p>
@@ -40,7 +40,7 @@ export default function AnalyticsPage() {
   const request = useDesk<Report>(`${base}?${query}&page=${page}`, true);
   const errors = fieldErrors(request.error);
   return <>
-    <PageHeader title="पाठक आँकड़े">
+    <PageHeader title="Reader Stats">
       {request.data && <CsvDownload key={query.toString()} href={`${base}/export.csv?${query}`} filename="azt-analytics.csv" />}
     </PageHeader>
     <form key={request.data?.from} onSubmit={(event) => {

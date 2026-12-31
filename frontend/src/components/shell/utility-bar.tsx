@@ -16,12 +16,12 @@ export default function UtilityBar() {
           <span className="hidden md:inline">{site.frequency}</span>
           {access.staff && (
             <Link href="/admin" prefetch={false} className={link}>
-              संपादन
+              Editor Desk
             </Link>
           )}
           {user && (
             <button type="button" onClick={logout} className={link}>
-              लॉगआउट
+              Log out
             </button>
           )}
         </span>

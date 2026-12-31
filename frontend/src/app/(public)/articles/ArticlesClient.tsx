@@ -246,8 +246,8 @@ export default function ArticlesClient() {
 
   return (
     <div className="page-wrap py-4">
-      <Breadcrumb items={[{ label: "मुखपृष्ठ", href: "/" }, { label: "ताजा खबरें" }]} />
-      <h1 className="mb-4 font-heading text-headline-lead">ताजा खबरें</h1>
+      <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Latest News" }]} />
+      <h1 className="mb-4 font-heading text-headline-lead">Latest News</h1>
 
       <div id="search" className="flex flex-wrap gap-2">
         <div className="relative min-w-0 flex-1 basis-60">
@@ -317,7 +317,7 @@ export default function ArticlesClient() {
         ) : (
           groupedArticles.map(([editionId, list]) => (
             <section key={editionId ?? "standalone"} className="mb-10">
-              <SectionTitle>{list[0]?.edition ? `अंक: ${issueRange(list[0].edition)}` : "अन्य खबरें"}</SectionTitle>
+              <SectionTitle>{list[0]?.edition ? `Issue: ${issueRange(list[0].edition)}` : "Other News"}</SectionTitle>
               <ul className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
                 {list.map((article) => (
                   <li key={article.id} className="border-b border-border py-4">

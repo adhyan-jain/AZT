@@ -10,10 +10,10 @@ import { contact, issueLinks, site } from "@/lib/nav";
 export const generateMetadata = () => pageMetadata({ params: Promise.resolve({ slug: "about" }) });
 
 function AboutLinks() {
-  return <nav className="mt-4 flex flex-wrap gap-x-5" aria-label="प्रकाशन और नीतियाँ">
+  return <nav className="mt-4 flex flex-wrap gap-x-5" aria-label="Publication and policies">
     {[
-      ["/team", "हमारी टीम"], ["/pages/publication-details", "प्रकाशन विवरण"],
-      ["/pages/correction-policy", "सुधार नीति"], ["/pages/privacy", "गोपनीयता नीति"],
+      ["/team", "Our Team"], ["/pages/publication-details", "Publication Details"],
+      ["/pages/correction-policy", "Correction Policy"], ["/pages/privacy", "Privacy Policy"],
     ].map(([href, label]) => <Link key={href} href={href} className="inline-flex min-h-11 items-center underline">{label}</Link>)}
   </nav>;
 }
@@ -24,11 +24,11 @@ export default async function AboutPage() {
     <ContentBody body={page.body} />
     <AboutLinks />
   </ContentPage>;
-  if (page === null) return <ContentPage title="हमारे बारे में"><ContentState failed /></ContentPage>;
+  if (page === null) return <ContentPage title="About Us"><ContentState failed /></ContentPage>;
   return (
     <div className="page-wrap max-w-3xl py-4">
-      <Breadcrumb items={[{ label: "मुखपृष्ठ", href: "/" }, { label: "हमारे बारे में" }]} />
-      <h1 className="font-heading text-headline-lead">हमारे बारे में</h1>
+      <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "About Us" }]} />
+      <h1 className="font-heading text-headline-lead">About Us</h1>
       <p className="my-4 text-deck">
         {site.name}: {site.description}।
       </p>

@@ -80,7 +80,7 @@ export default function Changes() {
   }
   const errors = fieldErrors(request.error);
   return <>
-    <PageHeader title="बदलाव" text="किसने, कब और क्या बदला। लॉगिन और फ़ाइल के हिस्से खोजने पर ही दिखते हैं।"><CsvDownload key={filter} href={`${adminApi}/changes/export.csv?${filter}`} filename="azt-changes.csv" /></PageHeader>
+    <PageHeader title="Change History" text="किसने, कब और क्या बदला। लॉगिन और फ़ाइल के हिस्से खोजने पर ही दिखते हैं।"><CsvDownload key={filter} href={`${adminApi}/changes/export.csv?${filter}`} filename="azt-changes.csv" /></PageHeader>
     <form className="mb-3" onSubmit={search}>
       <Toolbar className="items-end">
         <Line name="q" label="बदलाव खोजें" type="search" maxLength={120} />

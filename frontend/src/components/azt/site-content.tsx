@@ -7,7 +7,7 @@ import type { GalleryCard, MediaPicture } from "@/lib/site-content";
 
 export function ContentPage({ title, children }: { title: string; children: React.ReactNode }) {
   return <div className="page-wrap py-4">
-    <Breadcrumb items={[{ label: "मुखपृष्ठ", href: "/" }, { label: title }]} />
+    <Breadcrumb items={[{ label: "Home", href: "/" }, { label: title }]} />
     <h1 className="mb-4 font-heading text-headline-lead">{title}</h1>
     {children}
   </div>;

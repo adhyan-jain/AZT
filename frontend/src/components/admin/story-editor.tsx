@@ -293,7 +293,7 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
 
   return (
     <>
-      <PageHeader title={meta ? "खबर" : "नई खबर"}>
+      <PageHeader title={meta ? "Story" : "New Story"}>
         {editable && <p role="status" className="self-center text-meta font-semibold">
           {saveText[save]}
         </p>}

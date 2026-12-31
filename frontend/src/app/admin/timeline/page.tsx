@@ -3,7 +3,7 @@ import { RecordsDesk } from "@/components/admin/site-records";
 
 export default function Page() {
   return <>
-    <PageHeader title="उपलब्धियाँ और टीम" />
+    <PageHeader title="Achievements and Team" />
     <RecordsDesk sections={["timeline", "team"]} />
   </>;
 }

@@ -61,7 +61,7 @@ export default function Assignments({ assignments, id, kind, edit, write }: {
 
   return (
     <section aria-label="सौंपा हुआ काम" className="@container my-6 flex flex-col gap-3 border-t border-border-dark pt-4">
-      <h2 className="font-heading text-section">सौंपा हुआ काम</h2>
+      <h2 className="font-heading text-section">Assigned Work</h2>
       {!assignments.length && <p>अभी किसी को नहीं सौंपा गया है।</p>}
       <ul className="flex flex-col gap-2">
         {assignments.map((a) => (

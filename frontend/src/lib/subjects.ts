@@ -1,9 +1,9 @@
 export const subjectKinds = {
-  PERSON: { label: "लोग", path: "people" },
-  ORGANISATION: { label: "संस्थाएँ", path: "organisations" },
-  PLACE: { label: "जगहें", path: "places" },
-  TOPIC: { label: "विषय", path: "topics" },
-  COMMUNITY: { label: "समाज", path: "communities" },
+  PERSON: { label: "People", path: "people" },
+  ORGANISATION: { label: "Organisations", path: "organisations" },
+  PLACE: { label: "Places", path: "places" },
+  TOPIC: { label: "Topics", path: "topics" },
+  COMMUNITY: { label: "Communities", path: "communities" },
 } as const;
 
 export type SubjectKind = keyof typeof subjectKinds;

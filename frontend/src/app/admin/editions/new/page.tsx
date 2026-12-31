@@ -75,7 +75,7 @@ export default function NewEditionPage() {
 
   return (
     <form noValidate onSubmit={submit}>
-      <PageHeader title="अंक अपलोड" />
+      <PageHeader title="Upload Issue" />
       <div className="flex max-w-xl flex-col gap-4">
         {failure && <Notice tone="error">{failure}</Notice>}
         {overlap && (

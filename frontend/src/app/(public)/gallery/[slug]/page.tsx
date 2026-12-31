@@ -23,7 +23,7 @@ export default async function GalleryPage({ params }: { params: Promise<{ slug: 
   </ContentPage>;
   const group = gallery === undefined ? await get<Collection>(`/collections/${key}`) : null;
   if (group === undefined || (group && group.type !== "GALLERY")) notFound();
-  if (!group) return <ContentPage title="फोटो गैलरी"><ContentState failed /></ContentPage>;
+  if (!group) return <ContentPage title="Photo Gallery"><ContentState failed /></ContentPage>;
   const galleries = await get<GalleryCard[]>(`/galleries?collection=${key}`);
   return <ContentPage title={group.label}>
     {group.intro && <p className="mb-4 whitespace-pre-line">{group.intro}</p>}

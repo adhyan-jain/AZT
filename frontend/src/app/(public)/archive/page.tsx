@@ -12,7 +12,7 @@ import { currentIssue, formatDate } from "@/lib/issues";
 import { issueLinks } from "@/lib/nav";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "पुराने समाचार पत्र", alternates: { canonical: "/archive" } };
+export const metadata: Metadata = { title: "Old Issues", alternates: { canonical: "/archive" } };
 
 const months = Array.from({ length: 12 }, (_, month) => formatDate(new Date(Date.UTC(2026, month, 15)).toISOString(), { month: "long" }));
 
@@ -28,8 +28,8 @@ export default async function ArchivePage({ searchParams }: { searchParams: Prom
   const invalidRange = !!filters.from && !!filters.to && filters.from > filters.to;
 
   return <div className="page-wrap space-y-4 py-4">
-    <Breadcrumb items={[{ label: "मुखपृष्ठ", href: "/" }, { label: "पुराने समाचार पत्र" }]} />
-    <h1 className="font-heading text-headline-lead">पुराने समाचार पत्र</h1>
+    <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Old Issues" }]} />
+    <h1 className="font-heading text-headline-lead">Old Issues</h1>
     <nav className="flex flex-wrap gap-2" aria-label="अंक देखने का तरीका">
       <Link className={buttonClass(list ? "secondary" : "primary")} aria-current={!list ? "page" : undefined}
         href={`/archive?${new URLSearchParams({ ...filters, view: "grid" })}`}>कवर</Link>

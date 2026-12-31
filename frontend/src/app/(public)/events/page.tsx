@@ -9,7 +9,7 @@ import { buttonClass } from "@/components/ui/button";
 import { controlClass } from "@/components/ui/fields";
 import { eventTaxonomy, publicEvents } from "@/lib/events-api";
 
-export const metadata: Metadata = { title: "कार्यक्रम", alternates: { canonical: "/events" } };
+export const metadata: Metadata = { title: "Events", alternates: { canonical: "/events" } };
 
 export default async function EventsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = await searchParams;
@@ -39,9 +39,9 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
 
   return (
     <div className="page-wrap space-y-5 py-4">
-      <Breadcrumb items={[{ label: "मुखपृष्ठ", href: "/" }, { label: "कार्यक्रम" }]} />
+      <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Events" }]} />
       <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-charcoal pb-2">
-        <h1 className="font-heading text-headline-story">कार्यक्रम और प्रतियोगिताएँ</h1>
+        <h1 className="font-heading text-headline-story">Events and Contests</h1>
         <TextLink href="/events/entry">अपना पंजीकरण देखें</TextLink>
       </div>
       <nav aria-label="कार्यक्रम का समय" className="flex flex-wrap gap-2">
@@ -71,7 +71,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
       {(!communities || !regions) && <LoadError message="कुछ फ़िल्टर लोड नहीं हो सके।" />}
       {!result ? <LoadError message="कार्यक्रम अभी नहीं खुल सके।" /> : (
         <section>
-          <SectionTitle>{time === "upcoming" ? "आगामी कार्यक्रम" : "बीते कार्यक्रम"}</SectionTitle>
+          <SectionTitle>{time === "upcoming" ? "Upcoming Events" : "Past Events"}</SectionTitle>
           {result.data.length ? <EventList events={result.data} /> : <EmptyState title="कोई कार्यक्रम नहीं मिला" />}
           <nav aria-label="कार्यक्रम के पन्ने" className="mt-4 flex gap-2">
             {result.page > 1 && <Link className={buttonClass("secondary")} href={href("page", String(result.page - 1))}>पिछला पन्ना</Link>}

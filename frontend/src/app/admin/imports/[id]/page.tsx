@@ -171,7 +171,7 @@ export default function ProofDeskPage() {
 
   return (
     <>
-      <PageHeader title="प्रूफ़ डेस्क" text={`जाँच बाकी ${run.counts.needsReview} · सत्यापित ${run.counts.verified} · कुल ${run.counts.total}`}>
+      <PageHeader title="Proof Desk" text={`जाँच बाकी ${run.counts.needsReview} · सत्यापित ${run.counts.verified} · कुल ${run.counts.total}`}>
         <StatusChip status={chip}>{stateText}</StatusChip>
         <Link href={`/admin/editions/${run.editionId}`} className={buttonClass("secondary")}>
           अंक पर लौटें
@@ -323,7 +323,7 @@ export default function ProofDeskPage() {
             {picked && (
               <section aria-labelledby="item" className="border-t-2 border-charcoal pt-3">
                 <h2 id="item" ref={heading} tabIndex={-1} className="mb-2 font-heading text-section">
-                  चुना हुआ हिस्सा
+                  Selected Part
                 </h2>
                 <DeskItem
                   key={picked.id}
@@ -369,7 +369,7 @@ export default function ProofDeskPage() {
         <ActionDialog ask={ask} onClose={() => setAsk(null)} />
         <section aria-labelledby="drafts" className="flex flex-col gap-3 border-t-2 border-charcoal pt-3">
           <h2 id="drafts" className="font-heading text-section">
-            खबरों के ड्राफ़्ट
+            Story Drafts
           </h2>
           <p>ड्राफ़्ट प्रकाशित नहीं होते। हर खबर को संपादक में पूरा करके मंज़ूरी के लिए भेजना होगा।</p>
           {!stories.length && <p className="text-muted">अभी कोई सत्यापित खबर ड्राफ़्ट बनने के लिए बाकी नहीं है।</p>}

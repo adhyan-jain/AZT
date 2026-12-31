@@ -26,7 +26,7 @@ export default function RestorePage() {
   const options = tabs.filter(({ value, rights }) => user?.role === "ADMIN" || (rights.some((right) => access.permissions.includes(right))
     && (value !== "story" || access.permissions.includes("revision.view"))
     && (value !== "issue" || ["revision.view", "edition.manage", "file.manage", "extraction.run", "proof.work", "draft.prepare", "edition.assign"].some((key) => access.permissions.includes(key)))));
-  return <><PageHeader title="वापस पाएँ" text="हटाई हुई चीज़ें यहाँ से वापस ला सकते हैं।" />{options.length ? <Bin options={options} /> : <NoAccess />}</>;
+  return <><PageHeader title="Restore" text="हटाई हुई चीज़ें यहाँ से वापस ला सकते हैं।" />{options.length ? <Bin options={options} /> : <NoAccess />}</>;
 }
 
 function Bin({ options }: { options: readonly (typeof tabs)[number][] }) {

@@ -3,11 +3,13 @@
  * Every href must resolve to a real page. Items under /topics/ get their landing
  * page from this config (app/(public)/topics/[slug]).
  */
-export type NavItem = { label: string; href: string; emptyText?: string };
+export type NavItem = { label: string; href: string; tag?: string; emptyText?: string };
 export type NavGroup = { label: string; items: NavItem[]; fullOnly?: boolean };
 
-const topic = (label: string, slug: string, emptyText?: string): NavItem => ({
+/** `label` is shown; `tag` is the Hindi name editors tag stories with. */
+const topic = (label: string, slug: string, tag: string, emptyText?: string): NavItem => ({
   label,
+  tag,
   href: `/topics/${slug}`,
   emptyText,
 });
@@ -22,74 +24,74 @@ export const site = {
 };
 
 export const issueLinks = {
-  current: { label: "वर्तमान माह का समाचार पत्र पढ़ें", href: "/digital-paper/current" },
-  archive: { label: "पुराने समाचार पत्र पढ़ें", href: "/archive" },
+  current: { label: "Read This Month's Paper", href: "/digital-paper/current" },
+  archive: { label: "Read Old Issues", href: "/archive" },
 };
 
-export const events: NavItem = { label: "कार्यक्रम", href: "/events" };
+export const events: NavItem = { label: "Events", href: "/events" };
 
-export const home: NavItem = { label: "होम", href: "/" };
+export const home: NavItem = { label: "Home", href: "/" };
 
-export const submitNews: NavItem = { label: "समाचार भेजें", href: "/submit" };
-export const advertise: NavItem = { label: "विज्ञापन दें", href: "/advertise" };
-export const contact: NavItem = { label: "संपर्क करें", href: "/contact" };
-export const correction: NavItem = { label: "सुधार बताएँ", href: "/correction" };
-export const submissionStatus: NavItem = { label: "संदेश की स्थिति", href: "/submission-status" };
+export const submitNews: NavItem = { label: "Send News", href: "/submit" };
+export const advertise: NavItem = { label: "Advertise", href: "/advertise" };
+export const contact: NavItem = { label: "Contact Us", href: "/contact" };
+export const correction: NavItem = { label: "Report a Correction", href: "/correction" };
+export const submissionStatus: NavItem = { label: "Message Status", href: "/submission-status" };
 
 export const navGroups: NavGroup[] = [
   {
-    label: "समाज",
+    label: "Community",
     items: [
-      topic("जैन समाज", "jain-samaj"),
-      topic("अग्रवाल समाज", "agrawal-samaj"),
-      topic("वैश्य समाज", "vaishya-samaj"),
-      topic("खंडेलवाल समाज", "khandelwal-samaj"),
-      topic("अन्य समाज", "anya-samaj"),
+      topic("Jain Samaj", "jain-samaj", "जैन समाज"),
+      topic("Agrawal Samaj", "agrawal-samaj", "अग्रवाल समाज"),
+      topic("Vaishya Samaj", "vaishya-samaj", "वैश्य समाज"),
+      topic("Khandelwal Samaj", "khandelwal-samaj", "खंडेलवाल समाज"),
+      topic("Other Communities", "anya-samaj", "अन्य समाज"),
     ],
   },
   {
-    label: "दिल्ली",
-    items: [topic("जनकपुरी", "janakpuri"), topic("दिल्ली पुलिस की खबरें", "delhi-police")],
+    label: "Delhi",
+    items: [topic("Janakpuri", "janakpuri", "जनकपुरी"), topic("Delhi Police", "delhi-police", "दिल्ली पुलिस की खबरें")],
   },
   {
-    label: "विशेष",
+    label: "Special",
     items: [
-      topic("जैन क्रांतिकारी", "jain-krantikari"),
-      topic("अग्रवाल क्रांतिकारी", "agrawal-krantikari"),
-      topic("पर्व एवं त्योहार", "parv-tyohar"),
-      topic("लेख एवं विचार", "lekh-vichar"),
-      topic("बच्चों के लिए खेल प्रतियोगिता", "khel-pratiyogita", "अभी कोई प्रतियोगिता घोषित नहीं है।"),
-      topic("हमारी उपलब्धियां", "uplabdhiyan"),
+      topic("Jain Revolutionaries", "jain-krantikari", "जैन क्रांतिकारी"),
+      topic("Agrawal Revolutionaries", "agrawal-krantikari", "अग्रवाल क्रांतिकारी"),
+      topic("Festivals", "parv-tyohar", "पर्व एवं त्योहार"),
+      topic("Opinion", "lekh-vichar", "लेख एवं विचार"),
+      topic("Kids' Contests", "khel-pratiyogita", "बच्चों के लिए खेल प्रतियोगिता", "अभी कोई प्रतियोगिता घोषित नहीं है।"),
+      topic("Achievements", "uplabdhiyan", "हमारी उपलब्धियां"),
     ],
   },
   {
-    label: "जीवनशैली",
+    label: "Lifestyle",
     items: [
-      topic("राशिफल", "rashifal"),
-      topic("वास्तुशास्त्र", "vastu"),
-      topic("स्वाद की दुनिया (रेसिपी)", "recipe"),
+      topic("Horoscope", "rashifal", "राशिफल"),
+      topic("Vastu", "vastu", "वास्तुशास्त्र"),
+      topic("Recipes", "recipe", "स्वाद की दुनिया (रेसिपी)"),
     ],
   },
   {
-    label: "संग्रह",
+    label: "Library",
     items: [
-      { label: "मासिक समाचार पत्र", href: "/newspapers" },
-      { label: "पुराने समाचार पत्र", href: "/archive" },
-      topic("फोटो गैलरी", "photo-gallery", "अभी कोई तस्वीर प्रकाशित नहीं हुई है।"),
-      topic("वीडियो गैलरी", "video-gallery", "अभी कोई वीडियो प्रकाशित नहीं हुआ है।"),
-      { label: "निर्देशिका", href: "/directory" },
+      { label: "Monthly Newspaper", href: "/newspapers" },
+      { label: "Old Issues", href: "/archive" },
+      topic("Photo Gallery", "photo-gallery", "फोटो गैलरी", "अभी कोई तस्वीर प्रकाशित नहीं हुई है।"),
+      topic("Video Gallery", "video-gallery", "वीडियो गैलरी", "अभी कोई वीडियो प्रकाशित नहीं हुआ है।"),
+      { label: "Directory", href: "/directory" },
     ],
   },
 ];
 
 export const aboutGroup: NavGroup = {
-  label: "हमसे जुड़ें",
-  items: [{ label: "हमारे बारे में", href: "/about" }, submitNews, correction, advertise, contact, submissionStatus],
+  label: "Connect",
+  items: [{ label: "About Us", href: "/about" }, submitNews, correction, advertise, contact, submissionStatus],
 };
 
 /** Everything in the full menu (brief section 3). */
 export const allGroups: NavGroup[] = [
-  { label: "मुख्य", items: [home, { label: "ताजा खबरें", href: "/articles" }, events] },
+  { label: "Main", items: [home, { label: "Latest News", href: "/articles" }, events] },
   ...navGroups,
   aboutGroup,
 ];

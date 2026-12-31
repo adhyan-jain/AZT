@@ -228,7 +228,7 @@ function MediaDesk({ name }: { name: string }) {
     setPage(1);
   }
   return <>
-    <PageHeader title="फोटो और फ़ाइलें" text="यहाँ की फोटो और वीडियो पेज, गैलरी और टीम में चुने जा सकते हैं।" />
+    <PageHeader title="Photos and Files" text="यहाँ की फोटो और वीडियो पेज, गैलरी और टीम में चुने जा सकते हैं।" />
     <div className="space-y-4">
       {upload && <UploadMany onDone={reload} />}
       <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">

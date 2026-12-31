@@ -13,28 +13,28 @@ import { site } from "@/lib/nav";
 import { cn } from "@/lib/cn";
 
 const items: Record<AdminMenuHref, { label: string; short?: string; icon: LucideIcon }> = {
-  "/admin": { label: "काम का पन्ना", icon: House },
-  "/admin/operations": { label: "सिस्टम का काम", icon: Settings },
-  "/admin/analytics": { label: "पाठक आँकड़े", icon: ChartNoAxesColumn },
-  "/admin/articles": { label: "खबरों की सूची", short: "खबरें", icon: LayoutList },
-  "/admin/inbox": { label: "पाठक संदेश", icon: Inbox },
-  "/admin/articles/new": { label: "नई खबर", short: "नई खबर", icon: PenLine },
-  "/admin/media": { label: "फोटो और फ़ाइलें", short: "फोटो", icon: Images },
-  "/admin/site": { label: "वेबसाइट", icon: LayoutList },
-  "/admin/pages": { label: "पेज", icon: Newspaper },
-  "/admin/collections": { label: "विषय और टैग", icon: LayoutList },
-  "/admin/galleries": { label: "गैलरी और वीडियो", icon: Images },
-  "/admin/timeline": { label: "उपलब्धियाँ और टीम", icon: Users },
-  "/admin/editions/new": { label: "अंक अपलोड", icon: FileUp },
-  "/admin/checks": { label: "अधूरी जानकारी", short: "अधूरी", icon: ScanSearch },
-  "/admin/editions": { label: "अंकों की सूची", short: "अंक", icon: Send },
-  "/admin/changes": { label: "बदलाव", icon: History },
-  "/admin/directory": { label: "छपी निर्देशिकाएँ", icon: Newspaper },
-  "/admin/listings": { label: "निर्देशिका के नाम", icon: Users },
-  "/admin/subjects": { label: "खबरों के विषय", icon: LayoutList },
-  "/admin/events": { label: "कार्यक्रम", icon: CalendarDays },
-  "/admin/users": { label: "लोग और अनुमति", icon: Users },
-  "/admin/restore": { label: "वापस पाएँ", icon: ArchiveRestore },
+  "/admin": { label: "Dashboard", icon: House },
+  "/admin/operations": { label: "System Jobs", icon: Settings },
+  "/admin/analytics": { label: "Reader Stats", icon: ChartNoAxesColumn },
+  "/admin/articles": { label: "All Stories", short: "Stories", icon: LayoutList },
+  "/admin/inbox": { label: "Reader Messages", icon: Inbox },
+  "/admin/articles/new": { label: "New Story", short: "New", icon: PenLine },
+  "/admin/media": { label: "Photos and Files", short: "Photos", icon: Images },
+  "/admin/site": { label: "Website", icon: LayoutList },
+  "/admin/pages": { label: "Pages", icon: Newspaper },
+  "/admin/collections": { label: "Topics and Tags", icon: LayoutList },
+  "/admin/galleries": { label: "Galleries and Videos", icon: Images },
+  "/admin/timeline": { label: "Achievements and Team", icon: Users },
+  "/admin/editions/new": { label: "Upload Issue", icon: FileUp },
+  "/admin/checks": { label: "Missing Details", short: "Missing", icon: ScanSearch },
+  "/admin/editions": { label: "All Issues", short: "Issues", icon: Send },
+  "/admin/changes": { label: "Change History", icon: History },
+  "/admin/directory": { label: "Printed Directories", icon: Newspaper },
+  "/admin/listings": { label: "Directory Names", icon: Users },
+  "/admin/subjects": { label: "Story Subjects", icon: LayoutList },
+  "/admin/events": { label: "Events", icon: CalendarDays },
+  "/admin/users": { label: "People and Access", icon: Users },
+  "/admin/restore": { label: "Restore", icon: ArchiveRestore },
 };
 
 function Links({ path, onPick }: { path: string; onPick?: () => void }) {
@@ -64,13 +64,13 @@ function Links({ path, onPick }: { path: string; onPick?: () => void }) {
         </section>
       ))}
       <div className="mt-4 border-t border-white/20 px-5 py-3">
-        <p className="text-meta font-semibold text-gold">लॉगिन</p>
+        <p className="text-meta font-semibold text-gold">Signed in</p>
         <p className="break-all">{user?.name || user?.email}</p>
         <Link href="/" className="flex min-h-11 items-center underline underline-offset-4">
-          वेबसाइट देखें
+          View website
         </Link>
         <button type="button" onClick={logout} className="min-h-11 underline underline-offset-4">
-          लॉगआउट
+          Log out
         </button>
       </div>
     </>
@@ -101,13 +101,13 @@ export default function AdminShell({ children }: { children: ReactNode }) {
           <DialogTrigger aria-label="पूरा मेन्यू" className="flex size-11 items-center justify-center">
             <MenuIcon aria-hidden />
           </DialogTrigger>
-          <DialogContent title="संपादन" side="full">
+          <DialogContent title="Editor Desk" side="full">
             <div className="on-dark rounded-control bg-charcoal py-2 text-white">
               <Links path={path} onPick={() => setOpen(false)} />
             </div>
           </DialogContent>
         </Dialog>
-        <p className="mr-11 flex-1 px-2 font-heading text-headline-list">संपादन</p>
+        <p className="mr-11 flex-1 px-2 font-heading text-headline-list">Editor Desk</p>
         <Link href="/" aria-label="वेबसाइट देखें" className="flex size-11 items-center justify-center">
           <Eye aria-hidden />
         </Link>

@@ -7,7 +7,7 @@ import { errorStatus, fetchListing } from "@/lib/api";
 import { listingFields, listingKinds, type PublicListing } from "@/lib/directory";
 import { readHighlights } from "@/lib/search-highlight";
 
-export const metadata = { title: "निर्देशिका" };
+export const metadata = { title: "Directory" };
 
 export default async function ListingPage({ params, searchParams }: {
   params: Promise<{ slug: string }>; searchParams: Promise<{ highlight?: string }>;

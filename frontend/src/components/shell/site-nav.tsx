@@ -17,12 +17,12 @@ export default function SiteNav({ groups }: { groups?: NavGroup[] } = {}) {
   const [open, setOpen] = useState(false);
 
   return (
-    <nav aria-label="मुख्य" className="on-dark bg-charcoal text-white">
+    <nav aria-label="Main" className="on-dark bg-charcoal text-white">
       <div className="page-wrap flex items-center justify-between">
         <ul className="hidden items-center lg:flex">
           <li>
             <Link href="/" aria-current={path === "/" ? "page" : undefined} className={cn(item, path === "/" && active)}>
-              मुखपृष्ठ
+              Home
             </Link>
           </li>
           {(groups ?? navGroups).filter((group) => !group.fullOnly).map((group) => (
@@ -56,10 +56,10 @@ export default function SiteNav({ groups }: { groups?: NavGroup[] } = {}) {
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger className={item}>
               <MenuIcon aria-hidden className="size-5" />
-              <span className="lg:hidden">मेन्यू</span>
-              <span className="hidden lg:inline">सभी विषय</span>
+              <span className="lg:hidden">Menu</span>
+              <span className="hidden lg:inline">All Topics</span>
             </DialogTrigger>
-            <DialogContent title="सभी विषय" side="full">
+            <DialogContent title="All Topics" side="full">
               <div className="grid grid-cols-1 gap-x-8 gap-y-6 text-charcoal sm:grid-cols-2 lg:grid-cols-4">
                 {(groups ?? allGroups).map((group) => (
                   <section key={group.label}>
@@ -85,7 +85,7 @@ export default function SiteNav({ groups }: { groups?: NavGroup[] } = {}) {
           </Dialog>
           <Link href="/search" className={item}>
             <Search aria-hidden className="size-5" />
-            खोजें
+            Search
           </Link>
         </div>
       </div>

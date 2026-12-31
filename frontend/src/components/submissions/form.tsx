@@ -16,7 +16,7 @@ import { sendSubmission } from "./upload";
 const corrections = ["नाम या पद", "तारीख, समय या जगह", "तस्वीर या कैप्शन", "कुछ और"];
 const adSizes = ["पूरा पृष्ठ", "आधा पृष्ठ", "चौथाई पृष्ठ", "पट्टी"];
 const adShapes = ["h-full w-full", "h-1/2 w-full", "h-1/2 w-1/2", "h-1/6 w-full"];
-const topics = navGroups.slice(0, 2).flatMap((group) => group.items.map((item) => ({ label: item.label, value: item.label })));
+const topics = navGroups.slice(0, 2).flatMap((group) => group.items.map((item) => ({ label: item.label, value: item.tag ?? item.label })));
 const issueOptions = ["अगला अंक", "उसके बाद का अंक", "तारीख तय नहीं"];
 
 type LinkedArticle = { slug: string; title: string; date: string; pages: number[] };

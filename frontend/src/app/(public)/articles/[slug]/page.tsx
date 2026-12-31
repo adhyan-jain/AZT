@@ -128,8 +128,8 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
       />
       <Breadcrumb
         items={[
-          { label: "मुखपृष्ठ", href: "/" },
-          { label: "ताजा खबरें", href: "/articles" },
+          { label: "Home", href: "/" },
+          { label: "Latest News", href: "/articles" },
           { label: kicker ?? "खबर" },
         ]}
       />
@@ -196,7 +196,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
         <aside className="flex flex-col gap-8 lg:border-l lg:border-border-dark lg:pl-8">
           {printHref && (
             <section>
-              <SectionTitle>छपे अख़बार में</SectionTitle>
+              <SectionTitle>In the Printed Paper</SectionTitle>
               <Link href={printHref} className="flex min-h-11 items-center gap-2 font-semibold text-newspaper-red underline underline-offset-4">
                 <Newspaper aria-hidden className="size-5" />
                 छपे पन्ने पर देखें
@@ -205,7 +205,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
           )}
           {related.length > 0 && (
             <section>
-              <SectionTitle>इसी विषय से</SectionTitle>
+              <SectionTitle>More on This Topic</SectionTitle>
               <StoryList articles={related} />
             </section>
           )}

@@ -1,7 +1,7 @@
 export const blockLabels = {
-  lead: "मुख्य खबरें", latest: "ताज़ा खबरें", picks: "चुनी हुई खबरें", topic: "विषय की खबरें",
-  issue: "वर्तमान अंक", archive: "पुराने अंक", events: "आगामी कार्यक्रम", videos: "वीडियो",
-  gallery: "फोटो गैलरी", introduction: "हमारे बारे में", achievements: "हमारी उपलब्धियाँ", submit: "समाचार भेजें",
+  lead: "Top Stories", latest: "Latest News", picks: "Editor's Picks", topic: "विषय की खबरें",
+  issue: "Current Issue", archive: "Old Issues", events: "Upcoming Events", videos: "Videos",
+  gallery: "Photo Gallery", introduction: "About Us", achievements: "Our Achievements", submit: "Send News",
 };
 
 export type HomeBlock = {
@@ -23,7 +23,7 @@ export const newBlock = (type: HomeBlock["type"] = "latest", overrides: Partial<
 
 export const homeDefaults = [
   newBlock("issue", { limit: 1 }), newBlock("lead", { limit: 3 }), newBlock("latest"),
-  newBlock("topic", { title: "समाज", limit: 4 }), newBlock("topic", { title: "दिल्ली", feed: "regions", limit: 4 }),
+  newBlock("topic", { title: "Community", limit: 4 }), newBlock("topic", { title: "Delhi", feed: "regions", limit: 4 }),
   newBlock("events", { limit: 3 }), newBlock("archive"), newBlock("submit"),
   newBlock("picks", { hidden: true }), newBlock("videos", { hidden: true }),
   newBlock("gallery", { hidden: true }), newBlock("introduction", { hidden: true }), newBlock("achievements", { hidden: true }),

@@ -8,7 +8,7 @@ import { errorStatus, fetchSubject } from "@/lib/api";
 import { readHighlights, resultHref } from "@/lib/search-highlight";
 import { subjectHref, subjectKinds, type SubjectKind, type SubjectOption } from "@/lib/subjects";
 
-export const metadata = { title: "खबरें" };
+export const metadata = { title: "News" };
 type Landing = SubjectOption & { description: string; nameEn: string; descriptionEn: string; stories: { id: number; slug: string; title: string; excerpt: string | null }[]; hasMore: boolean };
 
 export default async function SubjectPage({ params, searchParams }: {

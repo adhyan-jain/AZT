@@ -41,7 +41,7 @@ export default function EventsAdmin() {
   if (errorStatus(error) === 403 || errorStatus(error) === 404) return <NoAccess />;
   return (
     <>
-      <PageHeader title="कार्यक्रम और प्रतियोगिताएँ">
+      <PageHeader title="Events and Contests">
         <Link href="/admin/events/new" className={buttonClass()}>नया कार्यक्रम</Link>
       </PageHeader>
       <form onSubmit={submit}>

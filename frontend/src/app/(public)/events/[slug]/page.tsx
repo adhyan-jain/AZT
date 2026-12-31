@@ -27,7 +27,7 @@ async function getEvent(slug: string) {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const event = await getEvent((await params).slug);
-  if (!event) return { title: "कार्यक्रम", robots: { index: false } };
+  if (!event) return { title: "Events", robots: { index: false } };
   const url = eventHref(event.slug);
   return {
     title: event.title, description: event.summary, alternates: { canonical: url },
@@ -62,7 +62,7 @@ export default async function EventPage({ params, searchParams }: Props) {
   return (
     <article className="page-wrap space-y-6 py-4">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
-      <Breadcrumb items={[{ label: "मुखपृष्ठ", href: "/" }, { label: "कार्यक्रम", href: "/events" }, { label: event.title }]} />
+      <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Events", href: "/events" }, { label: event.title }]} />
       <header className="border-b-2 border-charcoal pb-3">
         <p className="font-semibold text-muted">{eventKinds[event.kind]}</p>
         <h1 className="font-heading text-headline-story"><Highlight text={event.title} terms={terms} /></h1>
@@ -93,7 +93,7 @@ export default async function EventPage({ params, searchParams }: Props) {
       {event.story && <TextLink href={`/articles/${encodeURIComponent(event.story.slug)}`}>{event.story.title}</TextLink>}
       {(event.rules || event.ageBands.length > 0) && (
         <section>
-          <SectionTitle>नियम और पात्रता</SectionTitle>
+          <SectionTitle>Rules and Eligibility</SectionTitle>
           {event.rules && <p className="whitespace-pre-line">{event.rules}</p>}
           {event.ageBands.length > 0 && <ul className="mt-3 list-disc pl-6">
             {event.ageBands.map(({ label, minAge, maxAge, seatsLeft }) => (
@@ -103,7 +103,7 @@ export default async function EventPage({ params, searchParams }: Props) {
         </section>
       )}
       <section>
-        <SectionTitle href="/events/entry" linkLabel="अपना पंजीकरण देखें">पंजीकरण</SectionTitle>
+        <SectionTitle href="/events/entry" linkLabel="View my registration">Registration</SectionTitle>
         <div className="mb-3 space-y-1">
           {event.registration.opensAt && <p>शुरू {showEventDate(event.registration.opensAt)}</p>}
           {event.registration.closesAt && <p>अंतिम समय {showEventDate(event.registration.closesAt)}</p>}
@@ -115,7 +115,7 @@ export default async function EventPage({ params, searchParams }: Props) {
       </section>
       {event.results.length > 0 && (
         <section>
-          <SectionTitle>नतीजे</SectionTitle>
+          <SectionTitle>Results</SectionTitle>
           <ul className="divide-y divide-border">
             {event.results.map(({ name, ageBand, rank, locality }, index) => (
               <li key={index} className="py-2">{rank !== null && `${rank}. `}<strong>{name}</strong> · {[ageBand, locality].filter(Boolean).join(" · ")}</li>
@@ -125,7 +125,7 @@ export default async function EventPage({ params, searchParams }: Props) {
       )}
       {event.gallery.length > 0 && (
         <section>
-          <SectionTitle>तस्वीरें</SectionTitle>
+          <SectionTitle>Photos</SectionTitle>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {event.gallery.map(({ url, altText, caption, credit }) => (
               <figure key={url}>

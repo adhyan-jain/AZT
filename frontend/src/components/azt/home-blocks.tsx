@@ -90,14 +90,14 @@ export function HomeBlocks({ blocks, data, now }: { blocks: HomeBlock[]; data: H
         if (data.achievements?.length) content = <ul>{data.achievements.slice(0, limit).map((row) =>
           <li className="my-2" key={row.id}><strong>{row.title}</strong><p>{row.text}</p></li>)}</ul>;
       } else if (type === "submit") {
-        content = <Link href="/submit" className={buttonClass()}>समाचार भेजें</Link>;
+        content = <Link href="/submit" className={buttonClass()}>Send News</Link>;
       }
       if (!content && !failed && !stories.length && block.fallback === "hide") return null;
       return <section key={index}>
         {index > 0 && <Divider />}
         <SectionTitle
           href={sectionLinks[type]}
-          linkLabel="सभी देखें">{title}</SectionTitle>
+          linkLabel="See all">{title}</SectionTitle>
         {content}
         {failed && <ContentState failed />}
         {!content && !failed && !stories.length && <ContentState />}

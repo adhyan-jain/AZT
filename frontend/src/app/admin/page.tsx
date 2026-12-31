@@ -17,14 +17,14 @@ type Dashboard = Partial<Record<"tasks" | "approvals" | "due" | "names" | "jobs"
   activity?: Block<AuditRow[]>;
   filters?: Block<{ id: number; name: string; query: Record<string, string> }[]>;
 };
-const main = { approvals: "मेरी मंज़ूरी बाकी", tasks: "मेरे काम", names: "नाम जाँचें", jobs: "रुके हुए काम" } as const;
-const side = { due: "इस महीने का अंक", calendar: "इस हफ़्ते", rights: "फ़ोटो की अनुमति खत्म होने वाली है" } as const;
+const main = { approvals: "Waiting for My Approval", tasks: "My Tasks", names: "Names to Check", jobs: "Stuck Jobs" } as const;
+const side = { due: "This Month's Issue", calendar: "This Week", rights: "Photo Permissions Ending Soon" } as const;
 const kinds: [string, string][] = [["/admin/articles", "खबर"], ["/admin/editions", "अंक"], ["/admin/inbox", "संदेश"], ["/admin/events", "कार्यक्रम"], ["/admin/imports", "छपा नाम"]];
 const shortcuts = [
-  { key: "1", label: "खबरें", href: "/admin/articles" },
-  { key: "2", label: "अंक", href: "/admin/editions" },
-  { key: "3", label: "पाठक संदेश", href: "/admin/inbox" },
-  { key: "4", label: "नई खबर", href: "/admin/articles/new" },
+  { key: "1", label: "Stories", href: "/admin/articles" },
+  { key: "2", label: "Issues", href: "/admin/editions" },
+  { key: "3", label: "Reader Messages", href: "/admin/inbox" },
+  { key: "4", label: "New Story", href: "/admin/articles/new" },
 ] as const;
 
 function Rows({ rows }: { rows: Count["rows"] }) {
@@ -74,7 +74,7 @@ export default function AdminHome() {
     return () => window.removeEventListener("keydown", navigate);
   }, [access, router, user]);
   return <>
-    <PageHeader title="काम का पन्ना">
+    <PageHeader title="Dashboard">
       {user && canOpenAdmin("/admin/articles/new", user.role, access) && <Link className={buttonClass()} href="/admin/articles/new">नई खबर लिखें</Link>}
       {user && canOpenAdmin("/admin/editions/new", user.role, access) && <Link className={buttonClass("secondary")} href="/admin/editions/new">अंक अपलोड करें</Link>}
     </PageHeader>
@@ -85,24 +85,24 @@ export default function AdminHome() {
       });
       return <div className="grid items-start gap-4 xl:grid-cols-[3fr_2fr]">
         <div className="grid min-w-0 gap-4">
-          {!waiting && <Panel title="अभी कोई काम बाकी नहीं है"><p>नया काम आएगा तो यहाँ दिखेगा।</p></Panel>}
+          {!waiting && <Panel title="Nothing Waiting"><p>नया काम आएगा तो यहाँ दिखेगा।</p></Panel>}
           <Lists titles={main} blocks={blocks} />
         </div>
         <div className="grid min-w-0 gap-4">
           <Lists titles={side} blocks={blocks} />
-          {blocks.workload && (blocks.workload.error || !!blocks.workload.data?.length) && <Panel title="किसके पास कितनी खबरें हैं">
+          {blocks.workload && (blocks.workload.error || !!blocks.workload.data?.length) && <Panel title="Stories per Person">
             {blocks.workload.error ? <Notice tone="error">{blocks.workload.error}</Notice> : <ul className="space-y-2">
               {blocks.workload.data?.map((row) => <li key={row.id} className="flex justify-between gap-3"><span>{row.name || `खाता ${row.id}`}</span>
                 <span className="font-bold tabular-nums">{numberText(row.count)}</span></li>)}
             </ul>}
           </Panel>}
-          {blocks.filters && (blocks.filters.error || !!blocks.filters.data?.length) && <Panel title="सहेजी हुई सूचियाँ">
+          {blocks.filters && (blocks.filters.error || !!blocks.filters.data?.length) && <Panel title="Saved Lists">
             {blocks.filters.error ? <Notice tone="error">{blocks.filters.error}</Notice> : <ul className="divide-y divide-border">
               {blocks.filters.data?.map((row) => <li key={row.id}><Link className="flex min-h-11 items-center underline"
                 href={`/admin/articles?${new URLSearchParams(row.query)}`}>{row.name}</Link></li>)}
             </ul>}
           </Panel>}
-          {blocks.activity && <Panel title="हाल के बदलाव">
+          {blocks.activity && <Panel title="Recent Changes">
             {blocks.activity.error ? <Notice tone="error">{blocks.activity.error}</Notice> : <>
               <ul className="divide-y divide-border">
                 {blocks.activity.data?.map((row) => <li key={row.id}><Link className="-mx-2 block rounded-control px-2 py-2 hover:bg-cream" href={`/admin/changes?record=${row.id}`}>

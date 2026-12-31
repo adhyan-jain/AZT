@@ -84,7 +84,7 @@ function Revisions({ id }: { id: string }) {
   }
 
   return <>
-    <PageHeader title="खबर के बदलाव" text={article.working.title}>
+    <PageHeader title="Story History" text={article.working.title}>
       <Link href={`/admin/articles/${id}`} className={buttonClass("secondary")}>खबर पर लौटें</Link>
     </PageHeader>
     {!first ? <EmptyState title="अभी कोई पुरानी प्रति नहीं है" /> : <>

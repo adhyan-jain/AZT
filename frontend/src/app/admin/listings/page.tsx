@@ -86,7 +86,7 @@ function ListingForm({ item, close, saved }: { item: Listing | null; close: () =
       <Field label="लिंक का नाम" error={slugError}>{(p) => <Input {...p} name="slug" defaultValue={item?.slug} readOnly={!!item} required maxLength={150} />}</Field>
     </div>
     <section className="grid gap-3 border-t border-border-dark pt-3">
-      <h3 className="font-heading text-headline-list">लिखित सहमति</h3>
+      <h3 className="font-heading text-headline-list">Written Consent</h3>
       <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={consented} onChange={(event) => setConsented(event.target.checked)} /> लिखित सहमति मिली</label>
       {consented ? <div className="grid gap-3 sm:grid-cols-2">
         <Field label="किस बात की सहमति">{(p) => <Input {...p} required name="purpose" defaultValue={item?.consentPurpose ?? ""} maxLength={300} />}</Field>
@@ -96,7 +96,7 @@ function ListingForm({ item, close, saved }: { item: Listing | null; close: () =
       </div> : <p>सहमति के बिना नाम सिर्फ मसौदे में रहेगा।</p>}
     </section>
     <section className="grid gap-x-4 gap-y-3 border-t border-border-dark pt-3 sm:grid-cols-2">
-      <h3 className="font-heading text-headline-list sm:col-span-2">जानकारी</h3>
+      <h3 className="font-heading text-headline-list sm:col-span-2">Details</h3>
     {values.map((field) => {
       const initial = item?.fields.find((row) => row.field === field);
       return <fieldset key={field} className={cn("grid content-start gap-1", (field === "DESCRIPTION" || field === "PHOTO") && "sm:col-span-2")}>
@@ -172,7 +172,7 @@ export default function AdminListings() {
 
   if (forbidden) return <NoAccess />;
   return <>
-    <PageHeader title="निर्देशिका के नाम"><Button onClick={() => setSelected(null)}>नया नाम</Button></PageHeader>
+    <PageHeader title="Directory Names"><Button onClick={() => setSelected(null)}>नया नाम</Button></PageHeader>
     {selected !== undefined && <ListingForm key={selected?.id ?? "new"} item={selected} close={() => setSelected(undefined)}
       saved={() => { setSelected(undefined); toast({ message: "नाम सहेज दिया गया।" }); void load(); }} />}
     <form className="my-4 flex flex-wrap items-end gap-2" onSubmit={(event) => {

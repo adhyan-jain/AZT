@@ -13,7 +13,7 @@ import type { SearchResult } from "@/types/api";
 import { kinds } from "./kinds";
 import SearchForm, { type Option, type Query } from "./SearchForm";
 
-export const metadata: Metadata = { title: "खोजें", robots: { index: false } };
+export const metadata: Metadata = { title: "Search", robots: { index: false } };
 
 const keys = ["q", "type", "from", "to", "category", "community", "region", "place", "person", "organisation", "year", "month", "sort", "cursor"] as const;
 
@@ -53,7 +53,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
 
   return (
     <div className="page-wrap py-4">
-      <h1 className="font-heading text-headline-story md:text-headline-lead">खोजें</h1>
+      <h1 className="font-heading text-headline-story md:text-headline-lead">Search</h1>
       <SearchForm key={new URLSearchParams(query).toString()} query={query} categories={combine(categories, topics)} communities={combine(communities, societies)}
         regions={placesList} people={people} organisations={organisations} />
 
