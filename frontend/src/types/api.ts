@@ -21,6 +21,8 @@ export type EditionFile = {
   importId?: Id | null;
   scanStatus?: "CLEAN" | "NOT_SCANNED" | "INFECTED" | "UNAVAILABLE" | null;
   progress?: number;
+  pageCount?: number | null;
+  pagesRead?: number;
   uploadedParts?: (number | { partNumber: number })[];
   issues?: FileIssue[];
 };
@@ -89,7 +91,7 @@ export type Revision = Partial<Draft> & {
   actor?: { name?: string | null; email?: string } | null;
 };
 
-export type PageLink = { editionFileId: Id; pageNumber: number; regions?: { x: number; y: number; w: number; h: number }[] };
+export type PageLink = { editionFileId: Id; pageNumber: number; archived?: boolean; regions?: { x: number; y: number; w: number; h: number }[] };
 
 export type AdminArticle = {
   subjectOptions?: SubjectOption[];
@@ -138,20 +140,24 @@ export type SearchResult = {
 
 export type RunState = "QUEUED" | "RUNNING" | "REVIEW_READY" | "PARTIAL" | "COMPLETED" | "FAILED" | "CANCELLED" | "NEEDS_EXPORT" | "PREFLIGHT" | "PAUSED" | "BLOCKED";
 export type PageState = "PENDING" | "RUNNING" | "DONE" | "FAILED";
-export type CandidateState = "NEEDS_REVIEW" | "VERIFIED" | "EXCLUDED" | "DRAFT_CREATED" | "LINKED" | "SPLIT" | "MERGED";
+export type CandidateState = "NEEDS_REVIEW" | "VERIFIED" | "EXCLUDED" | "DRAFT_CREATED" | "LINKED" | "SPLIT" | "MERGED" | "SUPERSEDED";
 export type CandidateKind = "STORY" | "AD" | "NOTICE" | "UNCERTAIN";
 export type BlockRole = "HEADLINE" | "DECK" | "BYLINE" | "BODY" | "CAPTION" | "IMAGE";
 
 export type Counts = { total: number; needsReview: number; unresolved: number; ads: number; verified: number; excluded: number; drafted: number };
-export type Flag = { code: string; message?: string; messageHi?: string; page?: number; bbox?: number[] };
+export type Flag = { code: string; message?: string; messageHi?: string; page?: number; bbox?: number[]; critical?: boolean; resolution?: string | null };
+
+export type Box = [number, number, number, number];
 
 export type Block = {
   id: number;
   pageNumber: number;
   /** [x0, y0, x1, y1] as fractions of the page, origin top left. */
-  bbox: [number, number, number, number];
+  bbox: Box;
   role: BlockRole;
   text: string;
+  transcript?: string | null;
+  detached?: boolean;
   source: "TEXT" | "OCR" | "MANUAL";
   confidence: number | null;
   order: number;
@@ -170,6 +176,10 @@ export type CandidateSummary = {
   articleId: number | null;
   version: number;
   pages: number[];
+  firstLine?: string;
+  wordCount?: number;
+  reasons?: string[];
+  crop?: { pageNumber: number; bbox: Box } | null;
 };
 
 export type Candidate = CandidateSummary & { blocks: Block[] };
@@ -182,6 +192,7 @@ export type RunListItem = {
   pageCount: number;
   pagesDone: number;
   failedPages: number[];
+  stories?: number;
   counts: Counts;
 };
 
@@ -194,6 +205,7 @@ export type Run = {
   state: RunState;
   createdAt: string;
   counts: Counts;
+  proofCounts?: { missing: number; sensitive: number };
   pages: { pageNumber: number; state: PageState; error: string | null; counts: Counts }[];
   candidates: CandidateSummary[];
 };
@@ -213,3 +225,17 @@ export type RunPage = {
 };
 
 export type Drafted = { candidateId: number; articleId: number | null; missingImages: number; created: boolean };
+
+export type ProofDetails = {
+  undo: boolean;
+  current: { title: string | null; text: string };
+  matches: {
+    priorId?: number;
+    earlierDecision?: string | null;
+    articleId: number | null;
+    articleVersion?: number;
+    original: { title: string | null; text: string } | null;
+    editor: { title: string | null; text: string } | null;
+  }[];
+  ocr: { id: number; blockId: number; status: string; usable: boolean; result: { text: string } | null } | null;
+};

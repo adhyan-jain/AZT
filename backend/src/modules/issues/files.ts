@@ -377,7 +377,8 @@ export function fileView(file: EditionFile & { pages: Pick<EditionPage, "state" 
   // Previews come first and are quick; a page is done once its text has been read (or it failed).
   const done = file.pages.filter((p) => p.state === "FAILED" || p.textQuality !== null).length;
   const progress = state === "READY" ? 100 : pageCount ? Math.min(99, Math.round((done / pageCount) * 100)) : 0;
-  return { id, editionId, name, size, sha256, state, kind, validation, scanStatus, exportForId, partSize, pageCount, createdAt, progress, issues: fileIssues(file) };
+  const pagesRead = file.pages.filter((p) => p.textQuality != null && p.textQuality !== "NONE").length;
+  return { id, editionId, name, size, sha256, state, kind, validation, scanStatus, exportForId, partSize, pageCount, createdAt, progress, pagesRead, issues: fileIssues(file) };
 }
 
 export async function fileStatus(actor: UserActor, fileId: number) {

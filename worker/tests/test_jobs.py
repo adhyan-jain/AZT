@@ -109,7 +109,7 @@ def pages(db, file_id):
 
 def job_row(db):
     return one(db, 'SELECT status, attempts, "leasedBy", "lastError", "finishedAt", '
-                   'extract(epoch FROM "runAfter" - now()) AS wait FROM "Job"')
+                   '''extract(epoch FROM "runAfter" - now()) AS wait FROM "Job" WHERE type = 'edition.prepare' ''')
 
 
 def stored(database, key):
@@ -125,7 +125,15 @@ def steal(database):
     other.close()
 
 
-def test_success_previews_come_before_text(database, db, issue_pdf, monkeypatch):
+@pytest.fixture
+def serial_text(db):
+    db.run('INSERT INTO "OperationsSettings" (id, "ocrWorkers") VALUES (1, 1) '
+           'ON CONFLICT (id) DO UPDATE SET "ocrWorkers" = 1')
+    yield
+    db.run('UPDATE "OperationsSettings" SET "ocrWorkers" = 2 WHERE id = 1')
+
+
+def test_success_previews_come_before_text(database, db, issue_pdf, monkeypatch, serial_text):
     edition, file_id = upload(database, db, issue_pdf)
     seen = []
     real = prepare.extract_page
@@ -182,7 +190,7 @@ def test_changed_bytes_are_rejected(database, db, issue_pdf):
     assert file_row(db, file_id)["state"] == "REJECTED"
 
 
-def test_one_bad_page_leaves_the_rest_ready(database, db, issue_pdf, monkeypatch):
+def test_one_bad_page_leaves_the_rest_ready(database, db, issue_pdf, monkeypatch, serial_text):
     real_render, real_extract = prepare.render_pages, prepare.extract_page
 
     def render(path, out, numbers):
@@ -239,7 +247,7 @@ def test_storage_failure_retries_then_dies(database, db, issue_pdf):
 
 
 @pytest.mark.parametrize("stage", ["download", "text"])
-def test_lost_lease_writes_nothing_more(database, db, issue_pdf, monkeypatch, stage):
+def test_lost_lease_writes_nothing_more(database, db, issue_pdf, monkeypatch, stage, serial_text):
     _, file_id = upload(database, db, issue_pdf)
     if stage == "download":
         real = Storage.download
@@ -277,7 +285,7 @@ def test_heartbeat_extends_the_lease_and_notices_its_loss(database, db, issue_pd
     assert not jobs.heartbeat(db, job["id"], "py-b")
 
 
-def test_cancelled_file_stops_the_job(database, db, issue_pdf, monkeypatch):
+def test_cancelled_file_stops_the_job(database, db, issue_pdf, monkeypatch, serial_text):
     _, file_id = upload(database, db, issue_pdf)
     real = prepare.extract_page
 
@@ -297,7 +305,8 @@ def test_rerun_is_idempotent(database, db, issue_pdf):
     _, file_id = upload(database, db, issue_pdf)
     run_next(database, db)
     first = pages(db, file_id), file_row(db, file_id)["issues"]
-    requeue = """UPDATE "Job" SET status = 'QUEUED', attempts = 0, "runAfter" = now(), "finishedAt" = NULL"""
+    assert [row[3] for row in first[0]] == ["TEXT", "TEXT", "TEXT"]
+    requeue = """UPDATE "Job" SET status = 'QUEUED', attempts = 0, "runAfter" = now(), "finishedAt" = NULL WHERE type = 'edition.prepare'"""
     db.run(requeue)
     db.run("""UPDATE "EditionFile" SET state = 'CHECKING', issues = '[]', "checkedAt" = NULL""")
     run_next(database, db)
@@ -307,6 +316,8 @@ def test_rerun_is_idempotent(database, db, issue_pdf):
     db.run(requeue)
     run_next(database, db)
     assert file_row(db, file_id)["checkedAt"] == checked and job_row(db)["status"] == "SUCCEEDED"
+    assert one(db, 'SELECT count(*) FROM "ImportRun" WHERE "editionFileId" = :id', id=file_id)["count"] == 1
+    assert one(db, """SELECT count(*) FROM "Job" WHERE type = 'import.page'""")["count"] == 3
 
 
 def test_two_workers_never_take_the_same_job(database, db):

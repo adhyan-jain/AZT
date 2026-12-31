@@ -226,7 +226,7 @@ export function storyEditionOptions(actor: UserActor) {
 async function loadForStaff(actor: UserActor, id: number) {
   const article = await prisma.article.findFirst({
     where: { id, AND: [storyAccessWhere(actor)] },
-    include: { ...storyScopeInclude, pageLinks: { orderBy: { pageNumber: "asc" } } },
+    include: { ...storyScopeInclude, pageLinks: { orderBy: { pageNumber: "asc" }, include: { editionFile: { select: { state: true } } } } },
   });
   if (!article) throw storyNotFound();
   const resource = storyResource(article);
@@ -286,11 +286,12 @@ export async function adminGetArticle(actor: UserActor, id: number) {
     subjectOptions,
     working: working[0] ?? null,
     live: liveView[0] ?? null,
-    pages: pageLinks.map(({ editionFileId, pageNumber, regions, verified }) => ({
+    pages: pageLinks.map(({ editionFileId, editionFile, pageNumber, regions, verified }) => ({
       editionFileId,
       pageNumber,
       regions,
       verified,
+      archived: editionFile.state === "REPLACED",
     })),
     blockers: revision ? await blockers(prisma, id, revision) : [],
     allowedActions: STAFF_ACTIONS.filter((a) => can(actor, a, resource).allowed),

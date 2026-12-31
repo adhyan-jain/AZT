@@ -4,6 +4,7 @@ generator client {
   provider     = "prisma-client"
   output       = "../src/generated/prisma"
   moduleFormat = "cjs"
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
@@ -430,6 +431,7 @@ model Job {
   updatedAt   DateTime  @default(now()) @updatedAt
   finishedAt  DateTime?
   deadNotifiedAt DateTime?
+  result      Json?
 
   @@index([status, runAfter])
 }
@@ -571,6 +573,7 @@ enum CandidateState {
   EXCLUDED
   SPLIT
   MERGED
+  SUPERSEDED
 }
 
 enum CandidateKind {
@@ -606,6 +609,7 @@ model ImportRun {
   updatedAt     DateTime       @default(now()) @updatedAt
   pages         ImportPage[]
   candidates    Candidate[]
+  proofChanges  ProofChange[]
 
   @@index([editionFileId])
 }
@@ -636,6 +640,8 @@ model Candidate {
   manualByline Boolean @default(false)
   confidence Float?
   flags      Json             @default("[]")
+  flagResolutions Json        @default("{}")
+  reconciliation String?
   order      Int              @default(0)
   articleId  Int?
   // Set when a person edits it; a new run must not overwrite such a candidate.
@@ -660,6 +666,8 @@ model CandidateBlock {
   bbox        Json
   role        BlockRole   @default(BODY)
   text        String      @default("")
+  transcript  String?
+  detached    Boolean     @default(false)
   source      BlockSource @default(TEXT)
   confidence  Float?
   provenance  Json?
@@ -668,6 +676,22 @@ model CandidateBlock {
   updatedAt   DateTime    @default(now()) @updatedAt
 
   @@index([candidateId])
+}
+
+model ProofChange {
+  id           Int       @id @default(autoincrement())
+  runId        Int
+  run          ImportRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  candidateIds Int[]
+  action       String
+  before       Json
+  after        Json
+  effect       Json?
+  createdAt    DateTime  @default(now())
+  undoneAt     DateTime?
+
+  @@index([runId, id])
+  @@index([candidateIds], type: Gin)
 }
 
 /// Spellings of one name; a search for any finds them all.

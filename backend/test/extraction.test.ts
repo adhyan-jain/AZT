@@ -620,3 +620,286 @@ describe("printed photos", () => {
     expect((await app().get(unused).set(desk.bearer)).status).toBe(404);
   });
 });
+
+describe("proof desk", () => {
+  const checkedStory: Item = { title: "जल संरक्षण पर नगर की बैठक", kind: "STORY", blocks: [
+    { role: "HEADLINE", text: "जल संरक्षण पर नगर की बैठक" },
+    { text: "नगर के लोगों ने जल संरक्षण पर बैठक की और सुझाव दिए।" },
+    { role: "IMAGE", bbox: [0.65, 0.2, 0.9, 0.4] },
+  ] };
+  const proof = (who: Staff, id: number, expectedVersion: number, action: string, input = {}) =>
+    post(who, "/candidates/" + id + "/proof", { expectedVersion, action, ...input });
+
+  it("draws, moves, crops, detaches, relinks, marks ads and restores with scoped checks and persistent undo", async () => {
+    const owner = await operator();
+    const outsider = await operator();
+    const { run, file: source, items: [item, target] } = await assembled(owner, [checkedStory, { ...checkedStory, title: "दूसरी खबर" }]);
+    await prisma.editionPage.create({ data: { fileId: source.id, pageNumber: 1, state: "READY" } });
+    const [headline, body, photo] = item.blocks;
+    const steps = [
+      ["draw", { pageNumber: 1, bbox: [0.1, 0.1, 0.2, 0.2] }],
+      ["box", { blockId: headline.id, bbox: [0.2, 0.2, 0.5, 0.6] }],
+      ["crop", { blockId: headline.id, bbox: [0.25, 0.25, 0.45, 0.55] }],
+      ["detach", { blockId: photo.id }],
+      ["relink", { blockId: body.id, targetId: target.id, targetVersion: 1 }],
+      ["ad", {}],
+      ["restore", { reason: "फिर से देखना है।" }],
+      ["story", {}],
+    ] as const;
+    for (const [index, [action, fields]] of steps.entries()) {
+      const version = index + 1;
+      expect((await proof(outsider, item.id, version, action, fields)).status).toBe(404);
+      const result = await proof(owner, item.id, version, action, fields);
+      expect(result.status, JSON.stringify(result.body)).toBe(200);
+      expect(result.body.data.version).toBe(version + 1);
+    }
+    expect(await prisma.proofChange.count({ where: { runId: run.id } })).toBe(steps.length);
+    expect(await prisma.candidateBlock.findUnique({ where: { id: body.id } })).toMatchObject({ candidateId: target.id });
+    expect(await prisma.candidateBlock.findUnique({ where: { id: photo.id } })).toMatchObject({ detached: true });
+    expect((await get(outsider, "/candidates/" + item.id + "/proof")).status).toBe(404);
+    expect((await get(owner, "/candidates/" + item.id + "/proof")).body.data.undo).toBe(true);
+    for (let i = 0; i < steps.length; i++) {
+      const result = await proof(owner, item.id, steps.length + i + 1, "undo");
+      expect(result.status, JSON.stringify(result.body)).toBe(200);
+    }
+    expect(await prisma.candidateBlock.count({ where: { candidateId: item.id } })).toBe(3);
+    expect(await prisma.candidateBlock.findUnique({ where: { id: body.id } })).toMatchObject({ candidateId: item.id });
+    expect(await prisma.candidateBlock.findUnique({ where: { id: photo.id } })).toMatchObject({ detached: false });
+    expect(await prisma.candidateBlock.findUnique({ where: { id: headline.id } })).toMatchObject({ bbox: headline.bbox });
+    expect(await prisma.proofChange.count({ where: { runId: run.id, undoneAt: { not: null } } })).toBe(steps.length);
+  });
+
+
+  it("relinks an isolated continuation without discarding its old evidence", async () => {
+    const owner = await operator();
+    const { items: [target, continuation] } = await assembled(owner, [checkedStory, {
+      kind: "UNCERTAIN", flags: [{ code: "CONTINUATION_UNMATCHED", page: 2 }], blocks: [{ text: "बैठक अगले दिन भी चली।", page: 2 }],
+    }]);
+    const block = continuation.blocks[0];
+    const result = await proof(owner, continuation.id, 1, "relink", { blockId: block.id, targetId: target.id, targetVersion: 1 });
+    expect(result.status, JSON.stringify(result.body)).toBe(200);
+    expect(result.body.data).toMatchObject({ id: target.id, kind: "STORY", version: 2, pages: [1, 2] });
+    expect(result.body.data.flags).toEqual(expect.arrayContaining([expect.objectContaining({ code: "CONTINUATION_UNMATCHED", critical: true })]));
+    expect(await prisma.candidate.findUnique({ where: { id: continuation.id } })).toMatchObject({ state: "MERGED" });
+    expect(await prisma.candidateBlock.findUnique({ where: { id: block.id } })).toMatchObject({ candidateId: continuation.id });
+    expect((await proof(owner, target.id, 2, "undo")).status).toBe(200);
+    expect(await prisma.candidate.findUnique({ where: { id: continuation.id } })).toMatchObject({ state: "NEEDS_REVIEW" });
+    expect(await prisma.candidateBlock.count({ where: { candidateId: target.id } })).toBe(target.blocks.length);
+  });
+
+  it("checks split, join, and reading order permissions and undoes each in sequence", async () => {
+    const owner = await operator();
+    const outsider = await operator();
+    const { run, items: [item] } = await assembled(owner, [checkedStory]);
+    const url = "/candidates/" + item.id;
+    const reorder = { expectedVersion: 1, blocks: item.blocks.map(({ id }, i) => ({ id, order: 2 - i })) };
+    expect((await patch(outsider, url, reorder)).status).toBe(404);
+    expect((await patch(owner, url, reorder)).body.data.blocks.map((b: { id: number }) => b.id)).toEqual(item.blocks.map((b) => b.id).reverse());
+    const splitting = { expectedVersion: 2, blockIds: [item.blocks[0].id] };
+    expect((await post(outsider, url + "/split", splitting)).status).toBe(404);
+    const split = await post(owner, url + "/split", splitting);
+    expect(split.status, JSON.stringify(split.body)).toBe(200);
+    const halves = split.body.data.map(({ id, version }: { id: number; version: number }) => ({ id, expectedVersion: version }));
+    expect((await post(outsider, "/candidates/merge", { candidates: halves })).status).toBe(404);
+    const merge = await post(owner, "/candidates/merge", { candidates: halves });
+    expect(merge.status, JSON.stringify(merge.body)).toBe(200);
+    expect((await proof(outsider, merge.body.data.id, 1, "undo")).status).toBe(404);
+    const undoMerge = await proof(owner, merge.body.data.id, 1, "undo");
+    expect(undoMerge.status, JSON.stringify(undoMerge.body)).toBe(200);
+    const undoSplit = await proof(owner, undoMerge.body.data.id, undoMerge.body.data.version, "undo");
+    expect(undoSplit.status, JSON.stringify(undoSplit.body)).toBe(200);
+    const undoOrder = await proof(owner, item.id, undoSplit.body.data.version, "undo");
+    expect(undoOrder.status, JSON.stringify(undoOrder.body)).toBe(200);
+    expect(undoOrder.body.data.blocks.map((b: { id: number }) => b.id)).toEqual(item.blocks.map((b) => b.id));
+    expect(await prisma.candidate.count({ where: { runId: run.id, state: "SUPERSEDED" } })).toBe(3);
+  });
+
+  it("keeps the original transcript under parallel edits and version-bound OCR", async () => {
+    const owner = await admin();
+    const editor = await operator();
+    const { items: [item] } = await assembled(editor, [checkedStory]);
+    const [, block] = item.blocks;
+    const url = "/candidates/" + item.id;
+    await prisma.candidateBlock.update({ where: { id: block.id }, data: { source: "TEXT", transcript: block.text } });
+    const writes = await Promise.all(["पहला संपादन", "दूसरा संपादन"].map((text) =>
+      patch(owner, url, { expectedVersion: 1, blocks: [{ id: block.id, text }] })));
+    expect(writes.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(writes.find((r) => r.status === 200)?.body.data.blocks[1].transcript).toBe(block.text);
+
+    await prisma.roleGrant.create({ data: { userId: editor.user.id, permission: "extraction.run", effect: "DENY" } });
+    expect((await proof(editor, item.id, 2, "ocr", { blockId: block.id })).status).toBe(403);
+    const queued = await proof(owner, item.id, 2, "ocr", { blockId: block.id });
+    expect(queued.status).toBe(200);
+    const job = await prisma.job.findFirstOrThrow({ where: { type: "proof.ocr" } });
+    await prisma.job.update({ where: { id: job.id }, data: { status: "SUCCEEDED", result: { text: "नया पढ़ा गया पाठ", confidence: 0.94 } } });
+    expect((await proof(editor, item.id, 3, "apply-ocr", { blockId: block.id, jobId: job.id })).status).toBe(403);
+    expect((await get(owner, url + "/proof")).body.data.ocr).toMatchObject({ id: job.id, result: { text: "नया पढ़ा गया पाठ" } });
+    const applied = await proof(owner, item.id, 3, "apply-ocr", { blockId: block.id, jobId: job.id });
+    expect(applied.body.data.blocks[1]).toMatchObject({ text: "नया पढ़ा गया पाठ", transcript: block.text });
+    expect((await proof(owner, item.id, 4, "apply-ocr", { blockId: block.id, jobId: job.id })).body.error.code).toBe("CONFLICT");
+    expect((await proof(owner, item.id, 4, "undo")).body.data.blocks[1].text).toBe(writes.find((r) => r.status === 200)?.body.data.blocks[1].text);
+  });
+
+  it("refuses a stale clean batch without creating any stories, then creates only the selected drafts", async () => {
+    const owner = await operator();
+    const { run, items: [first, second] } = await assembled(owner, [
+      { ...checkedStory, blocks: [{ text: "बारिश के पानी को जमा करने पर बात हुई।" }] },
+      { ...checkedStory, title: "नई बस सेवा शुरू हुई", blocks: [{ text: "गाँव के लिए नई बस सेवा शुरू हुई।" }] },
+    ]);
+    const items = [first, second].map(({ id, version }) => ({ id, expectedVersion: version }));
+    const url = "/imports/" + run.id + "/drafts";
+    expect((await post(await operator(), url, { items })).status).toBe(404);
+    expect((await patch(owner, "/candidates/" + second.id, { expectedVersion: second.version, title: "गाँव में नई बस सेवा" })).status).toBe(200);
+    expect((await post(owner, url, { items })).body.error.code).toBe("CONFLICT");
+    expect(await prisma.article.count()).toBe(0);
+    const response = await post(owner, url, { items: [items[0], { ...items[1], expectedVersion: 2 }] });
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
+    expect(response.body.data.drafts).toMatchObject([{ candidateId: first.id, created: true }, { candidateId: second.id, created: true }]);
+    expect(await prisma.article.count({ where: { publication: "UNRELEASED", liveRevisionId: null } })).toBe(2);
+  });
+
+  it("requires a reason for a suspected sensitive field and reports checks and issue progress", async () => {
+    const owner = await admin();
+    const outsider = await operator();
+    const { file: source, run, items: [item] } = await assembled(owner, [
+      { ...checkedStory, blocks: [{ text: "फ़ोन ९८७६५४३२१०" }] },
+    ]);
+    const candidateUrl = "/candidates/" + item.id;
+    await prisma.editionPage.createMany({ data: [
+      { fileId: source.id, pageNumber: 1, state: "READY", textQuality: "TEXT" },
+      { fileId: source.id, pageNumber: 2, state: "READY" },
+    ] });
+    expect((await get(owner, "/imports/" + run.id)).body.data.proofCounts.sensitive).toBe(1);
+    expect((await get(owner, "/admin/editions")).body.data).toMatchObject([{ fileId: source.id, pageCount: 2, needsReview: 1, drafted: 0 }]);
+    const issue = (await get(owner, "/admin/editions/" + source.editionId)).body.data;
+    expect(issue.files[0].pagesRead).toBe(1);
+    expect(issue.blockers).toEqual(expect.arrayContaining([expect.objectContaining({ code: "PROOF_CHECK" })]));
+    expect((await post(owner, candidateUrl + "/verify", { expectedVersion: 1 })).body.error.code).toBe("BLOCKED");
+    expect((await proof(owner, item.id, 1, "resolve", { code: "CHECK_PHONE", reason: "" })).status).toBe(400);
+    expect((await proof(outsider, item.id, 1, "resolve", { code: "CHECK_PHONE", reason: "संपर्क देखा।" })).status).toBe(404);
+    expect((await proof(owner, item.id, 1, "resolve", { code: "CHECK_PHONE", reason: "संपर्क देखा।" })).status).toBe(200);
+    expect((await post(owner, candidateUrl + "/verify", { expectedVersion: 2 })).status).toBe(200);
+  });
+
+  it("blocks release of a story linked before critical checks were required", async () => {
+    const owner = await admin();
+    const { items: [item] } = await assembled(owner, [checkedStory]);
+    const article = await prisma.article.create({ data: { title: "नगर की खबर", slug: "town-news", content: "<p>बैठक हुई।</p>" } });
+    await prisma.candidate.update({ where: { id: item.id }, data: {
+      state: "LINKED", articleId: article.id, flags: [{ code: "PAID_CONTENT" }],
+    } });
+    expect(await blockers(prisma, article.id, { ...article, regionIds: [], communityIds: [], categoryIds: [], tagIds: [], subjectIds: [] }))
+      .toEqual(expect.arrayContaining([expect.objectContaining({ code: "PROOF_CHECK" })]));
+    expect((await proof(owner, item.id, 1, "resolve", { code: "PAID_CONTENT", reason: "छपे पेज पर सामग्री की जाँच की।" })).status).toBe(200);
+    expect(await blockers(prisma, article.id, { ...article, regionIds: [], communityIds: [], categoryIds: [], tagIds: [], subjectIds: [] })).toEqual([]);
+  });
+
+  it("compares the corrected import, keeps web edits and slugs, and retains both files as evidence", async () => {
+    const owner = await admin();
+    const old = await assembled(owner, [{ ...checkedStory, state: "VERIFIED", blocks: checkedStory.blocks!.slice(0, 2) }]);
+    const first = await post(owner, "/imports/" + old.run.id + "/drafts", { candidateIds: [old.items[0].id] });
+    expect(first.status).toBe(200);
+    const { articleId, slug } = first.body.data.drafts[0];
+    const before = await prisma.article.findUniqueOrThrow({ where: { id: articleId }, include: { workingRevision: true } });
+    const saved = await app().put("/api/articles/" + articleId + "/draft").set(owner.bearer).send({
+      expectedVersion: before.version, title: "संपादक का चुना शीर्षक", content: "<p>संपादक ने खबर की भाषा बदली।</p>",
+    });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    const current = await prisma.article.findUniqueOrThrow({ where: { id: articleId } });
+    const newFile = await prisma.editionFile.create({ data: {
+      editionId: old.file.editionId, name: "corrected.pdf", size: 101, state: "READY", pageCount: 2,
+    } });
+    const corrected = await assembled(owner, [{ ...checkedStory, state: "VERIFIED", blocks: [
+      checkedStory.blocks![0], { text: "नगर के लोगों ने जल संरक्षण पर बैठक की और नए सुझाव दिए।" },
+    ] }], "REVIEW_READY", newFile);
+    const id = corrected.items[0].id;
+    const url = "/candidates/" + id;
+    const compared = await get(owner, url + "/proof");
+    expect(compared.body.data.matches).toEqual(expect.arrayContaining([expect.objectContaining({
+      articleId, priorId: old.items[0].id,
+      original: expect.objectContaining({ title: checkedStory.title }),
+      editor: { title: "संपादक का चुना शीर्षक", text: "संपादक ने खबर की भाषा बदली।" },
+    })]));
+    expect((await post(owner, "/imports/" + corrected.run.id + "/drafts", { items: [{ id, expectedVersion: 1 }] })).status).toBe(409);
+    const change = { expectedVersion: 1, decision: "revision", articleId, articleVersion: current.version, priorId: old.items[0].id };
+    expect((await post(await operator(), url + "/reconcile", change)).status).toBe(404);
+    expect((await post(owner, url + "/reconcile", { ...change, articleVersion: current.version - 1 })).body.error.code).toBe("CONFLICT");
+    const result = await post(owner, url + "/reconcile", change);
+    expect(result.status, JSON.stringify(result.body)).toBe(200);
+    expect(result.body.data).toMatchObject({ articleId, state: "LINKED" });
+    const article = await prisma.article.findUniqueOrThrow({ where: { id: articleId }, include: { workingRevision: true, pageLinks: true } });
+    expect(article).toMatchObject({ slug, publication: "UNRELEASED", workingRevision: {
+      title: "संपादक का चुना शीर्षक", content: "<p>संपादक ने खबर की भाषा बदली।</p>", state: "DRAFT",
+    } });
+    expect(article.workingRevisionId).not.toBe(before.workingRevisionId);
+    expect(article.pageLinks.map((p) => p.editionFileId).sort()).toEqual([old.file.id, newFile.id].sort());
+    expect(await prisma.article.count()).toBe(1);
+    const undone = await proof(owner, id, result.body.data.version, "undo");
+    expect(undone.status, JSON.stringify(undone.body)).toBe(200);
+    expect(await prisma.articlePageLink.count({ where: { articleId, editionFileId: old.file.id } })).toBe(1);
+    expect(await prisma.articlePageLink.count({ where: { articleId, editionFileId: newFile.id } })).toBe(0);
+  });
+
+  it("retains replaced-file citations when the current print references are saved", async () => {
+    const owner = await admin();
+    const old = await file(owner);
+    const replacement = await prisma.editionFile.create({ data: {
+      editionId: old.editionId, name: "corrected.pdf", size: 100, state: "READY", pageCount: 1,
+    } });
+    await prisma.editionFile.update({ where: { id: old.id }, data: { state: "REPLACED" } });
+    await prisma.editionPage.create({ data: { fileId: replacement.id, pageNumber: 1, state: "READY" } });
+    const article = await prisma.article.create({ data: { title: "नगर की खबर", slug: "town-news", content: "<p>बैठक हुई।</p>" } });
+    const archived = await prisma.articlePageLink.create({ data: { articleId: article.id, editionFileId: old.id, pageNumber: 2, verified: false } });
+    const content = { ...article, regionIds: [], communityIds: [], categoryIds: [], tagIds: [], subjectIds: [] };
+    expect(await blockers(prisma, article.id, content)).toMatchObject([{ code: "UNVERIFIED_PAGE_LINK" }]);
+    const result = await app().put("/api/articles/" + article.id + "/pages").set(owner.bearer).send({
+      expectedVersion: article.version, links: [{ editionFileId: replacement.id, pageNumber: 1 }],
+    });
+    expect(result.status, JSON.stringify(result.body)).toBe(200);
+    expect(await blockers(prisma, article.id, content)).toEqual([]);
+    expect(await prisma.articlePageLink.findUnique({ where: { id: archived.id } })).toEqual(archived);
+  });
+
+  it("keeps hand-entered proof desk copy when a corrected extraction makes a new revision", async () => {
+    const owner = await admin();
+    const raw = { ...checkedStory, blocks: checkedStory.blocks!.slice(0, 2) };
+    const prior = await assembled(owner, [raw]);
+    const [first] = prior.items;
+    const title = "खबर का हाथ से लिखा शीर्षक";
+    const text = "प्रूफ़ डेस्क पर बदला गया पाठ।";
+    expect((await patch(owner, "/candidates/" + first.id, {
+      expectedVersion: 1, title, blocks: [{ id: first.blocks[1].id, text }],
+    })).status).toBe(200);
+    expect((await post(owner, "/candidates/" + first.id + "/verify", { expectedVersion: 2 })).status).toBe(200);
+    const draft = await post(owner, "/imports/" + prior.run.id + "/drafts", { candidateIds: [first.id] });
+    expect(draft.status).toBe(200);
+    const { articleId } = draft.body.data.drafts[0];
+    const article = await prisma.article.findUniqueOrThrow({ where: { id: articleId } });
+    const newFile = await prisma.editionFile.create({ data: {
+      editionId: prior.file.editionId, name: "corrected.pdf", size: 101, state: "READY", pageCount: 2,
+    } });
+    const corrected = await assembled(owner, [{ ...raw, state: "VERIFIED" }], "REVIEW_READY", newFile);
+    const result = await post(owner, "/candidates/" + corrected.items[0].id + "/reconcile", {
+      expectedVersion: 1, decision: "revision", articleId, articleVersion: article.version, priorId: first.id,
+    });
+    expect(result.status, JSON.stringify(result.body)).toBe(200);
+    expect(await prisma.article.findUnique({ where: { id: articleId } })).toMatchObject({ title, content: `<p>${text}</p>` });
+  });
+
+  it.each(["separate", "ignore", "link"] as const)("records the reconciliation decision %s", async (decision) => {
+    const owner = await admin();
+    const { items: [item], run } = await assembled(owner, [{ ...checkedStory, state: "VERIFIED", blocks: checkedStory.blocks!.slice(0, 2) }]);
+    const article = await prisma.article.create({ data: { title: checkedStory.title!, slug: "web-copy", standalone: true } });
+    expect((await get(owner, "/candidates/" + item.id + "/proof")).body.data.matches)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ articleId: article.id, original: null })]));
+    const path = "/candidates/" + item.id + (decision === "link" ? "/link" : "/reconcile");
+    const body = decision === "link" ? { expectedVersion: 1, articleId: article.id } :
+      { expectedVersion: 1, decision, reason: "दोनों खबरें देखीं।" };
+    expect((await post(await operator(), path, body)).status).toBe(404);
+    const result = await post(owner, path, body);
+    expect(result.status, JSON.stringify(result.body)).toBe(200);
+    expect(result.body.data).toMatchObject({ reconciliation: decision,
+      state: { separate: "VERIFIED", ignore: "EXCLUDED", link: "LINKED" }[decision] });
+    expect(await prisma.proofChange.count({ where: { runId: run.id } })).toBe(1);
+  });
+});

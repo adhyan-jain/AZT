@@ -5,6 +5,8 @@ import { editionAccessWhere } from "@/modules/stories/access";
 import { clock } from "@/lib/clock";
 import { Permission, UserActor } from "@/policy";
 import { approvalBlockers, approvalIsValid, candidateFile, canViewIssue, issueAssignments, issueDecision, issueNotFound, issueResource, type IssueScope } from "./model";
+import { countCandidates } from "@/modules/extraction/model";
+import { issueProofBlockers } from "@/modules/extraction/proof";
 import { fileView } from "./files";
 
 /**
@@ -98,9 +100,20 @@ function adminSummary(actor: UserActor, e: IssueScope) {
 
 export async function adminListIssues(actor: UserActor) {
   if (actor.role !== "ADMIN" && actor.grants.length === 0) throw new ApiError("FORBIDDEN");
-  const editions = await prisma.edition.findMany({ where: editionAccessWhere(actor),
-    include: { assignments: issueAssignments }, orderBy: [{ startDate: "desc" }, { id: "desc" }] });
-  return editions.map((e) => adminSummary(actor, e));
+  const editions = await prisma.edition.findMany({ relationLoadStrategy: "join", where: editionAccessWhere(actor),
+    include: {
+      assignments: issueAssignments,
+      files: { where: { state: "READY" }, orderBy: { id: "desc" }, take: 1,
+        select: { id: true, pageCount: true, importRuns: {
+          where: { state: { not: "CANCELLED" } }, orderBy: { id: "desc" }, take: 1,
+          select: { candidates: { where: { kind: "STORY" }, select: { state: true, kind: true } } },
+        } } },
+    }, orderBy: [{ startDate: "desc" }, { id: "desc" }] });
+  return editions.map(({ files: [file], ...edition }) => {
+    const stories = file?.importRuns[0]?.candidates ?? [];
+    const { drafted, needsReview } = countCandidates(stories);
+    return { ...adminSummary(actor, edition), fileId: file?.id ?? null, pageCount: file?.pageCount ?? 0, drafted, needsReview };
+  });
 }
 
 export async function adminGetIssue(actor: UserActor, id: number) {
@@ -126,7 +139,7 @@ export async function adminGetIssue(actor: UserActor, id: number) {
     fileId: file?.id ?? null,
     liveFileId: edition.publication === "LIVE" ? edition.liveFileId : null,
     pages: (file?.pages ?? []).map(({ pageNumber, state, widthPt, heightPt, printLabel }) => ({ pageNumber, state, widthPt, heightPt, printLabel })),
-    blockers: approvalBlockers(edition, file),
+    blockers: [...approvalBlockers(edition, file), ...(file?.state === "READY" ? await issueProofBlockers(prisma, file.id) : [])],
     approval: edition.approvedFileId
       ? {
           fileId: edition.approvedFileId,

@@ -1,8 +1,9 @@
+import sharp from "sharp";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import type { CandidateBlock } from "@/generated/prisma/client";
 import prisma from "@/utils/prisma";
 import { s3Bucket as Bucket, s3Client } from "@/lib/s3";
-import { issueAssignments, issueResource } from "@/modules/issues/model";
+import { issueAssignments, issueResource, keys } from "@/modules/issues/model";
 import { deleteImage, MAX_IMAGE_BYTES, newImageName, putImage, toWebp } from "@/modules/media/store";
 import { can, UserActor } from "@/policy";
 
@@ -14,7 +15,7 @@ function cropKey(runId: number, { pageNumber, bbox }: Pick<CandidateBlock, "page
 }
 
 /** A crop as a clean picture, or null if there is none or it is no good. */
-async function readCrop(key: string) {
+async function readPicture(key: string) {
   const object = await s3Client.send(new GetObjectCommand({ Bucket, Key: key })).catch((error: Error) => {
     // AWS says AccessDenied for a missing key when the login may not list the bucket.
     if (error.name === "NoSuchKey" || error.name === "AccessDenied") return null;
@@ -24,7 +25,24 @@ async function readCrop(key: string) {
   // Read even when too big, so the connection is released.
   const bytes = await object.Body.transformToByteArray();
   if (bytes.length > MAX_IMAGE_BYTES) return null;
-  return toWebp(Buffer.from(bytes)).catch(() => null);
+  return Buffer.from(bytes);
+}
+
+async function cropPreview(fileId: number, editionId: number, block: Pick<CandidateBlock, "pageNumber" | "bbox">) {
+  if (!Array.isArray(block.bbox) || block.bbox.length !== 4 || !block.bbox.every((v) => typeof v === "number" && v >= 0 && v <= 1)) return null;
+  const [x0, y0, x1, y1] = block.bbox as number[];
+  if (x0 >= x1 || y0 >= y1) return null;
+  const preview = await readPicture(keys.page(editionId, fileId, block.pageNumber, "preview"));
+  if (!preview) return null;
+  try {
+    const image = sharp(preview);
+    const { width, height } = await image.metadata();
+    const left = Math.floor(x0 * width);
+    const top = Math.floor(y0 * height);
+    return await image.extract({ left, top, width: Math.ceil(x1 * width) - left, height: Math.ceil(y1 * height) - top }).toBuffer();
+  } catch {
+    return null;
+  }
 }
 
 export async function discardPhotos(names: string[]) {
@@ -39,17 +57,17 @@ export async function discardPhotos(names: string[]) {
  * before the transaction. Returns block id to media name; the caller discards
  * what it does not attach. Refusals are left to the command to report.
  */
-export async function copyPhotos(actor: UserActor, runId: number, candidateIds: number[]) {
+export async function copyPhotos(actor: UserActor, runId: number, candidateIds: number[], clean = false) {
   const copies = new Map<number, string>();
   const run = await prisma.importRun.findUnique({
     where: { id: runId },
-    select: { editionFile: { select: { edition: { include: { assignments: issueAssignments } } } } },
+    select: { editionFileId: true, editionFile: { select: { edition: { include: { assignments: issueAssignments } } } } },
   });
   if (!run || !can(actor, "draft.prepare", issueResource(run.editionFile.edition)).allowed) return copies;
 
   const candidates = await prisma.candidate.findMany({
-    where: { runId, id: { in: candidateIds }, kind: "STORY", state: { in: ["VERIFIED", "DRAFT_CREATED", "LINKED"] } },
-    select: { articleId: true, blocks: { where: { role: "IMAGE" }, orderBy: [{ order: "asc" }, { id: "asc" }] } },
+    where: { runId, id: { in: candidateIds }, kind: "STORY", state: { in: [...(clean ? ["NEEDS_REVIEW" as const] : []), "VERIFIED", "DRAFT_CREATED", "LINKED"] } },
+    select: { articleId: true, blocks: { where: { role: "IMAGE", detached: false }, orderBy: [{ order: "asc" }, { id: "asc" }] } },
   });
   const drafted = await prisma.article.findMany({
     where: { id: { in: candidates.flatMap((c) => c.articleId ?? []) } },
@@ -60,7 +78,9 @@ export async function copyPhotos(actor: UserActor, runId: number, candidateIds: 
   try {
     for (const block of blocks) {
       const key = cropKey(runId, block);
-      const webp = key && (await readCrop(key));
+      const bytes = key && await readPicture(key);
+      const crop = bytes || await cropPreview(run.editionFileId, run.editionFile.edition.id, block);
+      const webp = crop && await toWebp(crop).catch(() => null);
       if (!webp) continue;
       const name = newImageName();
       // Recorded first: a write that fails may still have stored the object.

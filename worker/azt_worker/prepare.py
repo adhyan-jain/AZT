@@ -11,8 +11,10 @@ import os
 import re
 import time
 import unicodedata
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import timedelta, timezone
+from dataclasses import replace
+from multiprocessing import get_context
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as raw
@@ -121,8 +123,8 @@ def _prepare(ctx, file_id: int) -> None:
                    "updatedAt" = now() WHERE id = :id''', n=checked.page_count, id=file_id,
                 hash=sha, size=checked.size_bytes, evidence=json.dumps(evidence, ensure_ascii=False) if evidence else None)
 
-    checkpoints = {n: (state, quality, text) for n, state, quality, text in ctx.con.run(
-        'SELECT "pageNumber", state, "textQuality", "textContent" FROM "EditionPage" WHERE "fileId" = :id', id=file_id)}
+    checkpoints = {n: (state, quality) for n, state, quality in ctx.con.run(
+        'SELECT "pageNumber", state, "textQuality" FROM "EditionPage" WHERE "fileId" = :id', id=file_id)}
     infos = {p.page: p for p in checked.pages}
     failed: list[dict] = []
     ready = []
@@ -149,24 +151,19 @@ def _prepare(ctx, file_id: int) -> None:
     log.info("job %s: previews for %d/%d pages after %.1f s",
              ctx.job["id"], len(ready), checked.page_count, time.monotonic() - started)
 
-    for n in ready:
-        ctx.check()
-        if n in checkpoints and checkpoints[n][1]:
-            if checkpoints[n][1] == "NONE":
+    pending = [n for n in ready if not checkpoints.get(n, (None, None))[1]]
+    failed.extend(issue("TEXT_NOT_READ", "warning", n) for n in ready
+                  if checkpoints.get(n, (None, None))[1] == "NONE")
+    with closing(_read_pages(ctx, file_id, path, pending, sha)) as results:
+        for n, (text, quality, label, error) in results:
+            if quality == "NONE":
                 failed.append(issue("TEXT_NOT_READ", "warning", n))
-            continue
-        try:
-            result = extract_page(path, n, config=ctx.extraction, cache_dir=ctx.settings.cache_dir, source_sha256=sha)
-            text, quality = page_text(result)
+                if error:
+                    log.warning("job %s: page %d text failed: %s", ctx.job["id"], n, error)
             if not infos[n].print_label:
-                infos[n].print_label = _print_label(result)
-        except Exception as e:
-            if _is_ours(e):
-                raise
-            log.warning("job %s: page %d text failed: %s", ctx.job["id"], n, getattr(e, "code", type(e).__name__))
-            failed.append(issue("TEXT_NOT_READ", "warning", n))
-            text, quality = None, "NONE"
-        _save_page(ctx, file_id, n, infos[n], text, quality)
+                infos[n].print_label = label
+            _save_page(ctx, file_id, n, infos[n], text, quality)
+    failed.sort(key=lambda item: (item["code"] == "TEXT_NOT_READ", item.get("page", 0)))
     log.info("job %s: text after %.1f s", ctx.job["id"], time.monotonic() - started)
 
     ctx.check()
@@ -186,6 +183,48 @@ def _prepare(ctx, file_id: int) -> None:
     ctx.storage.upload_pdf(f"{prefix}/public.pdf", public_path)
     _finish(ctx, file_id, "READY", found, creator=row["createdById"],
             pages=checked.page_count, public_hash=sha256_file(public_path))
+
+
+def _read_page(path, n, config, cache_dir, sha):
+    try:
+        result = extract_page(path, n, config=config, cache_dir=cache_dir, source_sha256=sha)
+        return (*page_text(result), _print_label(result), None)
+    except Exception as error:
+        if _is_ours(error):
+            raise RuntimeError(getattr(error, "code", type(error).__name__)) from None
+        return None, "NONE", None, getattr(error, "code", type(error).__name__)
+
+
+def _read_pages(ctx, file_id, path, pages, sha):
+    workers = min(len(pages), max(1, min(ctx.extraction.ocr_workers, 2)))
+    if workers <= 1:
+        for n in pages:
+            ctx.check()
+            yield n, _read_page(path, n, ctx.extraction, ctx.settings.cache_dir, sha)
+        return
+    config = replace(ctx.extraction, ocr_workers=1)
+    # PDFium is not thread-safe. Each process owns just one page at a time.
+    with get_context("spawn").Pool(workers) as pool:
+        waiting = iter(pages)
+        active = {}
+
+        def submit(n):
+            active[n] = pool.apply_async(_read_page, (path, n, config, ctx.settings.cache_dir, sha))
+
+        for _ in range(workers):
+            submit(next(waiting))
+        while active:
+            ctx.check()
+            if not one(ctx.con, """SELECT 1 FROM "EditionFile" WHERE id = :id AND state = 'CHECKING'""", id=file_id):
+                raise _Abandoned
+            finished = [n for n, result in active.items() if result.ready()]
+            for n in finished:
+                yield n, active.pop(n).get()
+                following = next(waiting, None)
+                if following is not None:
+                    submit(following)
+            if not finished:
+                time.sleep(0.25)
 
 
 def _print_label(result):
@@ -268,7 +307,7 @@ def _as_issue(found, severity: str, duplicate_groups=()) -> dict:
 def _writing(ctx, file_id):
     """ctx.write(), but only while the file is still being checked."""
     with ctx.write() as con:
-        if not con.run('SELECT 1 FROM "EditionFile" WHERE id = :id AND state = \'CHECKING\'', id=file_id):
+        if not con.run("""SELECT 1 FROM "EditionFile" WHERE id = :id AND state = 'CHECKING' FOR UPDATE""", id=file_id):
             raise _Abandoned
         yield con
 
@@ -295,7 +334,7 @@ def _finish(ctx, file_id: int, state: str, issues: list[dict], *,
         if state == "NEEDS_EXPORT":
             con.run('''INSERT INTO "ImportRun" ("editionFileId", "createdById", state, "updatedAt")
                        VALUES (:id, :creator, 'NEEDS_EXPORT', now())''', id=file_id, creator=creator)
-        elif state == "READY" and creator is not None:
+        elif state == "READY":
             _queue_import(con, file_id, creator, pages)
         elif state == "REJECTED":
             con.run('''UPDATE "ImportRun" SET state = 'NEEDS_EXPORT', "updatedAt" = now()
@@ -306,6 +345,9 @@ def _finish(ctx, file_id: int, state: str, issues: list[dict], *,
 
 
 def _queue_import(con, file_id, creator, pages):
+    # _finish holds the file row lock, including across a retry of preparation.
+    if one(con, 'SELECT id FROM "ImportRun" WHERE "editionFileId" = :id LIMIT 1', id=file_id):
+        return
     archive = one(con, 'SELECT "exportForId" FROM "EditionFile" WHERE id = :id', id=file_id)["exportForId"]
     if archive:
         run = one(con, '''UPDATE "ImportRun" SET "editionFileId" = :id, state = 'QUEUED', "updatedAt" = now()

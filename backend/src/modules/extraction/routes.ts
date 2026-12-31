@@ -35,6 +35,11 @@ importsRouter.post("/:id/stories", limitRequests("import-manual-story", 30),
 
 export const candidatesRouter = Router();
 candidatesRouter.use(authenticate, requireStaff, noStore);
+candidatesRouter.get("/:id/proof", limitRequests("candidate-proof-read", 180), send((req) => queries.getProof(actor(req), id(req))));
+candidatesRouter.post("/:id/proof", limitRequests("candidate-proof", 120),
+  send((req) => commands.proofAction(req.auth!, id(req), req.body, commandContext(req))));
+candidatesRouter.post("/:id/reconcile", limitRequests("candidate-reconcile", 30),
+  send((req) => commands.reconcileCandidate(req.auth!, id(req), req.body, commandContext(req))));
 candidatesRouter.post("/merge", send((req) => commands.mergeCandidates(req.auth!, req.body, commandContext(req))));
 candidatesRouter.patch("/:id", send((req) => commands.patchCandidate(req.auth!, id(req), req.body, commandContext(req))));
 candidatesRouter.post("/:id/link", limitRequests("candidate-link-story", 30),

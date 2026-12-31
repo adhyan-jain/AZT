@@ -21,6 +21,7 @@ HANDLERS = {
     "edition.prepare": prepare.handle,
     "import.page": imports.import_page,
     "import.assemble": imports.assemble,
+    "proof.ocr": imports.proof_ocr,
     "operations.cache.prune": maintenance.prune,
 }
 HEARTBEAT_SECONDS = 30.0

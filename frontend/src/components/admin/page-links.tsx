@@ -23,7 +23,8 @@ export default function PageLinks({ articleId, links, save: write }: { articleId
   }, []);
 
   async function save(next: PageLink[]) {
-    await write(`/api/articles/${articleId}/pages`, { links: next.map(({ editionFileId, pageNumber, regions }) => ({ editionFileId, pageNumber, regions })) });
+    await write(`/api/articles/${articleId}/pages`, { links: next.filter((link) => !link.archived)
+      .map(({ editionFileId, pageNumber, regions }) => ({ editionFileId, pageNumber, regions })) });
     setPage("");
   }
 
@@ -53,10 +54,10 @@ export default function PageLinks({ articleId, links, save: write }: { articleId
       <legend className="font-bold">छपे पन्ने</legend>
       {links.map((l, i) => (
         <p key={`${l.editionFileId}-${l.pageNumber}`} className="flex items-center gap-3">
-          पृष्ठ {l.pageNumber}
-          <Button variant="text" disabled={busy} aria-label={`पृष्ठ ${l.pageNumber} का जोड़ हटाएँ`} onClick={() => run(() => save(links.filter((_, n) => n !== i)))}>
+          पेज {l.pageNumber}
+          {l.archived ? <span>पुरानी फ़ाइल का पेज</span> : <Button variant="text" disabled={busy} aria-label={`पेज ${l.pageNumber} का जोड़ हटाएँ`} onClick={() => run(() => save(links.filter((_, n) => n !== i)))}>
             हटाएँ
-          </Button>
+          </Button>}
         </p>
       ))}
       <div className="grid items-end gap-3 sm:grid-cols-[2fr_1fr_auto]">

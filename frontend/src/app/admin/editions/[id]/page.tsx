@@ -11,12 +11,12 @@ import FileUpload from "@/components/admin/file-upload";
 import { ErrorState, LoadingState, NoAccess, Notice, PageHeader } from "@/components/admin/page-parts";
 import { Button, buttonClass } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/chip";
-import { Checkbox, Field, Input } from "@/components/ui/fields";
+import { Checkbox, Field, Input, Select } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/toast";
 import { api, errorMessage, errorStatus } from "@/lib/api";
 import { issueRange } from "@/lib/issues";
 import { allows } from "@/lib/workflow";
-import type { AdminEdition, Id } from "@/types/api";
+import type { AdminEdition, EditionFile, Id } from "@/types/api";
 
 const publication = { UNRELEASED: ["draft", "अप्रकाशित"], LIVE: ["published", "वेबसाइट पर है"], WITHDRAWN: ["withdrawn", "हटाया गया"] } as const;
 
@@ -30,6 +30,8 @@ export default function AdminEditionPage() {
   const [cleared, setCleared] = useState<Id | null>(null);
   const [busy, setBusy] = useState(false);
   const [textPage, setTextPage] = useState<{ fileId: Id; page: number } | null>(null);
+  const [preparing, setPreparing] = useState<EditionFile | null>(null);
+  const [cover, setCover] = useState<string>();
   const [ask, setAsk] = useState<Ask | null>(null);
 
   const load = useCallback(
@@ -52,6 +54,13 @@ export default function AdminEditionPage() {
     void load();
   }, [load]);
 
+  const preparingId = preparing?.state === "CHECKING" ? preparing.id : edition?.files?.find((file) => file.state === "CHECKING")?.id;
+  useEffect(() => {
+    if (preparingId == null) return;
+    const timer = setInterval(load, 4000);
+    return () => clearInterval(timer);
+  }, [preparingId, load]);
+
   if (!edition && forbidden) return <NoAccess />;
   if (!edition) return error ? <ErrorState message={error} onRetry={load} /> : <LoadingState />;
 
@@ -66,6 +75,8 @@ export default function AdminEditionPage() {
   const upload = waiting ? recent.find((f) => f.exportForId === waiting.id) ?? waiting :
     recent.find((f) => f.state !== "ARCHIVED");
   const target = edition.files?.find((f) => f.id === fileId);
+  const preparingFile = edition.files?.find((file) => file.id === preparing?.id);
+  const checking = target?.state === "CHECKING" ? target : !preparingFile && preparing?.state === "CHECKING" ? preparing : undefined;
   const ready = target?.state === "READY" ? target : undefined;
   const assets = `/api/edition-files/${fileId}`;
   const can = (a: string) => allows(edition.allowedActions, a);
@@ -74,6 +85,11 @@ export default function AdminEditionPage() {
   /** There is something readers have not been given yet. */
   const pending = !live || isNew;
   const [chip, chipText] = publication[edition.publication];
+  const uploadForm = <FileUpload editionId={edition.id} current={upload} exportForId={waiting?.id} onDone={load} onChecking={setPreparing} />;
+  const publishing = approved || (live && !isNew);
+  const abovePages = target?.id === fileId && edition.pages?.some((p) => p.state === "READY");
+  const coverOptions = (edition.pages ?? []).filter((p) => p.state === "READY")
+    .map((p) => ({ value: String(p.pageNumber), label: "पेज " + p.pageNumber }));
 
   async function run(work: () => Promise<unknown>, done: string) {
     setBusy(true);
@@ -100,12 +116,19 @@ export default function AdminEditionPage() {
 
       <div className="flex max-w-4xl flex-col gap-6">
         {error && <Notice tone="error">{error}</Notice>}
-        {can("file.manage") && (
-          <>
-            {live && <h2 className="font-heading text-section">Replace with a New PDF</h2>}
-            <FileUpload key={upload?.id ?? "new"} editionId={edition.id} current={upload} exportForId={waiting?.id} onDone={load} />
-          </>
-        )}
+        {checking ? <p role="status" className="font-bold">
+          पन्ने{checking.pageCount ? " · " + checking.pageCount + " में से " + (checking.pagesRead ?? 0) + " पन्ने पढ़े गए।" : " · पेज तैयार हो रहे हैं।"}
+          {abovePages && <a href="#pages" className={buttonClass("link")}>पेज देखें</a>}
+        </p> : ready && !publishing ? <ExtractionRuns key={ready.id} fileId={ready.id} actions={edition.allowedActions} reasons={edition.deniedActions} onSettled={load} /> :
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-bold">{publishing ? "प्रकाशन" : "अपलोड"}</p>
+            {pending && publishing && can("publication.publish") && <a href="#issue-publication" className={buttonClass("link")}>प्रकाशन पर जाएँ</a>}
+          </div>}
+        {can("file.manage") && <details open={!ready || !!checking}>
+          <summary className="min-h-11 cursor-pointer focus-visible:outline">{ready && !checking ? "नई फ़ाइल और दूसरे विकल्प" : "फ़ाइल अपलोड"}</summary>
+          {uploadForm}
+          {ready && publishing && <ExtractionRuns key={ready.id} fileId={ready.id} actions={edition.allowedActions} reasons={edition.deniedActions} />}
+        </details>}
         {isNew && (
           <Notice tone="warning">
             <p className="font-bold">नई फ़ाइल, अभी प्रकाशित नहीं</p>
@@ -113,11 +136,9 @@ export default function AdminEditionPage() {
           </Notice>
         )}
 
-        {ready && <ExtractionRuns key={ready.id} fileId={ready.id} actions={edition.allowedActions} reasons={edition.deniedActions} />}
-
         {!!edition.pages?.length && (
-          <section aria-labelledby="pages">
-            <h2 id="pages" className="mb-2 font-heading text-section">
+          <section id="pages" aria-labelledby="pages-title">
+            <h2 id="pages-title" className="mb-2 font-heading text-section">
               Pages and Cover
             </h2>
             {ready && can("file.manage") && (
@@ -142,6 +163,13 @@ export default function AdminEditionPage() {
                 </form>
               </details>
             )}
+            {ready && can("file.manage") && pending && coverOptions.length > 0 && <form className="mb-3 flex flex-wrap items-end gap-2" onSubmit={(event) => {
+              event.preventDefault();
+              void run(() => api.post("/api/editions/" + edition.id + "/cover", { pageNumber: Number(cover), expectedVersion: edition.version }), "मुखपृष्ठ बदल दिया।");
+            }}>
+              <Field label="मुखपृष्ठ">{(props) => <Select {...props} value={cover ?? String(edition.coverPage ?? 1)} onValueChange={setCover} options={coverOptions} />}</Field>
+              <Button type="submit" variant="secondary" disabled={cover == null || Number(cover) === (edition.coverPage ?? 1)} busy={busy}>मुखपृष्ठ बदलें</Button>
+            </form>}
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
               {edition.pages.map((p) => {
                 const isCover = p.pageNumber === (edition.coverPage ?? 1);
@@ -166,21 +194,7 @@ export default function AdminEditionPage() {
                       पृष्ठ {p.pageNumber}
                       {p.state === "FAILED" && " (नहीं बना)"}
                     </span>
-                    {isCover ? (
-                      <span className="text-meta font-bold text-newspaper-red">मुखपृष्ठ</span>
-                    ) : (
-                      can("file.manage") &&
-                      pending && (
-                        <Button
-                          variant="secondary"
-                          disabled={busy}
-                          aria-label={`पृष्ठ ${p.pageNumber} को मुखपृष्ठ बनाएँ`}
-                          onClick={() => run(() => api.post(`/api/editions/${edition.id}/cover`, { pageNumber: p.pageNumber, expectedVersion: edition.version }), "मुखपृष्ठ बदल दिया")}
-                        >
-                          मुखपृष्ठ बनाएँ
-                        </Button>
-                      )
-                    )}
+                    {isCover && <span className="text-meta font-bold text-newspaper-red">मुखपृष्ठ</span>}
                     {ready && p.state === "READY" && can("approval.grant") && <Button variant="text" onClick={() => setTextPage({ fileId: ready.id, page: p.pageNumber })}>
                       पाठ जाँचें
                     </Button>}
@@ -244,7 +258,7 @@ export default function AdminEditionPage() {
           </section>
         )}
 
-        <div className="flex flex-wrap gap-3">
+        <div id="issue-publication" className="flex flex-wrap gap-3">
           {pending && approved && can("publication.publish") && (!live || can("publication.correct")) && (
             <Button
               busy={busy}

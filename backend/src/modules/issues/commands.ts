@@ -1,3 +1,4 @@
+import { issueProofBlockers } from "@/modules/extraction/proof";
 import { countMetric } from "@/modules/analytics/commands";
 import { settings } from "@/modules/operations/settings";
 import { CommandContext, runCommand, Tx } from "@/lib/command";
@@ -163,7 +164,7 @@ export function approveIssue(session: SessionInfo, id: number, body: unknown, ct
       include: { pages: true },
     });
     if (!file) throw new ApiError("NOT_FOUND", "File not found on this issue", "इस अंक में यह फ़ाइल नहीं है");
-    const blockers = approvalBlockers(edition, file);
+    const blockers = [...approvalBlockers(edition, file), ...await issueProofBlockers(tx, file.id)];
     if (blockers.length) throw new ApiError("BLOCKED", undefined, undefined, blockers);
     if (file.sha256 !== input.sha256) {
       throw new ApiError("CONFLICT", "That is not the file you looked at", "यह वही फ़ाइल नहीं है जो आपने देखी थी");
@@ -215,6 +216,8 @@ export function releaseIssue(session: SessionInfo, id: number, body: unknown, ct
 
     const previous = edition.liveFileId;
     const fileId = edition.approvedFileId!;
+    const blockers = await issueProofBlockers(tx, fileId);
+    if (blockers.length) throw new ApiError("BLOCKED", undefined, undefined, blockers);
     if (previous && previous !== fileId) {
       await tx.editionFile.updateMany({ where: { id: previous, state: "READY" }, data: { state: "REPLACED" } });
       // Page numbers and boxes may no longer match the new file.

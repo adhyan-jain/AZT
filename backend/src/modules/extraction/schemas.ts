@@ -16,7 +16,7 @@ const optionalLine = (max: number) =>
     .nullable()
     .optional();
 
-export const attachStoryInput = z.strictObject({ expectedVersion, articleId: id });
+export const attachStoryInput = z.strictObject({ expectedVersion, articleId: id, articleVersion: expectedVersion.optional() });
 export const manualStoryInput = z.strictObject({
   pageNumber: id,
   title: nfc(300).refine((s) => !!s.trim(), "शीर्षक लिखें।"),
@@ -51,4 +51,29 @@ export const mergeInput = z.strictObject({
 });
 export const verifyInput = z.strictObject({ expectedVersion });
 export const reasonInput = z.strictObject({ expectedVersion, reason });
-export const draftsInput = z.strictObject({ candidateIds: z.array(id).min(1).max(100) });
+export const draftsInput = z.union([
+  z.strictObject({ candidateIds: z.array(id).min(1).max(100) }),
+  z.strictObject({ items: z.array(z.strictObject({ id, expectedVersion })).min(1).max(1000)
+    .refine((items) => new Set(items.map((item) => item.id)).size === items.length, "एक ही खबर दो बार चुनी गई है।") }),
+]);
+
+const bbox = z.tuple([0, 1, 2, 3].map(() => z.number().min(0).max(1)) as [
+  z.ZodNumber, z.ZodNumber, z.ZodNumber, z.ZodNumber,
+]).refine(([x0, y0, x1, y1]) => x1 - x0 >= 0.001 && y1 - y0 >= 0.001, "बॉक्स की चौड़ाई और ऊँचाई बढ़ाएँ।");
+const boxCoordinate = z.number().min(0).max(1);
+export const proofInput = z.discriminatedUnion("action", [
+  z.strictObject({ expectedVersion, action: z.literal("draw"), pageNumber: id, bbox }),
+  z.strictObject({ expectedVersion, action: z.enum(["box", "crop"]), blockId: id, bbox }),
+  z.strictObject({ expectedVersion, action: z.literal("detach"), blockId: id }),
+  z.strictObject({ expectedVersion, action: z.literal("relink"), blockId: id, targetId: id, targetVersion: expectedVersion }),
+  z.strictObject({ expectedVersion, action: z.enum(["ad", "story", "restore", "undo"]), reason: reason.optional() }),
+  z.strictObject({ expectedVersion, action: z.literal("resolve"), code: z.string().max(100), reason }),
+  z.strictObject({ expectedVersion, action: z.literal("ocr"), blockId: id }),
+  z.strictObject({ expectedVersion, action: z.literal("apply-ocr"), blockId: id, jobId: id }),
+]);
+export const ocrResult = z.object({ text: nfc(20_000), confidence: boxCoordinate });
+
+export const reconcileInput = z.discriminatedUnion("decision", [
+  z.strictObject({ expectedVersion, decision: z.enum(["separate", "ignore"]), reason }),
+  z.strictObject({ expectedVersion, decision: z.literal("revision"), articleId: id, articleVersion: expectedVersion, priorId: id.optional() }),
+]);

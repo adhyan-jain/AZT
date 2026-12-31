@@ -8,6 +8,7 @@ import { REVISION_TRANSITIONS } from "@/lib/machines/story";
 import { assertTransition } from "@/lib/machines/transition";
 import { cancel } from "@/jobs/queue";
 import { countMetric } from "@/modules/analytics/commands";
+import { storyProofBlockers } from "@/modules/extraction/proof";
 import { settings } from "@/modules/operations/settings";
 import { can, Resource, UserActor } from "@/policy";
 
@@ -166,9 +167,14 @@ export async function blockers(db: Tx, articleId: number, revision: Content & { 
   if (missingAlt(revision)) {
     found.push(blocker("MISSING_ALT", "Describe every picture (alt text)", "हर तस्वीर का विवरण लिखें"));
   }
-  if (await db.articlePageLink.count({ where: { articleId, verified: false } })) {
+  const citations = await db.articlePageLink.findMany({ where: { articleId }, select: {
+    verified: true, editionFile: { select: { state: true, editionId: true } },
+  } });
+  const covered = new Set(citations.filter((link) => link.verified && link.editionFile.state === "READY").map((link) => link.editionFile.editionId));
+  if (citations.some(({ verified, editionFile }) => !verified && (editionFile.state !== "REPLACED" || !covered.has(editionFile.editionId)))) {
     found.push(blocker("UNVERIFIED_PAGE_LINK", "Check the printed page links again", "छपे पन्नों के जोड़ दोबारा जाँचें"));
   }
+  found.push(...await storyProofBlockers(db, articleId));
   const suggestions = await db.revisionAnnotation.count({
     where: { revision: { articleId }, kind: "SUGGESTION", state: "OPEN", blocking: true },
   });

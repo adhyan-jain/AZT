@@ -15,8 +15,8 @@ import type { AllowedActions, Id, RunListItem } from "@/types/api";
 
 
 /** Extraction runs of one READY file: start, watch, cancel, retry, open the proof desk. */
-export default function ExtractionRuns({ fileId, actions, reasons }: {
-  fileId: Id; actions?: AllowedActions; reasons?: Record<string, string>;
+export default function ExtractionRuns({ fileId, actions, reasons, onSettled }: {
+  fileId: Id; actions?: AllowedActions; reasons?: Record<string, string>; onSettled?: () => void;
 }) {
   const toast = useToast();
   const [runs, setRuns] = useState<RunListItem[] | null>(null);
@@ -63,16 +63,31 @@ export default function ExtractionRuns({ fileId, actions, reasons }: {
 
   const open = runs?.some((r) => isActive(r.state) || ["PARTIAL", "PAUSED", "BLOCKED", "PREFLIGHT", "NEEDS_EXPORT"].includes(r.state));
 
+  const latest = runs?.[0];
+  const runId = latest?.id;
+  const state = latest?.state;
+  useEffect(() => {
+    if (state && !isActive(state) && state !== "PREFLIGHT") onSettled?.();
+  }, [runId, state, onSettled]);
+  const checking = latest && ["REVIEW_READY", "PARTIAL", "COMPLETED"].includes(latest.state);
+  const step = checking ? "जाँच" : "खबरें निकालना";
+  const next = latest?.stories ? latest.stories + " खबरें जाँचें" : "प्रूफ़ डेस्क खोलें";
   return (
-    <section aria-labelledby="extraction" className="flex flex-col gap-3 border-t-2 border-charcoal pt-3">
-      <h2 id="extraction" className="font-heading text-section">
-        Splitting into Stories
-      </h2>
-      {!runner && <p className="text-muted">आपको पेज पढ़ने का काम शुरू करने की अनुमति नहीं है। {reasons?.["extraction.run"]}</p>}
-      {runner && !prover && <p className="text-muted">प्रूफ़ डेस्क की अनुमति नहीं है। {reasons?.["proof.work"]}</p>}
+    <section aria-label="खबरें निकालना" className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+        <p className="font-bold">{step}</p>
+        {latest && isActive(latest.state) && <span>{latest.pageCount} में से {latest.pagesDone} पेज पढ़े गए।</span>}
+        {checking && prover && <Link href={"/admin/imports/" + latest.id} className={buttonClass()}>{next}</Link>}
+        {latest?.state === "PAUSED" && runner && <Button busy={busy} onClick={() => act("/api/imports/" + latest.id + "/resume", "काम फिर कतार में है।")}>आगे बढ़ाएँ</Button>}
+        {latest?.state === "FAILED" && runner && <Button busy={busy} onClick={() => act("/api/imports/" + latest.id + "/retry", "पेज फिर कतार में हैं।")}>पेज फिर पढ़ें</Button>}
+        {latest?.state === "BLOCKED" && <span>काम अटका है।</span>}
+        {runs?.length === 0 && <span>अभी खबरें निकालने का काम नहीं मिला।</span>}
+        {!prover && checking && <span>{reasons?.["proof.work"] || "प्रूफ़ डेस्क की अनुमति नहीं है।"}</span>}
+      </div>
       {error && <Notice tone="error">{error}</Notice>}
       {visible && !runs && !error && <LoadingState rows={2} />}
-      {runs?.length === 0 && <p className="text-muted">इस फ़ाइल के पेज अभी नहीं पढ़े गए हैं।</p>}
+      {visible && runs && <details>
+        <summary className="min-h-11 cursor-pointer focus-visible:outline">और विकल्प</summary>
       <ul className="flex flex-col gap-3">
         {runs?.map((r) => {
           const [chip, label] = runStates[r.state];
@@ -143,9 +158,10 @@ export default function ExtractionRuns({ fileId, actions, reasons }: {
       </ul>
       {runner && runs && !open && (
         <Button className="self-start" variant="secondary" busy={busy} onClick={() => act(`/api/edition-files/${fileId}/imports`, "पेज पढ़ने का काम कतार में है।")}>
-          पेज पढ़ना शुरू करें
+          फिर से निकालें
         </Button>
       )}
+      </details>}
       <ActionDialog ask={ask} onClose={() => setAsk(null)} />
     </section>
   );

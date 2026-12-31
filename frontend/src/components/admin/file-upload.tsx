@@ -19,8 +19,8 @@ export const handOver = (files: File[], metadata?: IntakeMetadata) => {
   handedOver = { files, metadata };
 };
 
-export default function FileUpload({ editionId, current, exportForId, onDone }: {
-  editionId: Id; current?: EditionFile; exportForId?: Id; onDone: () => void;
+export default function FileUpload({ editionId, current, exportForId, onDone, onChecking }: {
+  editionId: Id; current?: EditionFile; exportForId?: Id; onDone: () => void; onChecking?: (file: EditionFile) => void;
 }) {
   const [phase, setPhase] = useState<Phase>(current?.state === "CHECKING" ? "checking" : current?.state === "REJECTED" ? "rejected" :
     current?.state === "INTERRUPTED" ? "paused" : current?.state === "READY" ? "ready" : "idle");
@@ -42,6 +42,7 @@ export default function FileUpload({ editionId, current, exportForId, onDone }: 
         setIssues(data.issues ?? []);
         setScan(data.scanStatus);
         setDone(data.progress ?? 0);
+        onChecking?.(data);
         if (data.state === "READY" || data.state === "NEEDS_EXPORT" || data.state === "ARCHIVED") return data;
         if (data.state === "REJECTED") {
           setPhase("rejected");
@@ -52,7 +53,7 @@ export default function FileUpload({ editionId, current, exportForId, onDone }: 
         signal.throwIfAborted();
       }
     },
-    [],
+    [onChecking],
   );
 
   const run = useCallback(
@@ -246,7 +247,7 @@ export default function FileUpload({ editionId, current, exportForId, onDone }: 
         if (!busy && phase !== "checking") select(Array.from(e.dataTransfer.files));
       }}>
       {exportForId && <Notice tone="info">Quark फ़ाइल सुरक्षित है। ख़बरें निकालने के लिए QuarkXPress में File &gt; Export &gt; Layout as PDF चुनें। सभी पन्नों की PDF यहाँ डालें।</Notice>}
-      {label && (
+      {label && !(onChecking && phase === "checking") && (
         <>
           <p role="status" className="font-bold">
             {label}

@@ -1,4 +1,4 @@
-import type { Candidate, CandidateBlock, CandidateState, Prisma } from "@/generated/prisma/client";
+import { Prisma, type Candidate, type CandidateBlock, type CandidateState } from "@/generated/prisma/client";
 import { clock } from "@/lib/clock";
 import { CommandContext, runCommand, Tx, writeAudit } from "@/lib/command";
 import { ApiError } from "@/lib/errors";
@@ -6,14 +6,14 @@ import { CANDIDATE_TRANSITIONS, RUN_TRANSITIONS } from "@/lib/machines/import";
 import { assertTransition } from "@/lib/machines/transition";
 import { enqueue } from "@/jobs/queue";
 import { assertVersion, authorizeIssue, fileNotFound, issueAssignments, needIssue } from "@/modules/issues/model";
-import { sha256 } from "@/lib/crypto";
+
 import type { SessionInfo } from "@/modules/auth/session";
 import { imageUrl } from "@/modules/media/store";
 import { reserveExtraction } from "@/modules/operations/settings";
-import { need as needStory, newArticle } from "@/modules/stories/commands";
+import { need as needStory, newArticle, writeDraft } from "@/modules/stories/commands";
 import { storyAccessWhere } from "@/modules/stories/access";
-import { contentOf, lockArticle, storyNotFound, storyViewDecision } from "@/modules/stories/model";
-import type { Permission, UserActor } from "@/policy";
+import { contentOf, lockArticle, storyNotFound, storyResource } from "@/modules/stories/model";
+import { can, type Permission, type UserActor } from "@/policy";
 import {
   ACTIVE_RUN,
   assembleJob,
@@ -29,6 +29,9 @@ import {
 } from "./model";
 import { copyPhotos, discardPhotos } from "./photos";
 import * as schemas from "./schemas";
+import { assertCriticalCleared, cleanReasons, currentItem, flagsOf, json, needsReprintDecision, proofFlags, resolutionsOf } from "./proof";
+import { latestChange, recordChange, restoreChange, touch, type ProofEffect } from "./history";
+import { comparisonPool, sourceKey, visibleStory } from "./reconciliation";
 
 const audit = (resourceType: string, action: string, id: number, extra: { reason?: string; diff?: object } = {}) => ({
   action,
@@ -58,10 +61,10 @@ async function authorizeRun(tx: Tx, session: SessionInfo, id: number, permission
   return authorizeFile(tx, session, run.editionFileId, permission, notFound);
 }
 
-async function authorizeCandidate(tx: Tx, session: SessionInfo, id: number) {
+async function authorizeCandidate(tx: Tx, session: SessionInfo, id: number, permission: Permission = "proof.work") {
   const candidate = await tx.candidate.findUnique({ where: { id }, select: { runId: true } });
   if (!candidate) throw candidateNotFound();
-  return authorizeRun(tx, session, candidate.runId, "proof.work", candidateNotFound);
+  return authorizeRun(tx, session, candidate.runId, permission, candidateNotFound);
 }
 
 const blocked = (message: string, messageHi: string, details?: unknown) =>
@@ -233,6 +236,7 @@ export function manualStory(session: SessionInfo, id: number, body: unknown, ctx
       },
       include: withBlocks,
     });
+    await recordChange(tx, run.id, "import.manualStory", [], [created.id]);
     return { result: presentCandidate(created), audit: candidateAudit("import.manualStory", created.id, { diff: { runId: id, pageNumber: input.pageNumber } }) };
   });
 }
@@ -256,10 +260,10 @@ async function load(tx: Tx, runId: number, id: number, expectedVersion: number):
   return candidate;
 }
 
-const touch = () => ({ touchedAt: clock.now(), version: { increment: 1 } });
-
-async function present(tx: Tx, id: number) {
-  return presentCandidate(await tx.candidate.findUniqueOrThrow({ where: { id }, include: withBlocks }));
+async function present(tx: Tx, id: number, actor?: UserActor) {
+  const row = await tx.candidate.findUniqueOrThrow({ where: { id }, include: withBlocks });
+  if (actor && row.articleId && !await tx.article.count({ where: visibleStory(actor, [row.articleId]) })) row.articleId = null;
+  return presentCandidate(row);
 }
 
 /** One change to one candidate: lock, version check, the work, audit row. */
@@ -276,6 +280,7 @@ function candidateCommand(
     const candidate = await load(tx, run.id, id, input.expectedVersion);
     const { data, ...extra } = await work(tx, candidate);
     await tx.candidate.update({ where: { id }, data: { ...data, ...touch() } });
+    await recordChange(tx, run.id, name, [candidate], [id]);
     return { result: await present(tx, id), audit: candidateAudit(name, id, extra) };
   });
 }
@@ -283,13 +288,7 @@ function candidateCommand(
 export function patchCandidate(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
   const input = schemas.patchInput.parse(body);
   return candidateCommand("candidate.update", session, id, input, ctx, async (tx, candidate) => {
-    // What was verified must not change unnoticed: reopen it first.
-    if (candidate.state !== "NEEDS_REVIEW") {
-      throw new ApiError("ILLEGAL_TRANSITION", "Reopen it before editing", "बदलने से पहले इसे दोबारा खोलें", {
-        from: candidate.state,
-        to: "NEEDS_REVIEW",
-      });
-    }
+    assertEditable(candidate);
     const { expectedVersion, blocks = [], ...data } = input;
     for (const { id: blockId, ...changes } of blocks) {
       const block = candidate.blocks.find((b) => b.id === blockId);
@@ -297,17 +296,15 @@ export function patchCandidate(session: SessionInfo, id: number, body: unknown, 
       const retyped = changes.text !== undefined && changes.text !== block.text;
       await tx.candidateBlock.update({
         where: { id: blockId },
-        data: { ...changes, ...(retyped ? { source: "MANUAL" as const } : {}) },
+        data: { ...changes, ...(retyped ? { transcript: block.transcript ?? (block.source === "MANUAL" ? null : block.text), source: "MANUAL" as const } : {}) },
       });
     }
     // Names only: the audit log is permanent, so no page text.
-    return { data: { ...data, manualTitle: data.title !== undefined ? true : undefined,
+    return { data: { ...data, ...(data.title !== undefined || data.byline !== undefined || blocks.some((b) => b.text !== undefined) ? { flagResolutions: {} } : {}), manualTitle: data.title !== undefined ? true : undefined,
       manualByline: data.byline !== undefined ? true : undefined }, diff: { fields: Object.keys(data), blockIds: blocks.map((b) => b.id) } };
   });
 }
 
-type Flag = { code: string; message: string; messageHi: string; page?: number };
-const flagsOf = (candidate: Pick<Candidate, "flags">) => (Array.isArray(candidate.flags) ? (candidate.flags as Flag[]) : []);
 const STAFF_EXCLUDED = "EXCLUDED_BY_STAFF";
 
 function changeState(
@@ -320,6 +317,7 @@ function changeState(
 ) {
   return candidateCommand(name, session, id, input, ctx, async (tx, candidate) => {
     assertTransition(CANDIDATE_TRANSITIONS, candidate.state, to);
+    if (to === "VERIFIED") assertCriticalCleared(candidate);
     const kept = flagsOf(candidate).filter((f) => f.code !== STAFF_EXCLUDED);
     const added = to === "EXCLUDED" ? [{ code: STAFF_EXCLUDED, message: input.reason!, messageHi: input.reason! }] : [];
     return {
@@ -337,11 +335,13 @@ export const excludeCandidate = (session: SessionInfo, id: number, body: unknown
 export const reopenCandidate = (session: SessionInfo, id: number, body: unknown, ctx: CommandContext) =>
   changeState("candidate.reopen", "NEEDS_REVIEW", session, id, schemas.reasonInput.parse(body), ctx);
 
-const copyOf = ({ pageNumber, bbox, role, text, source, confidence, provenance }: CandidateBlock, order: number) => ({
+const copyOf = ({ pageNumber, bbox, role, text, transcript, detached, source, confidence, provenance }: CandidateBlock, order: number) => ({
   pageNumber,
   bbox: bbox as Prisma.InputJsonValue,
   role,
   text,
+  transcript,
+  detached,
   source,
   confidence,
   provenance: provenance == null ? undefined : provenance as Prisma.InputJsonValue,
@@ -368,7 +368,7 @@ function derive(
       ...fields,
       runId,
       sourceIds: sources.map((c) => c.id),
-      flags: sources.flatMap(flagsOf),
+      flags: json(sources.flatMap(flagsOf)),
       touchedAt: clock.now(),
       blocks: { createMany: { data: blocks.map(copyOf) } },
     },
@@ -406,6 +406,7 @@ export function splitCandidate(session: SessionInfo, id: number, body: unknown, 
       );
     }
     await tx.candidate.update({ where: { id }, data: { state: "SPLIT", ...touch() } });
+    await recordChange(tx, run.id, "candidate.split", [original], [id, ...made.map((c) => c.id)]);
     return {
       result: made.map(presentCandidate),
       audit: candidateAudit("candidate.split", id, { diff: { into: made.map((c) => c.id) } }),
@@ -424,15 +425,21 @@ export function mergeCandidates(session: SessionInfo, body: unknown, ctx: Comman
       assertTransition(CANDIDATE_TRANSITIONS, candidate.state, "MERGED");
       sources.push(candidate);
     }
+    const story = sources.find((c) => c.kind === "STORY");
+    const joinsStory = story && sources.every((c) => c.kind === "STORY" || c.kind === "UNCERTAIN");
+    const titled = (joinsStory && story.title ? story : sources.find((c) => c.title));
+    const bylined = (joinsStory && story.byline ? story : sources.find((c) => c.byline));
     const merged = await derive(
       tx,
       run.id,
       sources,
       sources.flatMap((c) => c.blocks),
       {
-        kind: sources.every((c) => c.kind === sources[0].kind) ? sources[0].kind : "UNCERTAIN",
-        title: sources.find((c) => c.title)?.title ?? null,
-        byline: sources.find((c) => c.byline)?.byline ?? null,
+        kind: joinsStory ? "STORY" : sources.every((c) => c.kind === sources[0].kind) ? sources[0].kind : "UNCERTAIN",
+        title: titled?.title ?? null,
+        byline: bylined?.byline ?? null,
+        manualTitle: titled?.manualTitle,
+        manualByline: bylined?.manualByline,
         order: Math.min(...sources.map((c) => c.order)),
       },
     );
@@ -440,6 +447,7 @@ export function mergeCandidates(session: SessionInfo, body: unknown, ctx: Comman
     for (const id of ids) {
       await tx.candidate.update({ where: { id }, data: { state: "MERGED", ...touch() } });
     }
+    await recordChange(tx, run.id, "candidate.merge", sources, [...ids, merged.id]);
     return {
       result: presentCandidate(merged),
       audit: candidateAudit("candidate.merge", merged.id, { diff: { from: ids } }),
@@ -455,7 +463,7 @@ const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
 function bodyHtml(blocks: CandidateBlock[]) {
   return (
     blocks
-      .filter((b) => b.role === "BODY" || b.role === "CAPTION")
+      .filter((b) => !b.detached && (b.role === "BODY" || b.role === "CAPTION"))
       .flatMap((b) => b.text.split(/\n\s*\n/))
       .map((p) => p.trim())
       .filter(Boolean)
@@ -476,6 +484,7 @@ function region(bbox: unknown): Region | null {
 }
 
 function pageLinks(blocks: CandidateBlock[]) {
+  blocks = blocks.filter((b) => !b.detached);
   const pages = [...new Set(blocks.map((b) => b.pageNumber))].sort((a, b) => a - b);
   return pages.map((pageNumber) => ({
     pageNumber,
@@ -492,13 +501,14 @@ export function linkStory(session: SessionInfo, id: number, body: unknown, ctx: 
   const input = schemas.attachStoryInput.parse(body);
   return runCommand({
     name: "candidate.linkStory", actorId: session.actor.id, input: { id, ...input }, ctx,
-    authorize: async (tx) => {
+    authorize: async (tx, replay) => {
       const actor = await authorizeCandidate(tx, session, id);
       const run = await lockRunOfCandidate(tx, actor, id);
       const article = await lockArticle(tx, input.articleId);
-      if (article.deletedAt || !storyViewDecision(actor, article).allowed) throw storyNotFound();
+      if (!await tx.article.count({ where: visibleStory(actor, [article.id]) })) throw storyNotFound();
       needStory(actor, article, "article.classify");
       if (article.publication === "LIVE") needStory(actor, article, "publication.correct");
+      if (!replay) assertVersion(article.version, input.articleVersion);
       return { run, article };
     },
   }, async (tx, { run, article }) => {
@@ -507,14 +517,13 @@ export function linkStory(session: SessionInfo, id: number, body: unknown, ctx: 
     if (candidate.kind !== "STORY" || run.editionFile.state !== "READY") {
       throw blocked("Link a verified story from a ready file", "तैयार फ़ाइल की सत्यापित ख़बर जोड़ें।");
     }
-    const { count } = await tx.articlePageLink.createMany({
-      skipDuplicates: true,
-      data: pageLinks(candidate.blocks).map((link) => ({
-        ...link, articleId: article.id, editionFileId: run.editionFileId, verified: true,
-      })),
+    assertCriticalCleared(candidate);
+    const addedLinks = await addCitations(tx, article.id, run.editionFileId, candidate);
+    if (addedLinks.length) await tx.article.update({ where: { id: article.id }, data: { version: { increment: 1 } } });
+    await tx.candidate.update({ where: { id }, data: { state: "LINKED", articleId: article.id, reconciliation: "link", ...touch() } });
+    await recordChange(tx, run.id, "candidate.linkStory", [candidate], [id], {
+      article: { id: article.id, version: article.version + Number(addedLinks.length > 0), addedLinks },
     });
-    if (count) await tx.article.update({ where: { id: article.id }, data: { version: { increment: 1 } } });
-    await tx.candidate.update({ where: { id }, data: { state: "LINKED", articleId: article.id, ...touch() } });
     return { result: await present(tx, id), audit: candidateAudit("candidate.linkStory", id, {
       diff: { articleId: article.id, editionFileId: run.editionFileId },
     }) };
@@ -526,6 +535,7 @@ export function linkStory(session: SessionInfo, id: number, body: unknown, ctx: 
  * with the caption printed after it. No alt text: staff must write it.
  */
 function layOut(blocks: FullCandidate["blocks"], photos: Map<number, string>) {
+  blocks = blocks.filter((b) => !b.detached);
   const images = blocks.filter((b) => b.role === "IMAGE");
   const names = images.flatMap((b) => photos.get(b.id) ?? []);
   const copied = images.filter((b) => photos.has(b.id));
@@ -589,7 +599,7 @@ const problem = (candidateId: number, code: string, message: string, messageHi: 
 export async function createDrafts(session: SessionInfo, runId: number, body: unknown, ctx: CommandContext) {
   const input = schemas.draftsInput.parse(body);
   // Storage work stays outside the transaction. Whatever it does not keep is deleted.
-  const photos = await copyPhotos(session.actor, runId, input.candidateIds);
+  const photos = await copyPhotos(session.actor, runId, "items" in input ? input.items.map(({ id }) => id) : input.candidateIds, "items" in input);
   const attached: string[] = [];
   let kept: string[] = [];
   try {
@@ -599,17 +609,6 @@ export async function createDrafts(session: SessionInfo, runId: number, body: un
   } finally {
     await discardPhotos([...photos.values()].filter((name) => !kept.includes(name)));
   }
-}
-
-function sourceKey(editionId: number, candidate: FullCandidate) {
-  const pageNumber = candidate.blocks.find((b) => b.role === "HEADLINE")?.pageNumber
-    ?? pageLinks(candidate.blocks)[0]?.pageNumber ?? 0;
-  const normalized = (value: string) => value.normalize("NFKC").replace(/\s+/gu, " ").trim().toLowerCase();
-  const fingerprint = sha256(JSON.stringify([
-    normalized(candidate.title ?? ""),
-    normalized(candidate.blocks.filter((b) => b.role === "BODY").map((b) => b.text).join(" ")),
-  ]));
-  return { editionId, pageNumber, fingerprint };
 }
 
 async function previousDraft(tx: Tx, key: ReturnType<typeof sourceKey>) {
@@ -635,13 +634,13 @@ async function previousDraft(tx: Tx, key: ReturnType<typeof sourceKey>) {
 function draftsCommand(
   session: SessionInfo,
   runId: number,
-  input: { candidateIds: number[] },
+  input: ReturnType<typeof schemas.draftsInput.parse>,
   ctx: CommandContext,
   photos: Map<number, string>,
   attached: string[],
 ) {
   return runCommand({
-    name: "import.drafts", actorId: session.actor.id, input: { runId, ...input }, ctx,
+    name: "import.drafts", timeout: 60_000, actorId: session.actor.id, input: { runId, ...input }, ctx,
     authorize: async (tx, replay) => {
       const actor = await authorizeRun(tx, session, runId, "draft.prepare");
       const result = replay?.response as { drafts: { articleId: number | null }[] } | undefined;
@@ -659,15 +658,18 @@ function draftsCommand(
         state: run.state,
       });
     }
-    const ids = [...new Set(input.candidateIds)];
+    const versions = "items" in input ? new Map(input.items.map((item) => [item.id, item.expectedVersion])) : null;
+    const ids = "items" in input ? input.items.map((item) => item.id) : [...new Set(input.candidateIds)];
     const candidates = await tx.candidate.findMany({
       where: { runId, id: { in: ids } },
       include: withBlocks,
       orderBy: byOrder,
     });
     if (candidates.length !== ids.length) {
-      throw new ApiError("VALIDATION", "Some items are not part of this extraction", "कुछ हिस्से इस काम के नहीं हैं");
+      throw versions ? candidateNotFound() : new ApiError("VALIDATION", "Some items are not part of this extraction", "कुछ हिस्से इस काम के नहीं हैं");
     }
+    for (const candidate of candidates) assertVersion(candidate.version, versions?.get(candidate.id));
+    const matches = await comparisonPool(tx, { id: runId, editionFileId: run.editionFileId, editionId: run.editionFile.editionId }, candidates);
     const made = await tx.article.findMany({
       where: { id: { in: candidates.flatMap((c) => (c.articleId ? [c.articleId] : [])) } },
       select: { id: true, slug: true },
@@ -677,11 +679,14 @@ function draftsCommand(
     // All or nothing, and say everything that is wrong at once.
     const problems = candidates.flatMap((c) => {
       // DRAFT_CREATED with its story since deleted may be drafted again.
-      if (c.state !== "VERIFIED" && c.state !== "DRAFT_CREATED" && c.state !== "LINKED") {
+      if ((!versions || c.state !== "NEEDS_REVIEW") && c.state !== "VERIFIED" && c.state !== "DRAFT_CREATED" && c.state !== "LINKED") {
         return [problem(c.id, "NOT_VERIFIED", "Verify it first", "पहले इसे सत्यापित करें")];
       }
       if (c.kind !== "STORY") {
         return [problem(c.id, "NOT_A_STORY", "Only stories become drafts", "केवल खबर का ड्राफ़्ट बनता है")];
+      }
+      if (versions && (c.state === "NEEDS_REVIEW" || c.state === "VERIFIED")) {
+        return cleanReasons(c).map((reason) => problem(c.id, "CHECK_PRINT", "Review this item", reason));
       }
       return [];
     });
@@ -692,10 +697,17 @@ function draftsCommand(
     for (const candidate of candidates) {
       const key = sourceKey(run.editionFile.editionId, candidate);
       let article = existing(candidate) ?? await previousDraft(tx, key);
+      assertCriticalCleared(candidate);
+      if (!article && candidate.reconciliation !== "separate" && (needsReprintDecision(candidate) || matches(candidate).length)) {
+        throw blocked("A possible match needs a decision", "इससे मिलती खबर मिली है। पहले तय करें कि क्या करना है।",
+          [problem(candidate.id, "POSSIBLE_MATCH", "Review the match", "मिलती खबर देखें।")]);
+      }
+      if (candidate.state === "NEEDS_REVIEW") assertTransition(CANDIDATE_TRANSITIONS, candidate.state, "VERIFIED");
+      const from = candidate.state === "NEEDS_REVIEW" ? "VERIFIED" : candidate.state;
       const created = !article;
       let missingImages = 0;
       if (!article) {
-        if (candidate.state === "VERIFIED") assertTransition(CANDIDATE_TRANSITIONS, candidate.state, "DRAFT_CREATED");
+        if (from === "VERIFIED") assertTransition(CANDIDATE_TRANSITIONS, from, "DRAFT_CREATED");
         const draft = await draftFrom(tx, actor, run, candidate, photos);
         article = draft.article;
         createdIds.push(article.id);
@@ -716,9 +728,22 @@ function draftsCommand(
           diff: { candidateId: candidate.id },
         });
       }
-      if (!created && candidate.state === "VERIFIED") {
-        assertTransition(CANDIDATE_TRANSITIONS, candidate.state, "LINKED");
+      if (!created && from === "VERIFIED") {
+        assertTransition(CANDIDATE_TRANSITIONS, from, "LINKED");
+        let effect: ProofEffect | undefined;
+        if (run.editionFile.state === "READY") {
+          const locked = await lockArticle(tx, article.id);
+          const resource = storyResource(locked);
+          const mayAttach = await tx.article.count({ where: visibleStory(actor, [article.id]) }) > 0 &&
+            (locked.publication !== "LIVE" || (can(actor, "article.classify", resource).allowed && can(actor, "publication.correct", resource).allowed));
+          const addedLinks = mayAttach ? await addCitations(tx, article.id, run.editionFileId, candidate) : [];
+          if (addedLinks.length) {
+            await tx.article.update({ where: { id: article.id }, data: { version: { increment: 1 } } });
+            effect = { article: { id: article.id, version: locked.version + 1, addedLinks } };
+          }
+        }
         await tx.candidate.update({ where: { id: candidate.id }, data: { state: "LINKED", articleId: article.id, ...touch() } });
+        await recordChange(tx, run.id, "candidate.linkRepeated", [candidate], [candidate.id], effect);
       }
       const visible = !!await tx.article.count({ where: {
         id: article.id, deletedAt: null, AND: [storyAccessWhere(actor)],
@@ -740,5 +765,213 @@ function draftsCommand(
       result: { runId, state, drafts },
       audit: runAudit("import.drafts", runId, { diff: { articleIds: createdIds } }),
     };
+  });
+}
+
+function assertEditable(candidate: FullCandidate) {
+  if (candidate.state !== "NEEDS_REVIEW") {
+    throw new ApiError("ILLEGAL_TRANSITION", "Reopen it before editing", "बदलने से पहले इसे दोबारा खोलें।");
+  }
+}
+
+async function addCitations(tx: Tx, articleId: number, editionFileId: number, candidate: FullCandidate) {
+  const rows = await tx.articlePageLink.createManyAndReturn({
+    skipDuplicates: true,
+    data: pageLinks(candidate.blocks).map((link) => ({ ...link, articleId, editionFileId, verified: true })),
+    select: { id: true },
+  });
+  return rows.map(({ id }) => id);
+}
+
+export function proofAction(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
+  const input = schemas.proofInput.parse(body);
+  const name = `candidate.${input.action}`;
+  const ocr = input.action === "ocr" || input.action === "apply-ocr";
+  return runCommand({
+    name, actorId: session.actor.id, input: { id, ...input }, ctx,
+    authorize: async (tx) => {
+      const actor = await authorizeCandidate(tx, session, id);
+      if (ocr) await authorizeCandidate(tx, session, id, "extraction.run");
+      return actor;
+    },
+  }, async (tx, actor) => {
+    const run = await lockRunOfCandidate(tx, actor, id);
+    const candidate = await load(tx, run.id, id, input.expectedVersion);
+    if (ocr) need(actor, run, "extraction.run", candidateNotFound);
+    if (input.action === "undo") {
+      const change = await latestChange(tx, candidate);
+      const effect = change.effect as ProofEffect | null;
+      if (effect?.jobId) {
+        need(actor, run, "extraction.run", candidateNotFound);
+        await tx.job.updateMany({ where: { id: effect.jobId, status: "QUEUED" }, data: { status: "CANCELLED", finishedAt: clock.now() } });
+      }
+      if (change.action === "candidate.apply-ocr") need(actor, run, "extraction.run", candidateNotFound);
+      if (effect?.article && (effect.article.addedLinks.length || effect.article.previousContent)) {
+        const article = await lockArticle(tx, effect.article.id);
+        if (!await tx.article.count({ where: visibleStory(actor, [article.id]) })) throw storyNotFound();
+        needStory(actor, article, "article.classify");
+        if (article.publication === "LIVE") needStory(actor, article, "publication.correct");
+        assertVersion(article.version, effect.article.version);
+        if (effect.article.previousContent) {
+          needStory(actor, article, "draft.edit");
+          await writeDraft(tx, actor, article, effect.article.previousContent, true);
+        }
+        await tx.articlePageLink.deleteMany({ where: { articleId: article.id, id: { in: effect.article.addedLinks } } });
+        await tx.article.update({ where: { id: article.id }, data: { version: { increment: 1 } } });
+      }
+      const restored = await restoreChange(tx, change);
+      return { result: await present(tx, restored[0] ?? id, actor), audit: candidateAudit(name, id, { diff: { changeId: change.id } }) };
+    }
+    const before = [candidate];
+    let selectedId = id;
+    let data: Prisma.CandidateUncheckedUpdateInput = {};
+    let effect: ProofEffect | undefined;
+    const reason = "reason" in input ? input.reason : undefined;
+    if (input.action === "resolve") {
+      if (!currentItem(candidate)) assertEditable(candidate);
+      if (!proofFlags(candidate).some((f) => f.critical && f.code === input.code)) {
+        throw new ApiError("VALIDATION", "No such critical check", "यह ज़रूरी जाँच इस हिस्से में नहीं है।");
+      }
+      data = { flagResolutions: { ...resolutionsOf(candidate), [input.code]: input.reason } };
+    } else if (input.action === "story") {
+      if (candidate.state !== "VERIFIED") assertEditable(candidate);
+      const ready = cleanReasons(candidate).length === 0;
+      if (ready && candidate.state !== "VERIFIED") assertTransition(CANDIDATE_TRANSITIONS, candidate.state, "VERIFIED");
+      data = { kind: "STORY", state: ready ? "VERIFIED" : candidate.state };
+    } else if (input.action === "restore" || input.action === "ad") {
+      const restoredKind = candidate.kind === "AD" ? "UNCERTAIN" : candidate.kind;
+      const target = input.action === "ad" ? "EXCLUDED" : "NEEDS_REVIEW";
+      if (target !== candidate.state || (input.action === "restore" && candidate.kind !== "AD")) assertTransition(CANDIDATE_TRANSITIONS, candidate.state, target);
+      else assertEditable(candidate);
+      if (input.action === "restore" && !reason) throw new ApiError("VALIDATION", "A reason is required", "वजह लिखें।");
+      data = { state: target, kind: input.action === "ad" ? "AD" : restoredKind,
+        flags: json(flagsOf(candidate).filter((f) => f.code !== STAFF_EXCLUDED)), reconciliation: null };
+    } else {
+      assertEditable(candidate);
+      if (input.action === "draw") {
+        if (!await tx.editionPage.count({ where: { fileId: run.editionFileId, pageNumber: input.pageNumber, state: "READY" } })) {
+          throw new ApiError("NOT_FOUND", "Page not found", "पेज नहीं मिला।");
+        }
+        await tx.candidateBlock.create({ data: { candidateId: id, pageNumber: input.pageNumber, bbox: input.bbox,
+          source: "MANUAL", order: (candidate.blocks[candidate.blocks.length - 1]?.order ?? 0) + 1,
+          provenance: { sourceHash: run.editionFile.pdfSha256 ?? run.editionFile.sha256 } } });
+      } else if ("blockId" in input) {
+        const block = candidate.blocks.find((b) => b.id === input.blockId);
+        if (!block) throw candidateNotFound();
+        if (input.action === "box" || input.action === "crop") {
+          if (input.action === "crop" && Array.isArray(block.bbox) &&
+              input.bbox.some((x, i) => i < 2 ? x < Number((block.bbox as number[])[i]) : x > Number((block.bbox as number[])[i]))) {
+            throw new ApiError("VALIDATION", "Crop must be inside the box", "कटाई पुराने बॉक्स के अंदर रखें।");
+          }
+          await tx.candidateBlock.update({ where: { id: block.id }, data: { bbox: input.bbox } });
+          data = { flagResolutions: {} };
+        } else if (input.action === "detach") {
+          if (block.role !== "IMAGE" || block.detached) throw new ApiError("VALIDATION", "Choose an attached photo", "जुड़ी हुई फोटो चुनें।");
+          await tx.candidateBlock.update({ where: { id: block.id }, data: { detached: true } });
+        } else if (input.action === "relink") {
+          if (input.targetId === id) {
+            throw new ApiError("VALIDATION", "Choose another story", "दूसरी खबर चुनें।");
+          }
+          const target = await load(tx, run.id, input.targetId, input.targetVersion);
+          assertEditable(target);
+          if (target.kind !== "STORY") throw new ApiError("VALIDATION", "Choose a story", "जोड़ने के लिए खबर चुनें।");
+          before.push(target);
+          const order = (target.blocks[target.blocks.length - 1]?.order ?? 0) + 1;
+          const whole = candidate.blocks.length === 1;
+          if (whole) {
+            assertTransition(CANDIDATE_TRANSITIONS, candidate.state, "MERGED");
+            await tx.candidateBlock.create({ data: { ...copyOf(block, order), candidateId: target.id } });
+            data = { state: "MERGED" };
+            selectedId = target.id;
+          } else {
+            await tx.candidateBlock.update({ where: { id: block.id }, data: { candidateId: target.id, order } });
+            data = { flagResolutions: {} };
+          }
+          await tx.candidate.update({ where: { id: target.id }, data: { flagResolutions: {},
+            flags: whole ? json([...flagsOf(target), ...flagsOf(candidate)]) : undefined, ...touch() } });
+        } else if (input.action === "ocr") {
+          await reserveExtraction(tx, 1);
+          const key = `proof.ocr:${id}:${input.expectedVersion}`;
+          await enqueue(tx, { type: "proof.ocr", dedupeKey: key, createdById: actor.id,
+            payload: { runId: run.id, candidateId: id, blockId: block.id, fileId: run.editionFileId, pageNumber: block.pageNumber,
+              bbox: json(block.bbox), version: input.expectedVersion + 1 } });
+          effect = { jobId: (await tx.job.findUniqueOrThrow({ where: { dedupeKey: key }, select: { id: true } })).id };
+        } else if (input.action === "apply-ocr") {
+          const job = await tx.job.findFirst({ where: { id: input.jobId, type: "proof.ocr", status: "SUCCEEDED" } });
+          const payload = job?.payload as { candidateId: number; blockId: number; version: number } | null;
+          const result = schemas.ocrResult.safeParse(job?.result);
+          if (payload?.candidateId !== id || payload.blockId !== block.id) throw candidateNotFound();
+          assertVersion(candidate.version, payload.version);
+          if (!result.success || !result.data.text.trim()) throw blocked("No text was read", "इस हिस्से से पाठ नहीं मिला।");
+          await tx.candidateBlock.update({ where: { id: block.id }, data: { ...result.data, source: "OCR",
+            transcript: block.transcript ?? (block.source === "TEXT" || block.source === "OCR" ? block.text : "") } });
+          data = { flagResolutions: {} };
+        }
+      }
+    }
+    await tx.candidate.update({ where: { id }, data: { ...data, ...touch() } });
+    const change = await recordChange(tx, run.id, name, before, before.map((c) => c.id), effect);
+    return { result: await present(tx, selectedId, actor), audit: candidateAudit(name, id, { reason, diff: { changeId: change.id } }) };
+  });
+}
+
+export function reconcileCandidate(session: SessionInfo, id: number, body: unknown, ctx: CommandContext) {
+  const input = schemas.reconcileInput.parse(body);
+  if (input.decision !== "revision") {
+    return candidateCommand(`candidate.reconcile.${input.decision}`, session, id, input, ctx, async (_tx, candidate) => {
+      if (input.decision === "ignore") assertTransition(CANDIDATE_TRANSITIONS, candidate.state, "EXCLUDED");
+      else if (candidate.state !== "VERIFIED") assertEditable(candidate);
+      return { reason: input.reason, data: { reconciliation: input.decision,
+        ...(input.decision === "ignore" && { state: "EXCLUDED", flags: json([...flagsOf(candidate),
+          { code: STAFF_EXCLUDED, messageHi: input.reason }]) }) } };
+    });
+  }
+  const name = "candidate.reconcile.revision";
+  return runCommand({
+    name, actorId: session.actor.id, input: { id, ...input }, ctx,
+    authorize: async (tx) => {
+      const actor = await authorizeCandidate(tx, session, id);
+      const run = await lockRunOfCandidate(tx, actor, id);
+      const article = await lockArticle(tx, input.articleId);
+      if (!await tx.article.count({ where: visibleStory(actor, [article.id]) })) throw storyNotFound();
+      needStory(actor, article, "draft.edit", "article.classify");
+      if (article.publication === "LIVE") needStory(actor, article, "publication.correct");
+      return { actor, run, article };
+    },
+  }, async (tx, { actor, run, article }) => {
+    const candidate = await load(tx, run.id, id, input.expectedVersion);
+    assertVersion(article.version, input.articleVersion);
+    assertTransition(CANDIDATE_TRANSITIONS, candidate.state, "LINKED");
+    assertCriticalCleared(candidate);
+    if (candidate.kind !== "STORY" || run.editionFile.state !== "READY") {
+      throw blocked("Verify the story and its source first", "पहले इस खबर और इसकी फ़ाइल की जाँच पूरी करें।");
+    }
+    const prior = input.priorId ? await tx.candidate.findFirst({ where: {
+      id: input.priorId, articleId: article.id, runId: { not: run.id }, run: { editionFile: { editionId: run.editionFile.editionId } },
+    }, include: withBlocks }) : null;
+    if (input.priorId && !prior) throw candidateNotFound();
+    const revision = article.workingRevision ?? (article.liveRevisionId
+      ? await tx.articleRevision.findUnique({ where: { id: article.liveRevisionId } })
+      : null);
+    const previousContent = contentOf(revision ?? article);
+    const content = { ...previousContent };
+    if (prior) {
+      if (!prior.manualTitle && content.title === prior.title && candidate.title) content.title = candidate.title;
+      if (!prior.manualByline && content.author === prior.byline) content.author = candidate.byline;
+      const proofedBody = prior.sourceIds.length > 0 || prior.blocks.some((block) => block.detached || block.source === "MANUAL" ||
+        (block.transcript != null && block.transcript !== block.text)) || !!await tx.proofChange.count({ where: {
+        runId: prior.runId, candidateIds: { has: prior.id }, undoneAt: null,
+        action: { in: ["candidate.update", "candidate.relink", "candidate.apply-ocr"] },
+      } });
+      if (!proofedBody && content.content === bodyHtml(prior.blocks)) content.content = bodyHtml(candidate.blocks);
+    }
+    await writeDraft(tx, actor, article, content, true);
+    const addedLinks = await addCitations(tx, article.id, run.editionFileId, candidate);
+    await tx.article.update({ where: { id: article.id }, data: { version: { increment: 1 } } });
+    await tx.candidate.update({ where: { id }, data: { state: "LINKED", articleId: article.id, reconciliation: "revision", ...touch() } });
+    await recordChange(tx, run.id, name, [candidate], [id], {
+      article: { id: article.id, version: article.version + 1, addedLinks, previousContent },
+    });
+    return { result: await present(tx, id), audit: candidateAudit(name, id, { diff: { articleId: article.id, priorId: prior?.id } }) };
   });
 }

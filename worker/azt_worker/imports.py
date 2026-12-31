@@ -356,9 +356,13 @@ def _flag_possible_reprints(ctx, file_id, items):
 def _write_candidates(con, run_id: int, items: list[dict]) -> None:
     """Replace what nobody has worked on; never change or repeat what somebody has."""
     reviewed = '"touchedAt" IS NOT NULL OR state NOT IN (\'NEEDS_REVIEW\', \'EXCLUDED\')'
-    held = {_held(bbox, page) for page, bbox in con.run(
-        'SELECT b."pageNumber", b.bbox FROM "CandidateBlock" b JOIN "Candidate" c ON c.id = b."candidateId" '
-        f'WHERE c."runId" = :run AND ({reviewed})', run=run_id)}
+    held = set()
+    for page, bbox, polygon in con.run(f'''SELECT b."pageNumber", b.bbox, b.provenance->'polygon'
+        FROM "CandidateBlock" b JOIN "Candidate" c ON c.id = b."candidateId"
+        WHERE c."runId" = :run AND ({reviewed})''', run=run_id):
+        held.add(_held(bbox, page))
+        if isinstance(polygon, list) and len(polygon) == 4:
+            held.add(_held([*polygon[0], *polygon[2]], page))
     con.run(f'DELETE FROM "Candidate" WHERE "runId" = :run AND NOT ({reviewed})', run=run_id)
 
     for order, item in enumerate(items, 1):
@@ -380,9 +384,36 @@ def _write_candidates(con, run_id: int, items: list[dict]) -> None:
         for position, b in enumerate(blocks, 1):
             con.run("""
                 INSERT INTO "CandidateBlock"
-                  ("candidateId", "pageNumber", bbox, role, text, source, confidence, "order", provenance)
-                VALUES (:candidate, :page, CAST(:bbox AS jsonb), CAST(:role AS "BlockRole"), :text,
+                  ("candidateId", "pageNumber", bbox, role, text, transcript, source, confidence, "order", provenance)
+                VALUES (:candidate, :page, CAST(:bbox AS jsonb), CAST(:role AS "BlockRole"), :text, :text,
                         CAST(:source AS "BlockSource"), :confidence, :position, CAST(:provenance AS jsonb))""",
                 candidate=candidate["id"], page=b["page"], bbox=json.dumps(b["bbox"]), role=b["role"],
                 text=b["text"].replace("\x00", ""), source=b["source"], confidence=b["confidence"],
                 position=position, provenance=json.dumps(b.get("provenance"), ensure_ascii=False))
+
+
+def proof_ocr(ctx):
+    from contextlib import closing
+
+    from .geometry import page_geometry
+    from .ocr import recognise
+    from .pdf import get_page, open_pdf
+    from .render import render_region
+
+    payload = ctx.job["payload"]
+    path, _ = _source(ctx, payload["fileId"])
+    if not path:
+        raise WorkerError("FILE_NOT_FOUND", "proof source unavailable")
+    box = payload["bbox"]
+    if (not isinstance(box, list) or len(box) != 4
+            or not all(isinstance(v, (float, int)) and 0 <= v <= 1 for v in box)
+            or box[2] <= box[0] or box[3] <= box[1]):
+        raise WorkerError("BAD_ARGUMENT", "invalid proof region")
+    with open_pdf(path) as doc, closing(get_page(doc, payload["pageNumber"])) as page:
+        with render_region(page, page_geometry(page), box, longest=2400) as image:
+            result = recognise(image)
+    with ctx.write() as con:
+        con.run('UPDATE "Job" SET result = CAST(:result AS jsonb) WHERE id = :id', id=ctx.job["id"],
+                result=json.dumps({"text": result.text.replace("\x00", "")[:20000],
+                                   "confidence": max(0, min(1, result.conf / 100))}, ensure_ascii=False))
+        ctx.complete(con)

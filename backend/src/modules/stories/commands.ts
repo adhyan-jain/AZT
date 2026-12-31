@@ -435,7 +435,10 @@ export function setPages(session: SessionInfo, id: number, body: unknown, ctx: C
   return storyCommand("article.pages", session, id, input, ctx, (actor, article) => {
     need(actor, article, "article.classify", ...(article.publication === "LIVE" ? (["publication.correct"] as const) : []));
   }, async (tx, article) => {
-    for (const link of input.links) {
+    const archived = await tx.articlePageLink.findMany({ where: { articleId: id, editionFile: { state: "REPLACED" } },
+      select: { editionFileId: true, pageNumber: true } });
+    const links = input.links.filter((link) => !archived.some((old) => old.editionFileId === link.editionFileId && old.pageNumber === link.pageNumber));
+    for (const link of links) {
       const found = await tx.editionPage.count({
         where: { fileId: link.editionFileId, pageNumber: link.pageNumber, file: { state: "READY" } },
       });
@@ -443,12 +446,12 @@ export function setPages(session: SessionInfo, id: number, body: unknown, ctx: C
         throw new ApiError("VALIDATION", `Page ${link.pageNumber} is not available in that file`, "उस फ़ाइल में यह पन्ना नहीं है");
       }
     }
-    await tx.articlePageLink.deleteMany({ where: { articleId: id } });
+    await tx.articlePageLink.deleteMany({ where: { articleId: id, editionFile: { state: { not: "REPLACED" } } } });
     await tx.articlePageLink.createMany({
-      data: input.links.map((l) => ({ ...l, articleId: id, regions: l.regions ?? [] })),
+      data: links.map((l) => ({ ...l, articleId: id, regions: l.regions ?? [] })),
       skipDuplicates: true,
     });
-    return { diff: { links: input.links.length } };
+    return { diff: { links: links.length } };
   });
 }
 

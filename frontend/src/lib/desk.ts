@@ -1,4 +1,4 @@
-import type { BlockRole, Candidate, CandidateKind, CandidateState, PageState, RunState } from "@/types/api";
+import type { BlockRole, Box, Candidate, CandidateSummary, CandidateKind, CandidateState, PageState, RunState } from "@/types/api";
 import type { Status } from "@/components/ui/chip";
 
 export const runStates: Record<RunState, [Status, string]> = {
@@ -23,14 +23,15 @@ export const itemStates: Record<CandidateState, [Status, string]> = {
   LINKED: ["draft", "खबर से जुड़ा"],
   SPLIT: ["draft", "बाँटा गया"],
   MERGED: ["draft", "जोड़ा गया"],
+  SUPERSEDED: ["draft", "पुराना हिस्सा"],
 };
 export const kinds: Record<CandidateKind, string> = { STORY: "खबर", AD: "विज्ञापन", NOTICE: "सूचना", UNCERTAIN: "तय नहीं" };
 export const roles: Record<BlockRole, string> = { HEADLINE: "शीर्षक", DECK: "उपशीर्षक", BYLINE: "लेखक", BODY: "मुख्य पाठ", CAPTION: "तस्वीर का विवरण", IMAGE: "तस्वीर" };
 
 export const isActive = (state: RunState) => state === "QUEUED" || state === "RUNNING";
 
-export const itemName = (c: { title: string | null; blocks?: Candidate["blocks"] }) =>
-  c.title || c.blocks?.find((b) => b.text.trim())?.text.trim().slice(0, 60) || "बिना शीर्षक";
+export const itemName = (c: { title: string | null; firstLine?: string; blocks?: Candidate["blocks"] }) =>
+  c.title || c.firstLine?.slice(0, 70) || c.blocks?.find((b) => b.text.trim())?.text.trim().slice(0, 70) || "पाठ नहीं मिला";
 
 export const missingPhotos = (drafts: { missingImages: number }[]) =>
   `${drafts.reduce((sum, d) => sum + d.missingImages, 0)} तस्वीरें लाई नहीं जा सकीं। उन्हें हाथ से जोड़ना होगा।`;
@@ -80,3 +81,41 @@ export function move<T>(list: T[], from: number, by: -1 | 1) {
   [next[from], next[from + by]] = [next[from + by], next[from]];
   return next;
 }
+
+export const boxArea = ([x0, y0, x1, y1]: Box) => (x1 - x0) * (y1 - y0);
+export function validBox(box: unknown, minSide = 0.001): box is Box {
+  return Array.isArray(box) && box.length === 4 && box.every((n) => Number.isFinite(n) && n >= 0 && n <= 1)
+    && box[2] > box[0] && box[3] > box[1] && box[2] - box[0] >= minSide && box[3] - box[1] >= minSide;
+}
+
+export function overlayOrder<T extends { id: number; bbox: Box }>(regions: T[]) {
+  return [...regions].sort((a, b) => boxArea(b.bbox) - boxArea(a.bbox) || a.id - b.id);
+}
+
+const clamp = (value: number, min = 0, max = 1) => Math.max(min, Math.min(max, value));
+export const roundCoord = (n: number) => Math.round(n * 10000) / 10000;
+
+export function adjustBox([x0, y0, x1, y1]: Box, dx: number, dy: number, resize: boolean): Box {
+  if (resize) return [x0, y0, roundCoord(clamp(x1 + dx, x0 + 0.001)), roundCoord(clamp(y1 + dy, y0 + 0.001))];
+  const x = clamp(dx, -x0, 1 - x1);
+  const y = clamp(dy, -y0, 1 - y1);
+  return [x0 + x, y0 + y, x1 + x, y1 + y].map(roundCoord) as Box;
+}
+
+export function enclosingBox([x0, y0]: number[], [x1, y1]: number[]): Box {
+  return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)].map((n) => roundCoord(clamp(n))) as Box;
+}
+
+export function queueItems<T extends CandidateSummary>(items: T[]) {
+  const current = items.filter((c) => !["SPLIT", "MERGED", "SUPERSEDED"].includes(c.state));
+  const removed = (c: T) => c.state === "EXCLUDED" || c.kind === "AD";
+  const stories = current.filter((c) => !removed(c) && c.kind === "STORY");
+  const exceptions = current.filter((c) => c.flags?.some((f) => f.critical && !f.resolution)
+    || (!removed(c) && ((c.state === "NEEDS_REVIEW" && c.kind === "UNCERTAIN") || !!c.reasons?.length)));
+  return { stories, exceptions, removed: current.filter(removed) };
+}
+
+export const openStory = (c: CandidateSummary) => c.state === "NEEDS_REVIEW" || c.state === "VERIFIED";
+export const canBatch = (c: CandidateSummary) => openStory(c) && c.kind === "STORY" && !c.reasons?.length;
+export const boundStories = (stories: CandidateSummary[], skipped: number[]) =>
+  stories.filter((c) => canBatch(c) && !skipped.includes(c.id)).map(({ id, version }) => ({ id, expectedVersion: version }));

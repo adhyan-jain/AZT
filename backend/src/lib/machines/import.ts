@@ -15,11 +15,12 @@ export const RUN_TRANSITIONS: Record<ImportRunState, readonly ImportRunState[]> 
 };
 
 export const CANDIDATE_TRANSITIONS: Record<CandidateState, readonly CandidateState[]> = {
-  NEEDS_REVIEW: ["VERIFIED", "EXCLUDED", "SPLIT", "MERGED"],
+  NEEDS_REVIEW: ["VERIFIED", "EXCLUDED", "SPLIT", "MERGED", "SUPERSEDED"],
   VERIFIED: ["DRAFT_CREATED", "LINKED", "EXCLUDED", "SPLIT", "MERGED", "NEEDS_REVIEW"],
   EXCLUDED: ["NEEDS_REVIEW"],
   DRAFT_CREATED: [],
   LINKED: [],
   SPLIT: [],
   MERGED: [],
+  SUPERSEDED: [],
 };

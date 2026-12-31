@@ -69,13 +69,13 @@ Private bucket keys: `editions/{editionId}/files/{fileId}/source.pdf`, `.../page
 |---|---|---|
 | POST /editions | edition.manage | `{title, startDate, endDate, year?, issueNo?, price?, description?}`; dates are required, `endDate` exclusive; overlap with another regular issue returns 409 unless `special: true` |
 | PATCH /editions/:id | edition.manage | same fields plus `expectedVersion`; replaces the old PUT; dates of a LIVE issue cannot change (withdraw first) |
-| GET /admin/editions, GET /admin/editions/:id | scoped edition access | Publication state, assignments, `needsOwner`, files, pages, blockers, `allowedActions` and Hindi `deniedActions`. Actions include `extraction.run`, `proof.work` and `draft.prepare`. `pages` and `blockers` describe `fileId`, the file awaiting approval (the newest usable one uploaded after the live file, else the live file); `liveFileId` is what readers get (null unless LIVE). |
+| GET /admin/editions, GET /admin/editions/:id | scoped edition access | Publication state, assignments, `needsOwner`, files, pages, blockers, `allowedActions` and Hindi `deniedActions`. Actions include `extraction.run`, `proof.work` and `draft.prepare`. `pages` and `blockers` describe `fileId`, the file awaiting approval (the newest usable one uploaded after the live file, else the live file); `liveFileId` is what readers get (null unless LIVE). The list includes the latest READY `fileId` (or null), `pageCount`, `drafted` and `needsReview`. |
 | GET /admin/editions/:id/assignment-options | edition.assign | `{data:[{id,name}]}` for active staff with the production rights on this issue. |
 | POST /editions/:id/assignments | edition.assign | `{userId,dueAt?,note?,expectedVersion}` → `{data:{id,version}}`. |
 | DELETE /editions/:id/assignments/:assignmentId | edition.assign | `{expectedVersion}`; ends the assignment and returns the issue ID and version. |
 | POST /editions/:id/files | file.manage | `{name, size, sha256?, exportForId?, intakeMetadata?}` -> `{fileId, partSize, uploadedParts, state}`; see print intake for formats and limits; the same checksum can resume an existing upload |
 | PUT /edition-files/:id/parts/:n | file.manage | raw body, `partSize` is 5 MiB, streamed to storage multipart; resending a part is safe |
-| GET /edition-files/:id | file.manage | state, uploadedParts (part numbers), progress (0-100: share of pages whose text is read or that failed; at most 99 until READY), issues (code, severity, message, messageHi, page) |
+| GET /edition-files/:id | file.manage | state, uploadedParts (part numbers), progress (0-100: share of pages whose text is read or that failed; at most 99 until READY), pagesRead (successful reads), issues (code, severity, message, messageHi, page) |
 | POST /edition-files/:id/complete | file.manage | checks size, checksum and type signature, moves to CHECKING and enqueues `edition.prepare` |
 | POST /edition-files/:id/cancel, /retry | file.manage | |
 | GET /edition-files/:id/pdf, /pages/:n/preview, /pages/:n/thumb | scoped edition access | staff preview of a validated PDF, including a replacement for a LIVE issue; `private, no-store`; Range for the PDF |
@@ -195,8 +195,12 @@ All routes need a signed-in staff session (MFA done), answer `{data}` with `Cach
 | POST /candidates/:id/verify | proof.work | `{expectedVersion}`; returns the candidate |
 | POST /candidates/:id/exclude, /reopen | proof.work | `{expectedVersion, reason}`; returns the candidate |
 | POST /candidates/:id/split | proof.work | `{expectedVersion, blockIds}`; returns `[rest, chosen]` |
+| POST /candidates/:id/link | proof.work, revision.view and article.classify, plus publication.correct on live stories | `{expectedVersion, articleId, articleVersion?}`; returns the linked candidate |
 | POST /candidates/merge | proof.work | `{candidates: [{id, expectedVersion}]}` (2 to 50); returns the new candidate |
-| POST /imports/:id/drafts | draft.prepare | `{candidateIds}` (1 to 100) |
+| POST /imports/:id/drafts | draft.prepare | `{items:[{id,expectedVersion}]}` (1 to 1,000). The legacy `{candidateIds}` (1 to 100) requires verified stories. |
+| GET /candidates/:id/proof | proof.work | undo availability, visible comparisons and any current region OCR result |
+| POST /candidates/:id/proof | proof.work, and extraction.run for OCR | `{expectedVersion,action,...}`. Geometry uses `draw` (pageNumber, bbox), `box` or `crop` (blockId, bbox). `detach` and `ocr` take blockId. `relink` also takes targetId and targetVersion. `apply-ocr` takes blockId and jobId. `resolve` takes code and reason. `restore` needs a reason. `ad`, `story` and `undo` take no additional fields. |
+| POST /candidates/:id/reconcile | proof.work; draft.edit and article.classify for revision, plus publication.correct on live stories | `{expectedVersion,decision,reason}` for separate or ignore. Revision takes articleId, articleVersion and optional priorId in place of reason. |
 
 ### Shapes
 ```
@@ -204,27 +208,28 @@ RunListItem  {id, editionFileId, state, engineVersion, createdAt, updatedAt,
               pageCount, pagesDone, failedPages: [n], counts}
 Run          {id, editionFileId, editionId, state, engineVersion, createdAt, updatedAt, counts,
               pages: [{pageNumber, state, error, counts}],
-              candidates: [Candidate without blocks]}
+              proofCounts: {missing, sensitive}, candidates: [Candidate without blocks plus firstLine, wordCount, crop, reasons]}
 Page         {runId, runState, editionFileId, pageNumber, pageCount, state, error, stats,
               widthPt, heightPt, image: {preview, thumb},   // paths under the API base, need the session
               counts, candidates: [Candidate]}              // every one with a block on this page
 Candidate    {id, runId, state, kind, title, byline, confidence, flags, order, articleId,
               version, touchedAt, sourceIds, pages: [n], blocks: [Block]}
-Block        {id, pageNumber, bbox: [x0, y0, x1, y1], role, text, source, confidence, order}
+Block        {id, pageNumber, bbox: [x0, y0, x1, y1], role, text, transcript, detached, source, confidence, order}
 counts       {total, needsReview, unresolved, ads, verified, excluded, drafted}
 flag         {code, message, messageHi, page?}
 Drafts       {runId, state, drafts: [{candidateId, articleId, slug, created, missingImages}]}
 ```
-`bbox` is in fractions of the page, origin top left. `counts` leave out SPLIT and MERGED rows; `unresolved` is kind UNCERTAIN still NEEDS_REVIEW; `ads` is kind AD in any other state. A run's `candidates` include SPLIT and MERGED rows (history, hide them in the list); a page's do not. A candidate's `blocks` include those on other pages.
+`bbox` is in fractions of the page, origin top left. `counts` leave out SPLIT, MERGED and SUPERSEDED rows. `unresolved` counts UNCERTAIN items still in NEEDS_REVIEW. `ads` counts AD items. The run includes history rows, while a page only includes current items. A candidate's `blocks` include those on other pages.
 
 ### Rules
 - Start: the file must be READY (409 BLOCKED). An open run, including a paused or blocked one, prevents a second run on the same file (409 CONFLICT, `details.runId`).
 - `expectedVersion` is required on every candidate write; a mismatch is 409 CONFLICT with `details.currentVersion`. A move the state table does not allow is 409 ILLEGAL_TRANSITION. Nothing on a CANCELLED run can change (409 BLOCKED).
 - PATCH only while NEEDS_REVIEW: reopen a VERIFIED or EXCLUDED item first. Changed block text gets `source: MANUAL`. A blank `title` or `byline` clears it. Changing a block's text does not change `title`.
 - Exclude stores the reason as a flag `EXCLUDED_BY_STAFF`; reopen removes that flag.
-- Split: `blockIds` is some, not all, of the item's blocks. The first part retains any hand-entered title and byline. The parts otherwise take titles and bylines from their own blocks. Merge: blocks follow the order listed; kinds that differ become UNCERTAIN. Split and merge results are NEEDS_REVIEW, and `sourceIds` names the originals.
-- Drafts: each id must be a VERIFIED STORY, or nothing is made: 409 BLOCKED with `details: [{candidateId, code: NOT_VERIFIED|NOT_A_STORY, message, messageHi}]`. An id already drafted returns its article with `created: false`. Makes a DRAFT article (body from BODY and CAPTION blocks, summary from DECK, headline and byline from the candidate, nothing else filled in) with page links and regions. Never submits or publishes. The run must be REVIEW_READY, PARTIAL or COMPLETED; it becomes COMPLETED when a REVIEW_READY run has nothing left to review and no verified story undrafted.
+- Split takes some of the item's blocks and leaves at least one in the first part. The first part retains any hand-entered title and byline. The parts otherwise take titles and bylines from their own blocks. Merge keeps the listed order. Joining an uncertain part to a story keeps the story's kind, title and byline where available. Other mixed kinds become UNCERTAIN. Split and merge results are NEEDS_REVIEW, and `sourceIds` names the originals.
+- Drafts: versioned items may include clean stories awaiting review. Any stale item rejects the whole batch. Legacy IDs must be VERIFIED STORY items, or nothing is made: 409 BLOCKED with `details: [{candidateId, code: NOT_VERIFIED|NOT_A_STORY, message, messageHi}]`. An id already drafted returns its article with `created: false`. Makes a DRAFT article (body from BODY and CAPTION blocks, summary from DECK, headline and byline from the candidate, nothing else filled in) with page links and regions. Never submits or publishes. The run must be REVIEW_READY, PARTIAL or COMPLETED; it becomes COMPLETED when a REVIEW_READY run has nothing left to review and no verified story undrafted.
 - A new run keeps its own candidates. A verified candidate matches an earlier draft by issue, printed page and normalized headline and body fingerprint. It becomes LINKED and returns `created:false`. The article ID and slug are null unless the caller may open the draft.
+- Proof changes keep their lineage and can be undone after a reload while the affected records still match the change. Critical checks need a reason before release. Staff page references from replaced files remain visible as archived evidence. A verified reference to the replacement file clears the page-link blocker for that issue.
 - Drafts take the story's `IMAGE` crops in block order. The first becomes `featuredImage` and its following printed caption becomes `imageCaption`. Other cropped pictures are added after the body with their following captions. Alt text is left empty, so `MISSING_ALT` blocks release until staff write it. `missingImages` counts pictures that could not be brought (0 when `created` is false).
 
 ## Reader submissions
