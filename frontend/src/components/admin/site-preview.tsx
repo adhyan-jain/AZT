@@ -36,7 +36,7 @@ export default function SitePreview({ section, value, data, now }: { section: Se
         {section === "menus" ? <PublicHeader groups={value.groups} fontClass={publicFont.variable} container={body} />
           : section === "footer" ? <SiteFooter footer={{ description: value.description ?? "", groups: value.groups ?? [] }} />
           : section === "social" ? <SiteFooter social={value.links} />
-          : section === "home" && data ? <PublicHome blocks={value.blocks ?? []} data={data} now={now} editorial />
+          : section === "home" && data ? <PublicHome blocks={value.blocks ?? []} circles={value.stories} data={data} now={now} editorial previewContainer={body} />
           : <div className="page-wrap public-page space-y-3">
             {value.title && <h1>{value.title}</h1>}
             {value.description && <p>{value.description}</p>}

@@ -154,6 +154,10 @@ async function assertIssue(tx: Tx, actor: UserActor, editionId: number | null | 
   }
 }
 
+export async function lockArticleSlugCreation(tx: Tx) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('article.slug'))`;
+}
+
 /** A new unreleased story with its first draft. Callers check permission. */
 export async function newArticle(
   tx: Tx,
@@ -162,7 +166,7 @@ export async function newArticle(
   placement: Partial<Pick<Article, "editionId" | "pdfPageNumber" | "standalone" | "isHighlighted" | "score">>,
 ) {
   // The slug is fixed here: later headline changes must not break links.
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('article.slug'))`;
+  await lockArticleSlugCreation(tx);
   const slug = await uniqueSlug(content.title, "story", async (s) =>
     !!(await tx.article.count({ where: { slug: s } }) || await tx.storySlug.count({ where: { slug: s } })),
   );

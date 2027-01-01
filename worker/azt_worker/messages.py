@@ -45,6 +45,9 @@ ISSUES = {
 
 # Flags on review candidates.
 FLAGS = {
+    "DOUBTFUL_HEADLINE": ("Check the decoded headline against the page", "शीर्षक के अक्षर छपे पन्ने से मिलाएँ।"),
+    "STORY_BOUNDARY_UNCERTAIN": ("Check where this story starts", "छपे पन्ने पर देखें कि यह ख़बर कहाँ से शुरू होती है।"),
+    "BODY_INCOMPLETE": ("The story may end mid-sentence or mid-item", "ख़बर का आख़िरी वाक्य या सूची की आख़िरी प्रविष्टि अधूरी लगती है।"),
     "UNREAD_AREA": ("A marked area contains unread ink", "निशान वाले हिस्से का पाठ नहीं पढ़ा गया। पन्ने पर देखें।"),
     "CARD_GRID": ("Repeated cards grouped together", "एक जैसे छोटे हिस्से साथ रखे गए हैं।"),
     "PAID_CONTENT": ("Marked as paid content on the page", "पन्ने पर इसे प्रायोजित सामग्री बताया गया है।"),

@@ -20,7 +20,7 @@ type History = { version: number; revisions: Revision[] };
 // The version the site started with is live "since 1970".
 const when = (row: Revision) => row.activateAt && +new Date(row.activateAt) === 0 ? "शुरुआती रूप" : formatDateTime(row.activateAt ?? row.createdAt);
 const blank: Record<Section, Payload> = {
-  home: { blocks: homeDefaults }, menus: { groups: [] }, footer: { description: "", groups: [] },
+  home: { blocks: homeDefaults, stories: [] }, menus: { groups: [] }, footer: { description: "", groups: [] },
   notice: { text: "", start: null, end: null }, social: { links: [] }, seo: emptySeo,
   publication: { title: "", description: "", details: "" }, page: { title: "", body: "", seo: emptySeo },
 };
@@ -68,7 +68,7 @@ function EditRevision({ path, section, initial, onSaved }: { path: string; secti
     try {
       if (action === "preview") {
         const { data } = await api.post<{ data: Payload }>(`${path}/preview`, { payload: value });
-        setPreview({ value: data, now: Date.now(), data: data.blocks ? await loadHomeData(data.blocks) : undefined });
+        setPreview({ value: data, now: Date.now(), data: data.blocks ? await loadHomeData(data.blocks, data.stories) : undefined });
         return;
       }
       const options = { stay: true };

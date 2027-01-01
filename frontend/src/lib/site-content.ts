@@ -1,12 +1,13 @@
 import type { HomeBlock } from "./home-blocks";
 import type { NavGroup } from "./nav";
+import type { StoryCircle } from "./reader-stories";
 
 export type MediaPicture = { url: string; caption: string; credit: string; alt: string; focalX: number; focalY: number };
 export type Seo = { title: string; description: string; shareText: string; picture: string | null };
 export type SiteContent = {
   asOf?: number;
   homeIsDefault?: boolean;
-  home?: { blocks: HomeBlock[] };
+  home?: { blocks: HomeBlock[]; stories?: StoryCircle[] };
   menus?: { groups: NavGroup[] };
   footer?: { description: string; groups: NavGroup[] };
   social?: { links: { label: string; href: string }[] };

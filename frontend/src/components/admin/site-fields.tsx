@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, Captions, FileText, Film, Image as ImageIcon } from
 import Link from "next/link";
 import { EmptyState, ErrorState, LoadingState } from "@/components/admin/page-parts";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Field, Input, Textarea, controlClass } from "@/components/ui/fields";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/issues";
@@ -42,10 +42,10 @@ export function Choice({ label, error, options, ...props }: ComponentProps<"sele
 
 const iconButton = "px-0 w-12";
 
-export function Move({ index, length, onMove, label }: { index: number; length: number; onMove: (to: number) => void; label: string }) {
+export function Move({ index, length, onMove, label, english = false }: { index: number; length: number; onMove: (to: number) => void; label: string; english?: boolean }) {
   return <>
-    <Button type="button" variant="secondary" className={iconButton} aria-label={`${label} ऊपर करें`} disabled={!index} onClick={() => onMove(index - 1)}><ArrowUp aria-hidden className="size-5" /></Button>
-    <Button type="button" variant="secondary" className={iconButton} aria-label={`${label} नीचे करें`} disabled={index + 1 === length} onClick={() => onMove(index + 1)}><ArrowDown aria-hidden className="size-5" /></Button>
+    <Button type="button" variant="secondary" className={iconButton} aria-label={english ? `Move ${label} up` : `${label} ऊपर करें`} disabled={!index} onClick={() => onMove(index - 1)}><ArrowUp aria-hidden className="size-5" /></Button>
+    <Button type="button" variant="secondary" className={iconButton} aria-label={english ? `Move ${label} down` : `${label} नीचे करें`} disabled={index + 1 === length} onClick={() => onMove(index + 1)}><ArrowDown aria-hidden className="size-5" /></Button>
   </>;
 }
 
@@ -60,12 +60,12 @@ export function ListTabs({ label, param, current, options }: { label: string; pa
 }
 
 /** A search box that can sit inside another form. */
-export function SearchBox({ label, initial = "", onSearch }: { label: string; initial?: string; onSearch: (q: string) => void }) {
+export function SearchBox({ label, initial = "", onSearch, english = false }: { label: string; initial?: string; onSearch: (q: string) => void; english?: boolean }) {
   const [q, setQ] = useState(initial);
   return <div className="flex items-end gap-2" onChange={(e) => e.stopPropagation()}>
     <div className="min-w-0 flex-1"><Line label={label} type="search" value={q} onChange={(e) => setQ(e.target.value)}
       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onSearch(q.trim()); } }} /></div>
-    <Button type="button" variant="secondary" onClick={() => onSearch(q.trim())}>खोजें</Button>
+    <Button type="button" variant="secondary" onClick={() => onSearch(q.trim())}>{english ? "Search" : "खोजें"}</Button>
   </div>;
 }
 
@@ -104,29 +104,31 @@ export function AssetGrid<T extends AssetOption>({ assets, onPick }: { assets: T
   </ul>;
 }
 
-function AssetChoices({ kind, onPick }: { kind: MediaKind; onPick: (name: string) => void }) {
+function AssetChoices({ kind, onPick, english }: { kind: MediaKind; onPick: (name: string) => void; english: boolean }) {
   const [q, setQ] = useState("");
   const { data, error, reload } = useDesk<AssetOption[]>(`${mediaDesk}?${new URLSearchParams({ q, kind })}`);
   return <div className="space-y-4">
-    <SearchBox label="नाम या कैप्शन से खोजें" onSearch={setQ} />
-    {error ? <ErrorState message={errorMessage(error, "फ़ाइलें नहीं खुलीं।")} onRetry={reload} /> : !data ? <LoadingState />
+    <SearchBox label={english ? "Search by name or caption" : "नाम या कैप्शन से खोजें"} onSearch={setQ} english={english} />
+    {error ? <ErrorState message={english ? "फ़ाइलें नहीं खुलीं।" : errorMessage(error, "फ़ाइलें नहीं खुलीं।")} onRetry={reload} /> : !data ? <LoadingState />
       : data.length ? <AssetGrid assets={data} onPick={(asset) => onPick(asset.name)} />
-        : <EmptyState title="यहाँ कोई फ़ाइल नहीं है" text="पहले फोटो और फ़ाइलें वाले पेज पर फ़ाइल अपलोड करें।" />}
+        : <EmptyState title={english ? "No images found" : "यहाँ कोई फ़ाइल नहीं है"} text="पहले फोटो और फ़ाइलें वाले पेज पर फ़ाइल अपलोड करें।" />}
     {data?.length === 30 && <p className="text-meta text-muted">सबसे नई 30 फ़ाइलें दिख रही हैं। पुरानी फ़ाइल के लिए खोजें।</p>}
   </div>;
 }
 
-export function AssetPicker({ label, kind = "IMAGE", value, onChange, error }: {
-  label: string; kind?: MediaKind; value: string | null; onChange: (value: string | null) => void; error?: string;
+export function AssetPicker({ label, kind = "IMAGE", value, onChange, error, english = false }: {
+  label: string; kind?: MediaKind; value: string | null; onChange: (value: string | null) => void; error?: string; english?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return <Field label={label} error={error}>{(field) => <div className="flex flex-wrap items-center gap-3">
     {value && <div className="w-28 overflow-hidden rounded-control"><AssetThumb asset={{ name: value, kind }} /></div>}
-    <Button {...field} type="button" variant="secondary" onClick={() => setOpen(true)}>{value ? "बदलें" : "चुनें"}<span className="sr-only">, {label}</span></Button>
-    {value && <Button type="button" variant="text" onClick={() => onChange(null)}>हटाएँ<span className="sr-only">, {label}</span></Button>}
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent title={label}><AssetChoices kind={kind} onPick={(name) => { onChange(name); setOpen(false); }} /></DialogContent>
+      <DialogTrigger asChild>
+        <Button {...field} type="button" variant="secondary">{english ? value ? "Change image" : "Choose image" : value ? "बदलें" : "चुनें"}<span className="sr-only">, {label}</span></Button>
+      </DialogTrigger>
+      <DialogContent title={label}><AssetChoices kind={kind} english={english} onPick={(name) => { onChange(name); setOpen(false); }} /></DialogContent>
     </Dialog>
+    {value && <Button type="button" variant="text" onClick={() => onChange(null)}>{english ? "Clear image" : "हटाएँ"}<span className="sr-only">, {label}</span></Button>}
   </div>}</Field>;
 }
 

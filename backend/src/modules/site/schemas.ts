@@ -48,8 +48,23 @@ export const homeBlock = z.strictObject({
   feed: z.enum(["communities", "regions"]).nullable().default(null),
 }).refine((block) => block.type !== "topic" || !!(block.collectionSlug || block.feed));
 
+const storyCircle = z.strictObject({
+  label: required(40),
+  hidden: z.boolean().default(false),
+  storyIds: z.array(id).max(15).transform((values) => [...new Set(values)]).default([]),
+  cover: optionalImage,
+});
+
+const storyCircles = z.array(storyCircle).max(20).superRefine((circles, ctx) => {
+  const labels = new Set<string>();
+  circles.forEach(({ label }, index) => {
+    if (labels.has(label)) ctx.addIssue({ code: "custom", path: [index, "label"], message: "हर Story circle का नाम अलग रखें।" });
+    labels.add(label);
+  });
+});
+
 export const siteSchemas = {
-  home: z.strictObject({ blocks: z.array(homeBlock).max(30) }),
+  home: z.strictObject({ blocks: z.array(homeBlock).max(30), stories: storyCircles.default([]) }),
   menus: z.strictObject({ groups }),
   footer: z.strictObject({ description: text(500), groups }),
   notice: z.strictObject({ text: text(500), start: dateTime.nullable(), end: dateTime.nullable() })

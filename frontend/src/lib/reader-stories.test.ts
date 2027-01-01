@@ -1,59 +1,41 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { articleFollowups, readingMinutes, storyGroups } from "./reader-stories.ts";
+import { articleFollowups, readingMinutes, resolveStoryCircles, type StoryCircle } from "./reader-stories.ts";
 
-function story(id: number, names: string[] = []) {
-  return {
-    id,
-    featuredImage: "/photo",
-    isPublished: true,
-    createdAt: "2026-12-01T00:00:00Z",
-    releasedAt: new Date(Date.UTC(2026, 11, id)).toISOString(),
-    tags: names.map((name, i) => ({ id: String(i), name, slug: `tag-${i}` })),
-  };
+function circle(label: string, storyIds: number[], fields: Partial<StoryCircle> = {}): StoryCircle {
+  return { label, hidden: false, storyIds, cover: null, ...fields };
 }
 
-const groupIds = (rows: Parameters<typeof storyGroups>[0]) =>
-  storyGroups(rows).map(({ label, stories }) => [label, stories.map(({ id }) => id)]);
-
-test("Story groups follow topic order and include every matching tag by name", () => {
-  const rows = [
-    story(1, ["स्वाद की दुनिया (रेसिपी)"]),
-    story(2, ["जैन समाज", "जनकपुरी"]),
-    story(3, ["अग्रवाल समाज"]),
-    story(4, ["वैश्य समाज", "वास्तुशास्त्र"]),
-    story(5, ["दिल्ली पुलिस की खबरें"]),
-    story(6, ["हमारी उपलब्धियां"]),
-    story(7, ["पर्व एवं त्योहार"]),
-    story(8, ["राशिफल"]),
-    { ...story(9), tags: undefined },
+test("Story circles preserve editorial order and omit hidden circles and unavailable stories", () => {
+  const stories = [
+    { id: 1, isPublished: true, featuredImage: "/first.webp" },
+    { id: 2, isPublished: false, featuredImage: "/draft.webp" },
+    { id: "3", isPublished: true, featuredImage: "/third.webp" },
+    { id: 4, isPublished: true, featuredImage: null },
+    { id: 5, isPublished: true, featuredImage: "/old.webp", publication: "WITHDRAWN" },
   ];
-  assert.deepEqual(groupIds(rows), [
-    ["Latest", [9, 8, 7, 6, 5, 4, 3, 2]],
-    ["Jain Samaj", [2]],
-    ["Agrawal & Vaishya", [4, 3]],
-    ["Janakpuri", [2]],
-    ["Delhi Police", [5]],
-    ["Festivals", [7]],
-    ["Our Achievements", [6]],
-    ["Lifestyle", [8, 4, 1]],
+  const circles = [
+    circle("Second alphabetically", [2, 3, 4, 5, 1, 99]),
+    circle("Hidden", [1], { hidden: true }),
+    circle("First alphabetically", [1, 3]),
+    circle("Empty", []),
+    circle("No photos", [4]),
+    circle("Unavailable", [2, 5, 99]),
+  ];
+  assert.deepEqual(resolveStoryCircles(circles, stories), [
+    { label: "Second alphabetically", cover: "/third.webp", stories: [stories[2], stories[0]] },
+    { label: "First alphabetically", cover: "/first.webp", stories: [stories[0], stories[2]] },
   ]);
+  assert.deepEqual(resolveStoryCircles([], stories), []);
 });
 
-test("Story groups cap each topic at eight distinct published stories with pictures and omit empty topics", () => {
-  const stories = Array.from({ length: 9 }, (_, i) => story(i + 1, ["जैन समाज"]));
-  const rows = [
-    { ...story(13, ["पर्व एवं त्योहार"]), featuredImage: "" },
-    { ...story(14, ["जनकपुरी"]), isPublished: false },
-    { ...story(10), releasedAt: null, createdAt: "2026-12-10T00:00:00Z" },
-    ...stories,
-    { ...stories[8], id: "9" },
-  ];
-  assert.deepEqual(groupIds(Object.freeze(rows)), [
-    ["Latest", [10, 9, 8, 7, 6, 5, 4, 3]],
-    ["Jain Samaj", [9, 8, 7, 6, 5, 4, 3, 2]],
+test("A custom cover keeps published stories without photos, but cannot fill an empty circle", () => {
+  const cover = "11111111-1111-4111-8111-111111111111.webp";
+  const story = { id: 1, isPublished: true, featuredImage: null };
+  const circles = [circle("With cover", [1], { cover }), circle("Empty with cover", [9], { cover })];
+  assert.deepEqual(resolveStoryCircles(circles, [story]), [
+    { label: "With cover", cover: `/api/media/${cover}`, stories: [story] },
   ]);
-  assert.deepEqual(storyGroups(rows.slice(0, 2)), []);
 });
 
 test("Next story prefers matching topics and related stories exclude the current, next, and unpublished stories", () => {

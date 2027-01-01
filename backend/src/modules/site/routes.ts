@@ -69,8 +69,8 @@ for (const section of ["documents", "pages"] as const) {
   const target = (key: unknown): Target => section === "documents" ? { documentKey: kind.parse(key) } : { pageSlug: segment(key) };
   adminSiteRouter.get(path, asyncHandler(async (req, res) => res.json({ data: await history(target(req.params.key)) })));
   adminSiteRouter.put(path, asyncHandler(async (req, res) => res.json({ data: await saveDraft(req.auth!, target(req.params.key), req.body, commandContext(req)) })));
-  adminSiteRouter.post(`${path}/preview`, limitRequests(`site-preview-${section}`, 60), asyncHandler((req, res) =>
-    res.json({ data: preview(target(req.params.key), previewInput.parse(req.body).payload) })));
+  adminSiteRouter.post(`${path}/preview`, limitRequests(`site-preview-${section}`, 60), asyncHandler(async (req, res) =>
+    res.json({ data: await preview(target(req.params.key), previewInput.parse(req.body).payload) })));
   for (const action of ["activate", "rollback"] as const) {
     adminSiteRouter.post(`${path}/${action}`, asyncHandler(async (req, res) =>
       res.json({ data: await activate(req.auth!, target(req.params.key), req.body, commandContext(req), action === "rollback") })));

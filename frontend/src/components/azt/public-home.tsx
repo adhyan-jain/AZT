@@ -1,5 +1,7 @@
 import { CalendarEventList } from "@/components/events/event-list";
+import { Notice } from "./messages";
 import { ContentState, GalleryCards } from "./site-content";
+import { LoadError } from "./retry";
 import { resolveHomeContent, type HomeData } from "@/lib/home-content";
 import { CommunityStories, DelhiPanels, TopStories } from "./home-interactions";
 import { StoriesViewer } from "./stories-viewer";
@@ -8,7 +10,7 @@ import { AboutBand, PaperBand, PhotoRun, PublicSectionTitle, SendBand, TimelineC
 import IssueCover from "./issue-cover";
 import VideoPlayer from "./video-player";
 import { navGroups, type NavGroup } from "@/lib/nav";
-import { storyGroups } from "@/lib/reader-stories";
+import { resolveStoryCircles, type StoryCircle } from "@/lib/reader-stories";
 import type { HomeBlock } from "@/lib/home-blocks";
 import type { Article } from "@/types";
 
@@ -28,18 +30,25 @@ function HomeSection({ title, href, children }: { title: string; href?: string; 
   return <section className="page-wrap public-section"><PublicSectionTitle title={title} href={href} />{children}</section>;
 }
 
-export function PublicHome({ blocks, data, now, groups = navGroups, editorial = false, description, reader = false }: {
+export function PublicHome({ blocks, circles = [], data, now, groups = navGroups, editorial = false, description, reader = false, previewContainer }: {
   blocks: HomeBlock[]; data: HomeData; now: number; groups?: NavGroup[]; editorial?: boolean; description?: string; reader?: boolean;
+  circles?: StoryCircle[]; previewContainer?: HTMLElement;
 }) {
   const resolved = resolveHomeContent(blocks, data, now, editorial);
   const latestVideo = data.videos?.[0];
-  const viewerGroups = reader ? storyGroups([...(data.articles ?? []), ...resolved.flatMap(({ stories }) => stories)])
-    .map(({ label, stories }) => ({
-      label,
-      stories: stories.map(({ id, slug, title, excerpt, featuredImage, imageAlt }) => ({ id: String(id), slug, title, excerpt, featuredImage, imageAlt })),
-    })) : [];
+  const viewerGroups = resolveStoryCircles(circles, data.pins ?? [])
+    .map(({ label, cover, stories }) => ({
+      label, cover,
+      stories: stories.map(({ id, slug, title, excerpt, featuredImage, imageAlt }) => ({
+        id: String(id), slug, title, excerpt, featuredImage: featuredImage || cover, imageAlt: featuredImage ? imageAlt : null,
+      })),
+    }));
   return <div className={reader ? "public-home public-home-reader" : "public-home"}>
-    {viewerGroups.length > 0 && <StoriesViewer groups={viewerGroups} />}
+    {viewerGroups.length > 0 && <StoriesViewer groups={viewerGroups} container={previewContainer} />}
+    {data.circlesFailed && <div className="page-wrap">
+      {previewContainer ? <Notice tone="error">कुछ खबरें नहीं खुलीं। Preview फिर से खोलें।</Notice>
+        : <LoadError message="Some stories could not load." />}
+    </div>}
     {resolved.map(({ block, stories }, index) => {
       const { type, title, limit } = block;
       const cards = stories.map(storyCardData);

@@ -10,7 +10,7 @@ import { assertVersion, authorizeIssue, fileNotFound, issueAssignments, needIssu
 import type { SessionInfo } from "@/modules/auth/session";
 import { imageUrl } from "@/modules/media/store";
 import { reserveExtraction } from "@/modules/operations/settings";
-import { need as needStory, newArticle, writeDraft } from "@/modules/stories/commands";
+import { lockArticleSlugCreation, need as needStory, newArticle, writeDraft } from "@/modules/stories/commands";
 import { storyAccessWhere } from "@/modules/stories/access";
 import { contentOf, lockArticle, storyNotFound, storyResource } from "@/modules/stories/model";
 import { can, type Permission, type UserActor } from "@/policy";
@@ -32,6 +32,7 @@ import * as schemas from "./schemas";
 import { assertCriticalCleared, cleanReasons, currentItem, flagsOf, json, needsReprintDecision, proofFlags, resolutionsOf } from "./proof";
 import { latestChange, recordChange, restoreChange, touch, type ProofEffect } from "./history";
 import { comparisonPool, sourceKey, visibleStory } from "./reconciliation";
+import { sectionTagIds } from "./sections";
 
 const audit = (resourceType: string, action: string, id: number, extra: { reason?: string; diff?: object } = {}) => ({
   action,
@@ -459,18 +460,36 @@ export function mergeCandidates(session: SessionInfo, body: unknown, ctx: Comman
 
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** The words exactly as read or typed; blank lines separate paragraphs. */
-function bodyHtml(blocks: CandidateBlock[]) {
+function paragraphsHtml(texts: string[]) {
   return (
-    blocks
-      .filter((b) => !b.detached && (b.role === "BODY" || b.role === "CAPTION"))
-      .flatMap((b) => b.text.split(/\n\s*\n/))
+    texts
+      .flatMap((text) => text.split(/\n\s*\n/))
       .map((p) => p.trim())
       .filter(Boolean)
       .map((p) => `<p>${escapeHtml(p)}</p>`)
       .join("")
       .normalize("NFC") || null
   );
+}
+
+function bodyHtml(blocks: CandidateBlock[]) {
+  const texts: string[] = [];
+  let previous: CandidateBlock | undefined;
+  for (const block of blocks) {
+    if (block.detached || block.role !== "BODY" || !block.text.trim()) continue;
+    const anchor = (block.provenance as { continuesPrevious?: number[] } | null)?.continuesPrevious;
+    const previousBox = previous?.bbox;
+    if (previous && block.pageNumber === previous.pageNumber && Array.isArray(previousBox)
+      && Array.isArray(anchor) && anchor.length === 4 && anchor.every((point, i) => point === previousBox[i])
+      && previous.source !== "MANUAL" && block.source !== "MANUAL") {
+      const start = texts.pop()!.trimEnd();
+      texts.push(start + (start.endsWith("-") ? "" : " ") + block.text.trimStart());
+    } else {
+      texts.push(block.text);
+    }
+    previous = block;
+  }
+  return paragraphsHtml(texts);
 }
 
 type Region = { x: number; y: number; w: number; h: number };
@@ -546,23 +565,25 @@ function layOut(blocks: FullCandidate["blocks"], photos: Map<number, string>) {
       return next?.role === "CAPTION" && next.pageNumber === image.pageNumber ? [[image.id, next] as const] : [];
     }),
   );
-  const moved = new Set<CandidateBlock>(captions.values());
   const pictures = inBody.map((image) => {
     const caption = captions.get(image.id);
-    return `<img src="${imageUrl(photos.get(image.id)!)}">${(caption && bodyHtml([caption])) ?? ""}`;
+    return `<img src="${imageUrl(photos.get(image.id)!)}">${(caption && paragraphsHtml([caption.text])) ?? ""}`;
   });
   return {
     featuredImage: names[0] ? imageUrl(names[0]) : null,
     imageCaption: copied[0] ? captions.get(copied[0].id)?.text.trim().normalize("NFC") || null : null,
-    content: [bodyHtml(blocks.filter((b) => !moved.has(b))), ...pictures].join("") || null,
+    content: [bodyHtml(blocks), ...pictures].join("") || null,
     names,
     missingImages: images.length - names.length,
   };
 }
 
-async function draftFrom(tx: Tx, actor: UserActor, run: Run, candidate: FullCandidate, photos: Map<number, string>) {
+async function draftFrom(tx: Tx, actor: UserActor, run: Run, candidate: FullCandidate, photos: Map<number, string>, ctx: CommandContext) {
   const links = pageLinks(candidate.blocks);
   const { featuredImage, imageCaption, content, names, missingImages } = layOut(candidate.blocks, photos);
+  // Take the story creation lock before inserting any of the shared tags.
+  await lockArticleSlugCreation(tx);
+  const tagIds = await sectionTagIds(tx, run.id, links.map((link) => link.pageNumber), actor.id, ctx);
   const article = await newArticle(
     tx,
     actor,
@@ -573,6 +594,7 @@ async function draftFrom(tx: Tx, actor: UserActor, run: Run, candidate: FullCand
       content,
       featuredImage,
       imageCaption,
+      tagIds,
     }),
     { editionId: run.editionFile.editionId, pdfPageNumber: links[0]?.pageNumber ?? null },
   );
@@ -708,7 +730,7 @@ function draftsCommand(
       let missingImages = 0;
       if (!article) {
         if (from === "VERIFIED") assertTransition(CANDIDATE_TRANSITIONS, from, "DRAFT_CREATED");
-        const draft = await draftFrom(tx, actor, run, candidate, photos);
+        const draft = await draftFrom(tx, actor, run, candidate, photos, ctx);
         article = draft.article;
         createdIds.push(article.id);
         await tx.extractedStory.create({ data: { ...key, articleId: article.id } });

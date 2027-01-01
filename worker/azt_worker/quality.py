@@ -23,6 +23,23 @@ def invalid_sequences(text: str) -> int:
     return len(_INVALID.findall(text))
 
 
+def doubtful_headline(text: str) -> bool:
+    text = unicodedata.normalize("NFC", text)
+    stack = []
+    pairs = {")": "(", "]": "[", "}": "{"}
+    for ch in text:
+        if ch in pairs.values():
+            stack.append(ch)
+        elif ch in pairs and (not stack or stack.pop() != pairs[ch]):
+            return True
+    if stack or invalid_sequences(text) or "\ufffd" in text or any(unicodedata.category(ch) == "Co" for ch in text):
+        return True
+    if re.search(r"(?:^|[(\[{।॥])\s*।|।(?=[\u0900-\u0939A-Za-z])", text):
+        return True
+    hindi = r"[\u0900-\u0963\u0972-\u097f]"
+    return bool(re.search(rf"{hindi}[A-Za-z]|[A-Za-z]{hindi}|{hindi}\s+[a-z](?:\s|$)|(?:^|\s)[a-z]\s+{hindi}", text))
+
+
 def normalize(text: str) -> str:
     """Display normalisation: NFC, tidy spaces, ASCII bar used as danda."""
     text = unicodedata.normalize("NFC", text).replace("\u200b", "")

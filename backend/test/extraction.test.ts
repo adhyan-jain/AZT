@@ -30,7 +30,7 @@ async function file(owner: Staff, pages = 2, state: "READY" | "CHECKING" = "READ
   });
 }
 
-type Block = { role?: "HEADLINE" | "DECK" | "BYLINE" | "BODY" | "CAPTION" | "IMAGE"; text?: string; page?: number; bbox?: number[] };
+type Block = { role?: "HEADLINE" | "DECK" | "BYLINE" | "BODY" | "CAPTION" | "IMAGE"; text?: string; page?: number; bbox?: number[]; provenance?: { continuesPrevious: number[] } };
 type Item = {
   state?: "NEEDS_REVIEW" | "VERIFIED" | "EXCLUDED";
   kind?: "STORY" | "AD" | "NOTICE" | "UNCERTAIN";
@@ -66,6 +66,7 @@ async function assembled(owner: Staff, items: Item[], state: "REVIEW_READY" | "P
                 text: b.text ?? "",
                 pageNumber: b.page ?? 1,
                 bbox: b.bbox ?? [0.1, 0.2, 0.5, 0.6],
+                provenance: b.provenance,
                 order: i,
               })),
             },
@@ -422,6 +423,77 @@ describe("the proof desk", () => {
     expect(last.body.data.state).toBe("COMPLETED");
     expect(await runState(run.id)).toBe("COMPLETED");
     expect(await actions("ImportRun", run.id)).toEqual(["import.drafts", "import.drafts", "import.drafts"]);
+  });
+
+  it("uses the section headers of a story's print pages and publishes the editor's revision tags", async () => {
+    const owner = await operator();
+    const editor = await admin();
+    const { run, items } = await assembled(owner, [
+      { kind: "STORY", state: "VERIFIED", title: "सड़क और मेला", blocks: [
+        { text: "सड़क की मरम्मत हुई।" }, { page: 2, text: "बाद में मेला लगा।" },
+      ] },
+      { kind: "STORY", state: "VERIFIED", title: "नई पाठशाला", blocks: [{ page: 3, text: "नई कक्षा शुरू हुई।" }] },
+      { kind: "STORY", state: "VERIFIED", title: "पानी की बचत", blocks: [{ page: 4, text: "पानी बचाने पर बात हुई।" }] },
+    ], "REVIEW_READY", await file(owner, 4));
+    const west = await prisma.tag.create({ data: { name: "जनकपुरी", slug: "old-janakpuri" } });
+    await prisma.importPage.update({ where: { runId_pageNumber: { runId: run.id, pageNumber: 1 } },
+      data: { stats: { sectionHeader: "वेस्ट दिल्ली – २०२७" } } });
+    await prisma.importPage.update({ where: { runId_pageNumber: { runId: run.id, pageNumber: 2 } },
+      data: { stats: { sectionHeader: "पर्व त्यौहार (2027)" } } });
+    await prisma.importPage.createMany({ data: ["विविध", "नगर की आवाज़"].map((sectionHeader, i) => ({
+      runId: run.id, pageNumber: i + 3, state: "DONE", stats: { sectionHeader },
+    })) });
+    expect((await get(owner, `/imports/${run.id}/pages/1`)).body.data.stats.sectionHeader).toBe("वेस्ट दिल्ली – २०२७");
+
+    const url = `/imports/${run.id}/drafts`;
+    const input = { candidateIds: items.map((item) => item.id) };
+    const made = await post(owner, url, input);
+    expect(made.status, JSON.stringify(made.body)).toBe(200);
+    const [main, ...untagged] = made.body.data.drafts as { articleId: number; slug: string }[];
+    const festivals = await prisma.tag.findUniqueOrThrow({ where: { slug: "parv-tyohar" } });
+    expect(festivals.name).toBe("पर्व एवं त्योहार");
+    expect(await prisma.tag.count()).toBe(2);
+    expect(await prisma.auditEvent.count({ where: { action: "site.tags.save", actorId: owner.user.id, resourceId: festivals.slug } })).toBe(1);
+    const draft = await prisma.article.findUniqueOrThrow({ where: { id: main.articleId }, include: { workingRevision: true } });
+    expect(draft.workingRevision?.tagIds).toEqual([west.id, festivals.id]);
+    for (const { articleId } of untagged) {
+      const article = await prisma.article.findUniqueOrThrow({ where: { id: articleId }, include: { workingRevision: true } });
+      expect(article.workingRevision?.tagIds).toEqual([]);
+    }
+    const tagOptions = await get(editor, "/admin/story-tags");
+    expect(tagOptions.body.data).toEqual(expect.arrayContaining([festivals, west]));
+
+    const changed = await app().put(`/api/articles/${main.articleId}/draft`).set(editor.bearer)
+      .send({ expectedVersion: draft.version, tagIds: [festivals.id] });
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+    expect((await post(owner, url, input)).body.data.drafts[0]).toMatchObject({ articleId: main.articleId, created: false });
+    const released = await post(editor, `/articles/${main.articleId}/publish-now`);
+    expect(released.status, JSON.stringify(released.body)).toBe(200);
+    const live = await prisma.article.findUniqueOrThrow({ where: { id: main.articleId } });
+    expect(live.liveRevisionId).not.toBeNull();
+    const revision = await prisma.articleRevision.findUniqueOrThrow({ where: { id: live.liveRevisionId! } });
+    expect(revision.tagIds).toEqual([festivals.id]);
+    const publicStory = await app().get(`/api/articles/${encodeURIComponent(main.slug)}`);
+    expect(publicStory.body.data.tags).toEqual([festivals]);
+  });
+
+  it("keeps an uncopied photo's caption in proof and out of the draft body", async () => {
+    const owner = await operator();
+    const left = [0.1, 0.2, 0.5, 0.6];
+    const { run, items: [item] } = await assembled(owner, [{
+      kind: "STORY", state: "VERIFIED", title: "नगर की सभा",
+      blocks: [
+        { text: "सभा में लोगों ने", bbox: left },
+        { role: "CAPTION", text: "सभा के बाद की तस्वीर" },
+        { text: "नई सड़क पर बात की।", bbox: [0.51, 0.1, 0.95, 0.4], provenance: { continuesPrevious: left } },
+      ],
+    }]);
+    const made = await post(owner, `/imports/${run.id}/drafts`, { candidateIds: [item.id] });
+    expect(made.status, JSON.stringify(made.body)).toBe(200);
+    expect(await prisma.article.findUniqueOrThrow({ where: { id: made.body.data.drafts[0].articleId } }))
+      .toMatchObject({ content: "<p>सभा में लोगों ने नई सड़क पर बात की।</p>", imageCaption: null });
+    expect(await prisma.candidateBlock.findFirst({ where: { candidateId: item.id, role: "CAPTION" } }))
+      .toMatchObject({ text: "सभा के बाद की तस्वीर" });
   });
 });
 
@@ -792,6 +864,28 @@ describe("proof desk", () => {
       .toEqual(expect.arrayContaining([expect.objectContaining({ code: "PROOF_CHECK" })]));
     expect((await proof(owner, item.id, 1, "resolve", { code: "PAID_CONTENT", reason: "छपे पेज पर सामग्री की जाँच की।" })).status).toBe(200);
     expect(await blockers(prisma, article.id, { ...article, regionIds: [], communityIds: [], categoryIds: [], tagIds: [], subjectIds: [] })).toEqual([]);
+  });
+
+  it.each(["DOUBTFUL_HEADLINE", "BODY_INCOMPLETE"])("holds %s for proof before drafting or release", async (code) => {
+    const owner = await admin();
+    const { run, items: [item] } = await assembled(owner, [{
+      kind: "STORY", title: "नगर की सभा", flags: [{ code, messageHi: "छपे पन्ने से मिलाएँ।" }],
+      blocks: [{ text: "सभा हुई।" }],
+    }]);
+    const url = `/candidates/${item.id}`;
+    const drafts = `/imports/${run.id}/drafts`;
+    expect((await post(owner, drafts, { items: [{ id: item.id, expectedVersion: 1 }] })).body.error.code).toBe("BLOCKED");
+    expect((await post(owner, `${url}/verify`, { expectedVersion: 1 })).body.error.code).toBe("BLOCKED");
+    expect(await prisma.article.count()).toBe(0);
+
+    expect((await proof(owner, item.id, 1, "resolve", { code, reason: "छपे पन्ने से जाँच पूरी की।" })).status).toBe(200);
+    const created = await post(owner, drafts, { items: [{ id: item.id, expectedVersion: 2 }] });
+    expect(created.status, JSON.stringify(created.body)).toBe(200);
+    const { articleId } = created.body.data.drafts[0];
+    await prisma.candidate.update({ where: { id: item.id }, data: { flagResolutions: {} } });
+    const released = await post(owner, `/articles/${articleId}/publish-now`);
+    expect(released.body.error).toMatchObject({ code: "BLOCKED", details: expect.arrayContaining([expect.objectContaining({ code: "PROOF_CHECK" })]) });
+    expect(await prisma.article.findUniqueOrThrow({ where: { id: articleId } })).toMatchObject({ publication: "UNRELEASED" });
   });
 
   it("compares the corrected import, keeps web edits and slugs, and retains both files as evidence", async () => {

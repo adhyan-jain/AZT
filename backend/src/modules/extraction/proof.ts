@@ -17,10 +17,11 @@ export const resolutionsOf = ({ flagResolutions }: Pick<Candidate, "flagResoluti
   flagResolutions && typeof flagResolutions === "object" && !Array.isArray(flagResolutions)
     ? flagResolutions as Record<string, string> : {};
 
-const missing = new Set(["NOTHING_READ", "UNREAD_AREA", "UNRESOLVED_REGION", "CONTINUATION_UNMATCHED"]);
+const missing = new Set(["NOTHING_READ", "UNREAD_AREA", "UNRESOLVED_REGION", "CONTINUATION_UNMATCHED", "BODY_INCOMPLETE"]);
 const critical = new Set([
   "NOTHING_READ", "UNREAD_AREA", "CONTINUATION_UNMATCHED", "CONTINUATION_DOUBTFUL",
   "CONTINUATION_BYLINE_DIFFERS", "CONTINUATION_DATE_DIFFERS", "CONTINUATION_NUMBER_DIFFERS",
+  "DOUBTFUL_HEADLINE", "BODY_INCOMPLETE",
   "PAID_CONTENT", ...sensitive.map(([code]) => code),
 ]);
 

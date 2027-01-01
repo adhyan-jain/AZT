@@ -10,9 +10,9 @@ PHONE = "संपर्क करें 9000000000"
 MAIL = "shop@example.invalid"
 
 
-def region(x, y, texts, *, size=11, color=BLACK, width=270, source="text"):
+def region(x, y, texts, *, size=11, color=BLACK, width=270, source="text", font=None):
     lines = [{"bbox": [x / W, (y + i * size * 1.2) / H, (x + width) / W, (y + i * size * 1.2 + size) / H],
-              "text": t, "size_pt": size, "color": color} for i, t in enumerate(texts)]
+              "text": t, "size_pt": size, "color": color, "font": font} for i, t in enumerate(texts)]
     return {"method": "converted", "confidence": 0.9, "angle": 0, "source": source, "lines": lines}
 
 
@@ -234,3 +234,94 @@ def test_paid_content_with_a_full_body_is_still_an_ad():
     items = analyse(*story(31, 62, "सशुल्क सामग्री", width=260), *story(309, 62, "पानी की नई लाइन", width=259))
     assert only(items, kind="STORY")["title"] == "पानी की नई लाइन"
     assert {f["code"] for f in only(items, kind="AD")["flags"]} == {"PAID_CONTENT"}
+
+
+def test_section_banner_varies_by_page_and_is_kept_out_of_copy():
+    for number, header in enumerate(("जैन समाज २०२७", "वेस्ट दिल्ली", "विविध", "नगर की आवाज़"), 3):
+        known = number % 2 == 1
+        result = {"page": number, "geometry": {"width_pt": W, "height_pt": H}, "regions": [
+            region(195, 43 if known else 12, [header], size=20, width=210),
+            *story(60, 102, "नई सड़क का उद्घाटन", width=450),
+        ]}
+        layout = analyse_page(result, Graphics([(20, 580, 39)], [], [], []))
+        assert layout["section_header"] == header
+        assert header not in texts([only(layout["items"], kind="STORY")])
+
+
+def test_a_topic_name_used_as_a_story_headline_is_not_a_section():
+    items = analyse(*story(30, 65, "जैन समाज"))
+    assert only(items, kind="STORY")["title"] == "जैन समाज"
+
+
+def test_only_implausible_headlines_receive_the_decoding_flag():
+    bad = ["नxगर में नई सड़क", "नगर d में नई सड़क", "नगर (नई सड़क", "नगर [नई सड़क)", "। नगर में नई सड़क",
+           "नगर में।नई सड़क", "नगर में िनई सड़क", "नगर में नािई सड़क"]
+    good = ["नगर में AI केंद्र खुला", "नगर में (नए) मेले की शुरुआत", "नगर के लिए नई सड़क।"]
+    for title in bad + good:
+        item = only(analyse(*story(30, 60, title)), kind="STORY")
+        assert ("DOUBTFUL_HEADLINE" in {flag["code"] for flag in item["flags"]}) == (title in bad), title
+
+
+def test_unreadable_font_is_quarantined_when_the_headline_falls_back_to_latin():
+    head, *copy = story(30, 60, "fd uegr adk")
+    head["warnings"] = ["UNVALIDATED_FONT"]
+    item = only(analyse(head, *copy), kind="STORY")
+    assert [f["code"] for f in item["flags"]] == ["DOUBTFUL_HEADLINE"]
+
+
+def test_a_styled_trailing_line_is_saved_for_review_apart_from_the_story():
+    for size, font, color in [(13, "Body", BLACK), (11, "Display", BLACK), (25, "Display", BLACK), (11, "Body", RED)]:
+        title = "नये पुस्तकालय की तैयारी"
+        items = analyse(region(30, 60, ["पेड़ लगाए गए"], size=26),
+                        region(30, 105, [SENTENCE] * 5, font="Body"),
+                        region(30, 182, [title], size=size, font=font, color=color))
+        assert title not in texts([only(items, kind="STORY")])
+        assert only(items, title=title)["blocks"][0]["role"] == "HEADLINE"
+
+
+def test_caption_is_split_from_prose_in_the_same_region():
+    caption = "चित्र: पौधे के साथ सभा के सदस्य"
+    mixed = region(32, 212, [caption, *([SENTENCE] * 5)])
+    [item] = analyse(region(30, 60, ["नगर में वृक्षारोपण"], size=27), mixed, pictures=[(31, 100, 301, 210)])
+    assert [b["text"] for b in item["blocks"] if b["role"] == "CAPTION"] == [caption]
+    assert caption not in "\n".join(b["text"] for b in item["blocks"] if b["role"] == "BODY")
+    assert texts([item]).count(SENTENCE) == 5
+
+
+def test_prose_set_under_a_photo_remains_body_text():
+    [item] = analyse(region(30, 60, ["नगर में वृक्षारोपण"], size=27),
+                     region(31, 212, [SENTENCE] * 5), pictures=[(31, 100, 301, 210)])
+    assert [b["role"] for b in item["blocks"]] == ["HEADLINE", "IMAGE", "BODY"]
+    assert texts([item]).count(SENTENCE) == 5
+
+
+def test_drop_cap_joins_first_word_and_keeps_both_source_spans():
+    drop = region(30, 106, ["स्व"], size=30, width=28, font="Display")
+    paragraph = region(61, 108, ["च्छता अभियान में सभी ने हिस्सा लिया।", *([SENTENCE] * 4)], width=239)
+    [item] = analyse(region(30, 60, ["नगर में सफाई अभियान"], size=26), paragraph, drop)
+    [body] = [b for b in item["blocks"] if b["role"] == "BODY"]
+    assert body["text"].startswith("स्वच्छता अभियान")
+    assert [line["rawText"] for line in body["provenance"]["lines"][:2]] == ["स्व", paragraph["lines"][0]["text"]]
+
+
+def test_list_continues_in_a_shorter_adjacent_column_and_flags_a_dangling_item():
+    for tail, incomplete in [("४. पुस्तकालय खुला रहेगा", False), ("४. पुस्तकालय और", True), ("४.", True),
+                             ("४. पुस्तकालय (समय सुबह", True)]:
+        left = region(32, 225, [SENTENCE, SENTENCE, "१. पानी की व्यवस्था", "२. कागज़ और रंग"], width=264)
+        right = region(313, 158, ["३. स्वागत के लिए समिति", tail], width=245)
+        items = analyse(region(31, 130, ["मेले की तैयारी"], width=264, size=28), left, right)
+        item = only(items, kind="STORY")
+        body = "\n".join(b["text"] for b in item["blocks"] if b["role"] == "BODY")
+        assert body.index("२.") < body.index("३.") < body.index(tail)
+        assert ("BODY_INCOMPLETE" in {flag["code"] for flag in item["flags"]}) == incomplete
+
+
+def test_a_sentence_can_finish_in_the_next_column_or_be_held():
+    for end, incomplete in [("अगले सप्ताह फिर मिलने की बात कही।", False), ("अगले सप्ताह फिर मिलने के लिए", True)]:
+        left = region(30, 125, [SENTENCE] * 4 + ["इसके बाद सभापति ने सभी से"], width=268)
+        right = region(311, 80, [end], width=230)
+        item = only(analyse(region(30, 85, ["नगर की सभा"], width=268, size=26), left, right), kind="STORY")
+        first, second = [b for b in item["blocks"] if b["role"] == "BODY"]
+        assert first["text"].endswith("इसके बाद सभापति ने सभी से") and second["text"] == end
+        assert second["provenance"]["continuesPrevious"] == first["bbox"]
+        assert ("BODY_INCOMPLETE" in {flag["code"] for flag in item["flags"]}) == incomplete

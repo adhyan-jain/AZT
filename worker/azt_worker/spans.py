@@ -265,6 +265,10 @@ def group_lines(chars: list[Char], walls=()) -> list[Line]:
     def walled(left, right, c):
         return c.angle == 0 and any(left - 1 <= x <= right + 1 and y0 <= c.v - 0.3 * c.size <= y1 for y0, y1, x in walls)
 
+    def large_initial(run, following):
+        # Leave a large initial separate for layout to attach to the first line it spans.
+        return following.angle == 0 and len(run) <= 4 and all(c.size >= 1.55 * following.size for c in run)
+
     # A space may stick out past a rule, so walls are looked for between visible characters.
     runs: list[list[Char]] = []
     run: list[Char] = []
@@ -280,6 +284,7 @@ def group_lines(chars: list[Char], walls=()) -> list[Line]:
                 or c.u0 - end > reach * size
                 or (c.text.strip() and walled(inked, c.u0, c))
                 or c.u0 < last.u0 - 1.5 * size
+                or large_initial(run, c)
             ):
                 runs.append(run)
                 run = []
@@ -301,6 +306,8 @@ def group_lines(chars: list[Char], walls=()) -> list[Line]:
         for m in reversed(merged[-12:]):
             size = min(m[-1].size, r[0].size)
             gap = start - max(c.u1 for c in m)
+            if large_initial(m, r[0]):
+                continue
             if m[0].angle == r[0].angle and abs(m[0].v - r[0].v) <= 0.25 * size and -0.5 * size <= gap <= MERGE_GAP * size \
                     and not walled(max((c.u1 for c in m if c.text.strip()), default=start),
                                    min((c.u0 for c in r if c.text.strip()), default=start), r[0]):

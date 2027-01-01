@@ -4,6 +4,7 @@ import { clock } from "@/lib/clock";
 import { s3Client } from "@/lib/s3";
 import { type SiteState } from "@/generated/prisma/client";
 import { runSiteJobs } from "@/modules/site/links";
+import { siteSchemas } from "@/modules/site/schemas";
 import { ROLES } from "@/policy";
 import { admin, app, prisma, resetDb, signedIn } from "./helpers";
 
@@ -49,6 +50,74 @@ it("validates by kind and rejects cyclic menu structures, unsafe targets and inv
   expect((await draft(boss, `${desk}/home`, { blocks: [{ type: "topic", title: "विषय", limit: 0, fallback: "other" }] })).status).toBe(400);
   expect((await draft(boss, `${desk}/notice`, { text: "सूचना", start: "2026-12-31T14:00:00Z", end: "2026-12-31T13:00:00Z" })).status).toBe(400);
   expect(await prisma.siteRevision.count()).toBe(0);
+});
+
+it("validates story circle labels, limits and image names and accepts older home payloads", () => {
+  const home = siteSchemas.home;
+  const stories = Array.from({ length: 20 }, (_, i) => ({
+    label: String(i).padStart(40, "a"), storyIds: Array.from({ length: 15 }, (_, j) => 15 - j),
+  }));
+  expect(home.parse({ blocks: [] })).toEqual({ blocks: [], stories: [] });
+  expect(home.parse({ blocks: [], stories }).stories[0]).toEqual({ ...stories[0], hidden: false, cover: null });
+  for (const invalid of [
+    [{ label: "News" }, { label: " News " }],
+    [{ label: "   " }],
+    [{ label: "a".repeat(41) }],
+    [...stories, { label: "One too many" }],
+    [{ label: "Too many stories", storyIds: [...stories[0].storyIds, 16] }],
+    [{ label: "Invalid story", storyIds: [0] }],
+    [{ label: "Invalid cover", cover: "11111111-1111-4111-8111-111111111111.pdf" }],
+  ]) expect(home.safeParse({ blocks: [], stories: invalid }).success).toBe(false);
+  const duplicate = home.safeParse({ blocks: [], stories: [{ label: "News" }, { label: " News " }] });
+  expect(duplicate.error?.issues[0].path).toEqual(["stories", 1, "label"]);
+});
+
+it("previews draft circles, publishes them in order, and limits cover access to visible live use", async () => {
+  const boss = await admin();
+  const path = `${desk}/home`;
+  const [cover, hiddenCover, emptyCover] = [1, 2, 3].map((n) => `${n}1111111-1111-4111-8111-111111111111.webp`);
+  await prisma.mediaAsset.createMany({ data: [cover, hiddenCover, emptyCover].map((name) => ({ name, objectName: name })) });
+  const stream = vi.spyOn(s3Client, "send").mockImplementation(async () => ({
+    Body: Readable.from(Buffer.from("fixture")), ContentLength: 7,
+  }));
+  const story = await prisma.article.create({ data: { title: "छपी खबर", slug: "circle-story", isPublished: true, publication: "LIVE" } });
+  const unpublished = await prisma.article.create({ data: { title: "मसौदा", slug: "circle-draft" } });
+  const stories = [
+    { label: "Top stories", hidden: false, storyIds: [unpublished.id, story.id], cover },
+    { label: "Hidden", hidden: true, storyIds: [story.id], cover: hiddenCover },
+    { label: "More stories", hidden: false, storyIds: [story.id], cover: null },
+    { label: "Empty", hidden: false, storyIds: [], cover: emptyCover },
+  ];
+  await prisma.siteDocument.create({ data: { key: "home", version: 1 } });
+  const old = await prisma.siteRevision.create({ data: {
+    documentKey: "home", version: 1, state: "LIVE", payload: { blocks: [] }, activateAt: start,
+  } });
+  expect((await app().get(anon)).body.data.home.stories).toEqual([]);
+  const saved = await draft(boss, path, { blocks: [], stories }, 1);
+  expect(saved.status).toBe(200);
+  const preview = await post(boss, `${path}/preview`, { payload: { blocks: [], stories } });
+  expect(preview.body.data.stories).toEqual(stories);
+  expect((await app().get(anon)).body.data.home.stories).toEqual([]);
+  expect((await app().get(`/api/media/${cover}`)).status).toBe(404);
+
+  const live = await publish(boss, path, saved.body.data.revision);
+  expect(live.status).toBe(200);
+  expect((await app().get(anon)).body.data.home.stories).toEqual([{ ...stories[0], storyIds: [story.id] }, stories[2]]);
+  expect((await app().get(`/api/media/${cover}`)).status).toBe(200);
+  expect((await app().get(`/api/media/${hiddenCover}`)).status).toBe(404);
+  expect((await app().get(`/api/media/${emptyCover}`)).status).toBe(404);
+  await prisma.mediaAsset.update({ where: { name: cover }, data: { rightsExpiresAt: start } });
+  expect((await app().get(anon)).body.data.home.stories[0].cover).toBeNull();
+  await prisma.mediaAsset.update({ where: { name: cover }, data: { rightsExpiresAt: null } });
+
+  await prisma.article.update({ where: { id: story.id }, data: { publication: "WITHDRAWN", isPublished: false } });
+  expect((await app().get(`/api/media/${cover}`)).status).toBe(404);
+  expect((await app().get(anon)).body.data.home.stories).toEqual([]);
+  expect(stream).toHaveBeenCalledTimes(1);
+
+  const rollback = await post(boss, `${path}/rollback`, { expectedVersion: live.body.data.version, revisionId: old.id });
+  expect(rollback.status).toBe(200);
+  expect((await app().get(anon)).body.data.home.stories).toEqual([]);
 });
 
 it("keeps drafts private, previews sanitised content, activates, expires and rolls back a copy", async () => {

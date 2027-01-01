@@ -19,7 +19,7 @@ type StorySlide = {
   imageAlt?: string | null;
 };
 
-type StoryGroup = { label: string; stories: StorySlide[] };
+type StoryGroup = { label: string; cover: string; stories: StorySlide[] };
 
 const seenKey = "azt-stories-seen";
 const empty = () => "";
@@ -42,7 +42,7 @@ function subscribeVisibility(notify: () => void) {
   return () => document.removeEventListener("visibilitychange", notify);
 }
 
-export function StoriesViewer({ groups }: { groups: StoryGroup[] }) {
+export function StoriesViewer({ groups, container }: { groups: StoryGroup[]; container?: HTMLElement }) {
   const [position, setPosition] = useState<{ groupIndex: number; index: number } | null>(null);
   const [seenHere, setSeenHere] = useState<string[]>([]);
   const [stopped, setStopped] = useState(false);
@@ -55,7 +55,7 @@ export function StoriesViewer({ groups }: { groups: StoryGroup[] }) {
   const suppressClick = useRef(false);
   const saved = useSyncExternalStore(subscribeSeen, readSeen, empty);
   const hidden = useSyncExternalStore(subscribeVisibility, () => document.hidden, () => false);
-  const seen = new Set([...saved.split(","), ...seenHere]);
+  const seen = new Set([...(container ? [] : saved.split(",")), ...seenHere]);
   const { groupIndex, index } = position ?? { groupIndex: -1, index: -1 };
   const group = groups[groupIndex];
   const story = group?.stories[index];
@@ -68,9 +68,10 @@ export function StoriesViewer({ groups }: { groups: StoryGroup[] }) {
     const id = groups[groupIndex].stories[index].id;
     if (seen.has(id)) return;
     setSeenHere((ids) => [...ids, id]);
+    if (container) return;
     try {
       const ids = [...new Set([...readSeen().split(",").filter(Boolean), id])];
-      localStorage.setItem(seenKey, ids.slice(-150).join(","));
+      localStorage.setItem(seenKey, ids.slice(-300).join(","));
       window.dispatchEvent(new Event(seenKey));
     } catch {}
   }
@@ -129,7 +130,7 @@ export function StoriesViewer({ groups }: { groups: StoryGroup[] }) {
     <section className="public-story-strip page-wrap" aria-label="Stories">
       <h2 lang="en">Stories</h2>
       <ul>
-        {groups.map(({ label, stories }, i) => {
+        {groups.map(({ label, cover, stories }, i) => {
           const firstUnseen = stories.findIndex(({ id }) => !seen.has(id));
           const allSeen = firstUnseen === -1;
           return <li key={label}>
@@ -140,7 +141,7 @@ export function StoriesViewer({ groups }: { groups: StoryGroup[] }) {
                 show(i, allSeen ? 0 : firstUnseen);
               }}>
               <span className="public-story-ring">
-                <ReaderImage src={getImageUrl(stories[0].featuredImage)} alt="" width={96} height={96} loading="lazy" />
+                <ReaderImage src={getImageUrl(cover)} alt="" width={96} height={96} loading="lazy" />
               </span>
               <span className="w-full min-w-0">{label}</span>
             </button>
@@ -148,7 +149,7 @@ export function StoriesViewer({ groups }: { groups: StoryGroup[] }) {
         })}
       </ul>
     </section>
-    <RadixDialog.Portal>
+    <RadixDialog.Portal container={container}>
       <RadixDialog.Overlay className="public-viewer-overlay" />
       <RadixDialog.Content className={`public-viewer ${publicFont.variable}`} aria-describedby={undefined}
         onOpenAutoFocus={(event) => { event.preventDefault(); close.current?.focus(); }}

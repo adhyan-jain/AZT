@@ -8,9 +8,11 @@ import { Checkbox } from "@/components/ui/fields";
 import { cn } from "@/lib/cn";
 import { blockLabels, newBlock, type HomeBlock } from "@/lib/home-blocks";
 import type { NavGroup, NavItem } from "@/lib/nav";
+import type { StoryCircle } from "@/lib/reader-stories";
 import type { Seo } from "@/lib/site-content";
 import { AssetPicker, Choice, Line, Move, Paragraph, ist, localInput, move, siteDesk, useDesk } from "./site-fields";
 import { StoryPicker } from "./story-picker";
+import { StoryCircles } from "./story-circles";
 
 export const documents = {
   home: "मुखपृष्ठ", menus: "मेन्यू", footer: "फुटर", notice: "सूचना पट्टी",
@@ -18,7 +20,7 @@ export const documents = {
 };
 export type Section = keyof typeof documents | "page";
 export type Payload = {
-  blocks?: HomeBlock[]; groups?: NavGroup[]; links?: NavItem[];
+  blocks?: HomeBlock[]; stories?: StoryCircle[]; groups?: NavGroup[]; links?: NavItem[];
   title?: string; description?: string; body?: string; details?: string;
   text?: string; start?: string | null; end?: string | null;
   picture?: string | null; shareText?: string; seo?: Seo;
@@ -117,7 +119,10 @@ export function DocumentFields({ section, value, set, errors }: { section: Secti
   const patchSeo = (next: Partial<Seo>) => section === "page" ? patch({ seo: { ...value.seo!, ...next } }) : patch(next);
   const error = (key: string) => errors[section === "page" ? `seo.${key}` : key];
   return <div className="space-y-4">
-    {section === "home" && <Blocks blocks={value.blocks ?? []} set={(blocks) => patch({ blocks })} errors={errors} />}
+    {section === "home" && <>
+      <StoryCircles circles={value.stories ?? []} set={(stories) => patch({ stories })} errors={errors} />
+      <Blocks blocks={value.blocks ?? []} set={(blocks) => patch({ blocks })} errors={errors} />
+    </>}
     {(section === "menus" || section === "footer") && <>
       {section === "footer" && <Paragraph label="परिचय" value={value.description ?? ""} onChange={(e) => patch({ description: e.target.value })} error={errors.description} />}
       {(value.groups ?? []).map((group, index, groups) => {

@@ -1,34 +1,23 @@
 import type { Article } from "../types";
+import { mediaUrl } from "./site-content.ts";
 import { plainText } from "./text.ts";
 
-const storyTopics = [
-  { label: "Latest", tags: [] },
-  { label: "Jain Samaj", tags: ["जैन समाज"] },
-  { label: "Agrawal & Vaishya", tags: ["अग्रवाल समाज", "वैश्य समाज"] },
-  { label: "Janakpuri", tags: ["जनकपुरी"] },
-  { label: "Delhi Police", tags: ["दिल्ली पुलिस की खबरें"] },
-  { label: "Festivals", tags: ["पर्व एवं त्योहार"] },
-  { label: "Our Achievements", tags: ["हमारी उपलब्धियां"] },
-  { label: "Lifestyle", tags: ["राशिफल", "वास्तुशास्त्र", "स्वाद की दुनिया (रेसिपी)"] },
-];
-
-type ReaderStory = Pick<Article, "featuredImage" | "isPublished" | "createdAt" | "firstPublishedAt" | "releasedAt" | "tags"> & {
-  id: string | number;
+export type StoryCircle = { label: string; hidden: boolean; storyIds: number[]; cover: string | null };
+type ReaderStory = {
+  id: string | number; isPublished: boolean; featuredImage?: string | null; publication?: string;
 };
 
-const storyTime = (story: ReaderStory) => Date.parse(story.releasedAt ?? story.firstPublishedAt ?? story.createdAt);
-
-export function storyGroups<T extends ReaderStory>(articles: readonly T[]) {
-  const byId = new Map<string, T>();
-  for (const article of articles) {
-    const id = String(article.id);
-    if (!byId.has(id)) byId.set(id, article);
-  }
-  const newest = [...byId.values()].filter((story) => story.isPublished && story.featuredImage)
-    .sort((a, b) => storyTime(b) - storyTime(a));
-  return storyTopics.flatMap(({ label, tags }) => {
-    const stories = (tags.length ? newest.filter((story) => story.tags?.some(({ name }) => tags.includes(name))) : newest).slice(0, 8);
-    return stories.length ? [{ label, stories }] : [];
+export function resolveStoryCircles<T extends ReaderStory>(circles: readonly StoryCircle[], articles: readonly T[]) {
+  const byId = new Map(articles.filter((story) => story.isPublished && story.publication !== "WITHDRAWN")
+    .map((story) => [String(story.id), story]));
+  return circles.flatMap(({ label, hidden, cover, storyIds }) => {
+    if (hidden) return [];
+    const stories = storyIds.flatMap((id) => {
+      const story = byId.get(String(id));
+      return story && (cover || story.featuredImage) ? [story] : [];
+    });
+    const picture = cover ? mediaUrl(cover) : stories[0]?.featuredImage;
+    return stories.length && picture ? [{ label, cover: picture, stories }] : [];
   });
 }
 

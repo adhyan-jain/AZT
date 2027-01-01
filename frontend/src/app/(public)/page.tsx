@@ -33,10 +33,11 @@ export default async function HomePage() {
   const editorial = !!home && !homeIsDefault;
   const blocks = (editorial ? home.blocks : defaultBlocks)
     .filter((block) => !block.hidden && (!block.expiresAt || +new Date(block.expiresAt) > asOf));
-  const data = await loadHomeData(blocks);
+  const circles = home?.stories;
+  const data = await loadHomeData(blocks, circles);
   return <>
     <h1 className="sr-only">{site.name}</h1>
-    <PublicHome blocks={blocks} data={data} now={asOf} groups={menus?.groups} editorial={editorial} reader
+    <PublicHome blocks={blocks} circles={circles} data={data} now={asOf} groups={menus?.groups} editorial={editorial} reader
       description={editorial ? undefined : publication?.description || site.description} />
   </>;
 }

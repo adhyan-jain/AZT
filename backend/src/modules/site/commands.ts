@@ -105,6 +105,20 @@ async function saveTag(tx: Tx, slug: string, body: unknown) {
   return tx.tag.upsert({ where: { slug }, create: { slug, name }, update: { name } });
 }
 
+export async function ensureStoryTag(tx: Tx, preferredSlug: string, value: string) {
+  const { name } = tagInput.parse({ name: value });
+  const existing = await tx.tag.findFirst({
+    where: { name }, orderBy: { id: "asc" }, select: { id: true, slug: true },
+  });
+  if (existing) return { tag: existing, created: false };
+  for (let suffix = 1; ; suffix++) {
+    const slug = suffix === 1 ? preferredSlug : `${preferredSlug}-${suffix}`;
+    const { count } = await tx.tag.createMany({ data: { slug, name }, skipDuplicates: true });
+    const tag = await tx.tag.findUniqueOrThrow({ where: { slug }, select: { id: true, slug: true, name: true } });
+    if (tag.name === name) return { tag, created: count === 1 };
+  }
+}
+
 export function saveRecord(session: SessionInfo, kind: DeskKind, key: string, body: unknown, ctx: CommandContext) {
   const action = `site.${kind}.save`;
   return runCommand({

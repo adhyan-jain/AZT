@@ -22,3 +22,9 @@ test("a topic matches a Hindi-named tag by name and skips unpublished", () => {
   const got = topicStories({ slug: "jain-samaj", label: "जैन समाज" }, all);
   assert.deepEqual(got.map((a) => a.id), ["1"]);
 });
+
+test("a topic includes a published story classified only with a story tag", () => {
+  const tagged = { ...story("1"), tags: [{ id: "1", name: "जनकपुरी", slug: "old-janakpuri" }] };
+  const topic = { slug: "janakpuri", label: "Janakpuri", tag: "जनकपुरी" };
+  assert.deepEqual(topicStories(topic, [tagged, story("2")]).map((a) => a.id), ["1"]);
+});

@@ -6,6 +6,7 @@ import type { Article, Edition } from "@/types";
 export type HomeData = {
   articles: Article[] | null;
   pins?: Article[];
+  circlesFailed?: boolean;
   topics?: Record<string, Article[] | null>;
   events?: EventListItem[] | null;
   issue?: Edition | null;

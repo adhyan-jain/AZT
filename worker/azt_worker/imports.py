@@ -83,12 +83,15 @@ def import_page(ctx) -> None:
             ctx.storage.put_json(_key(run_id, number), layout | revision)
         items = layout["items"]
         _save_crops(ctx, path, run_id, number, _photos(layout))
-        stats = json.dumps({
+        metrics = {
             "items": len(items),
             "stories": sum(i["kind"] == "STORY" for i in items),
             "excluded": sum(bool(i["excluded"]) for i in items),
             "unresolved": sum(not i["excluded"] and i["kind"] == "UNCERTAIN" for i in items),
-        })
+        }
+        if section := layout.get("section_header"):
+            metrics["sectionHeader"] = section
+        stats = json.dumps(metrics)
 
     with ctx.write() as con:
         if not _locked_run(con, run_id):

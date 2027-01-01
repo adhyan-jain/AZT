@@ -1,7 +1,9 @@
 import type { Prisma, SiteRevision } from "@/generated/prisma/client";
+import type { z } from "zod";
 import { clock } from "@/lib/clock";
 import { ApiError } from "@/lib/errors";
-import { filterMedia, publicAsset } from "@/modules/media/queries";
+import { filterMedia, publicAsset, visibleMedia } from "@/modules/media/queries";
+import { publicStoryWhere } from "@/modules/stories/model";
 import prisma from "@/utils/prisma";
 import { liveRevision, parsePayload, type Target } from "./revisions";
 import { pagePayload, siteSchemas, type Kind } from "./schemas";
@@ -26,6 +28,27 @@ async function clearPicture<T extends { picture: string | null }>(seo: T): Promi
   return { ...seo, picture: picture ? seo.picture : null };
 }
 
+async function clearCircleCovers(stories: z.infer<typeof siteSchemas.home>["stories"], now: Date) {
+  const names = stories.flatMap(({ cover }) => cover ? [cover] : []);
+  if (!names.length) return stories;
+  const assets = await prisma.mediaAsset.findMany({
+    where: { ...visibleMedia(now), kind: "IMAGE", name: { in: names } }, select: { name: true },
+  });
+  const available = new Set(assets.map(({ name }) => name));
+  return stories.map((story) => story.cover && !available.has(story.cover) ? { ...story, cover: null } : story);
+}
+
+async function publicHome(payload: unknown, now: Date) {
+  const home = siteSchemas.home.parse(payload);
+  const circles = home.stories.filter(({ hidden, storyIds }) => !hidden && storyIds.length);
+  if (!circles.length) return { ...home, stories: [] };
+  const ids = [...new Set(circles.flatMap(({ storyIds }) => storyIds))];
+  const live = await prisma.article.findMany({ where: { ...publicStoryWhere, id: { in: ids } }, select: { id: true } });
+  const liveIds = new Set(live.map(({ id }) => id));
+  const stories = circles.map((circle) => ({ ...circle, storyIds: circle.storyIds.filter((id) => liveIds.has(id)) }));
+  return { ...home, stories: await clearCircleCovers(stories.filter(({ storyIds }) => storyIds.length), now) };
+}
+
 export async function siteContent() {
   const now = clock.now();
   const heads = await prisma.siteRevision.findMany({
@@ -46,7 +69,8 @@ export async function siteContent() {
   const publication = payloads.publication && siteSchemas.publication.parse(payloads.publication);
   const [filtered] = publication ? await filterMedia([{ content: publication.details }]) : [];
   return {
-    ...payloads, asOf: +now, homeIsDefault: home?.version === 1 && home.authorId === null, seo,
+    ...payloads, home: payloads.home && await publicHome(payloads.home, now),
+    asOf: +now, homeIsDefault: home?.version === 1 && home.authorId === null, seo,
     publication: publication && { ...publication, details: filtered?.content ?? "" },
     notice: notice?.text && (!notice.start || +new Date(notice.start) <= +now) && (!notice.end || +new Date(notice.end) > +now) ? notice : null,
   };
@@ -135,4 +159,10 @@ export async function listPages(q: string) {
     orderBy: { slug: "asc" } });
 }
 
-export const preview = (target: Target, payload: unknown) => parsePayload(target, payload);
+export async function preview(target: Target, payload: unknown) {
+  if ("documentKey" in target && target.documentKey === "home") {
+    const home = siteSchemas.home.parse(payload);
+    return { ...home, stories: await clearCircleCovers(home.stories, clock.now()) };
+  }
+  return parsePayload(target, payload);
+}

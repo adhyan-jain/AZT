@@ -1,7 +1,9 @@
 import type { MediaAsset, Prisma } from "@/generated/prisma/client";
 import type { Tx } from "@/lib/command";
 import { clock } from "@/lib/clock";
+import { siteSchemas } from "@/modules/site/schemas";
 import { storyAccessWhere } from "@/modules/stories/access";
+import { publicStoryWhere } from "@/modules/stories/model";
 import type { UserActor } from "@/policy";
 import prisma from "@/utils/prisma";
 import { imageUrl } from "./store";
@@ -97,8 +99,23 @@ export async function siteMediaUse(name: string, publicOnly: boolean) {
     }),
     prisma.teamMember.findMany({ where: { ...confirmed, photoName: name }, select: { id: true, name: true } }),
   ]);
+  const circleUse = pages.flatMap((revision) => {
+    if (revision.documentKey !== "home") return [];
+    const home = siteSchemas.home.safeParse(revision.payload);
+    if (!home.success) return [];
+    const circles = home.data.stories.filter(({ cover, hidden }) => cover === name && (!publicOnly || !hidden));
+    return circles.length ? [{ revision, ids: circles.flatMap(({ storyIds }) => storyIds) }] : [];
+  });
+  const ids = [...new Set(circleUse.flatMap((use) => use.ids))];
+  const liveStories = publicOnly && ids.length ? await prisma.article.findMany({
+    where: { ...publicStoryWhere, id: { in: ids } }, select: { id: true },
+  }) : [];
+  const liveIds = new Set(liveStories.map(({ id }) => id));
+  const circleRevisions = new Set(circleUse.filter((use) => !publicOnly || use.ids.some((id) => liveIds.has(id))).map(({ revision }) => revision));
   return {
-    revisions: pages.filter(({ payload }) => {
+    revisions: pages.filter((revision) => {
+      if (circleRevisions.has(revision)) return true;
+      const { payload } = revision;
       if (!payload || Array.isArray(payload) || typeof payload !== "object") return false;
       const seo = payload.seo;
       return payload.picture === name || (!!seo && typeof seo === "object" && !Array.isArray(seo) && seo.picture === name)

@@ -20,6 +20,15 @@ def all_text(result):
     return "\n".join(r["text"] for r in result["regions"])
 
 
+def test_a_large_initial_stays_separate_from_the_baseline_it_shares():
+    initial = spans.Char("न", "Display", 29, "#000000", 0, (30, 78, 50, 102), 30, 50, 100, 29)
+    small = [spans.Char(ch, "Body", 11, "#000000", 0, (x, 91, x + 5, 102), x, x + 5, 100, 11)
+             for x, ch in zip(range(51, 200, 5), "गर में नया बाजार खुला")]
+    cap, body = spans.group_lines([initial, *small])
+    assert [c.text for c in cap.chars] == ["न"]
+    assert body.chars[0].text == "ग"
+
+
 def assert_close(found, expected, at_least=0.85):
     score = quality.agreement("\n".join(expected), found)
     assert score >= at_least, (score, found)
