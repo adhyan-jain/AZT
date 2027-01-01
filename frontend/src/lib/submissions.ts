@@ -69,7 +69,7 @@ export type FormErrors = Record<string, string>;
 export type Draft = Record<string, string>;
 const safeDraftFields = [
   "kind", "name", "title", "topic", "body", "locality", "eventDate", "articleSlug", "page", "correctionKind",
-  "printed", "listingReference", "adSize", "adIssue", "consent", "contactPermission", "whatsappOk", "photoPermission",
+  "printed", "listingReference", "adSize", "consent", "contactPermission", "whatsappOk", "photoPermission",
 ];
 
 export function savedDraft(values: Draft): Draft {

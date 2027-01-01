@@ -17,7 +17,6 @@ const corrections = ["Name or designation", "Date, time or place", "Photo or cap
 const adSizes = ["Full page", "Half page", "Quarter page", "Strip"];
 const adShapes = ["h-full w-full", "h-[42%] w-full", "h-[42%] w-1/2", "h-[18%] w-1/2"];
 const topics = navGroups.slice(0, 2).flatMap((group) => group.items.map((item) => ({ label: item.label, value: item.tag ?? item.label })));
-const issueOptions = ["Next issue", "Issue after next", "Date not decided"];
 
 type LinkedArticle = { slug: string; title: string; date: string; pages: number[] };
 
@@ -90,7 +89,7 @@ export default function SubmissionForm({ mode, article, listingReference }: { mo
     if (mode === "LISTING") title = "Directory update";
     if (mode === "ADVERTISING") {
       title = `Advertisement: ${values.adSize}`;
-      body = `Space: ${values.adSize}\nIssue: ${values.adIssue || "Date not decided"}\n${body}`;
+      body = `Space: ${values.adSize}\n${body}`;
     }
     const data = new FormData();
     for (const [field, value] of Object.entries({
@@ -196,9 +195,6 @@ export default function SubmissionForm({ mode, article, listingReference }: { mo
             </div>
             {errors.adSize && <p id="ad-error" className="text-meta text-newspaper-red">{errors.adSize}</p>}
           </fieldset>
-          <Field label="Which issue?">
-            {(props) => <Select {...props} value={values.adIssue ?? ""} onValueChange={(value) => change("adIssue", value)} options={issueOptions.map((value) => ({ label: value, value }))} />}
-          </Field>
         </>}
         {mode === "CORRECTION" && <>
           {article && values.articleSlug === undefined && !errors.articleSlug ? <section>

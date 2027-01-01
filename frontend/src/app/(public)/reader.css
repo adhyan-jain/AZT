@@ -108,7 +108,7 @@
   line-height: 1.2;
 }
 .public-nav { margin-inline: auto; min-width: 0; }
-.public-nav ul { display: flex; flex-wrap: wrap; }
+.public-nav ul { display: flex; white-space: nowrap; }
 .public-nav li { position: relative; }
 .public-nav li > :is(a, button) {
   position: relative;
@@ -514,7 +514,7 @@ img[data-failed] { visibility: hidden; }
 @media (min-width: 901px) and (max-width: 1340px) {
   .public-header-inner { gap: 4px; }
   .public-brand { font-size: 2.2rem; }
-  .public-nav li > :is(a, button) { padding-inline: 5px; font-size: .92rem; }
+  .public-nav li > :is(a, button) { gap: 2px; padding-inline: 4px; font-size: .875rem; }
 }
 @media (min-width: 901px) and (max-width: 1120px) {
   .public-nav { display: none; }
