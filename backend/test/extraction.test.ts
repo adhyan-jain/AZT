@@ -452,10 +452,11 @@ describe("the proof desk", () => {
     const [main, ...untagged] = made.body.data.drafts as { articleId: number; slug: string }[];
     const festivals = await prisma.tag.findUniqueOrThrow({ where: { slug: "parv-tyohar" } });
     expect(festivals.name).toBe("पर्व एवं त्योहार");
-    expect(await prisma.tag.count()).toBe(2);
+    const westDelhi = await prisma.tag.findUniqueOrThrow({ where: { slug: "west-delhi" } });
+    expect(await prisma.tag.count()).toBe(3);
     expect(await prisma.auditEvent.count({ where: { action: "site.tags.save", actorId: owner.user.id, resourceId: festivals.slug } })).toBe(1);
     const draft = await prisma.article.findUniqueOrThrow({ where: { id: main.articleId }, include: { workingRevision: true } });
-    expect(draft.workingRevision?.tagIds).toEqual([west.id, festivals.id]);
+    expect(draft.workingRevision?.tagIds).toEqual([west.id, westDelhi.id, festivals.id]);
     for (const { articleId } of untagged) {
       const article = await prisma.article.findUniqueOrThrow({ where: { id: articleId }, include: { workingRevision: true } });
       expect(article.workingRevision?.tagIds).toEqual([]);

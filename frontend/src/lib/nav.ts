@@ -51,7 +51,16 @@ export const navGroups: NavGroup[] = [
   },
   {
     label: "Delhi",
-    items: [topic("Janakpuri", "janakpuri", "जनकपुरी"), topic("Delhi Police", "delhi-police", "दिल्ली पुलिस की खबरें")],
+    items: [
+      topic("Janakpuri", "janakpuri", "जनकपुरी"),
+      topic("West Delhi", "west-delhi", "पश्चिम दिल्ली"),
+      topic("East Delhi", "east-delhi", "पूर्वी दिल्ली"),
+      topic("North Delhi", "north-delhi", "उत्तरी दिल्ली"),
+      topic("South Delhi", "south-delhi", "दक्षिणी दिल्ली"),
+      topic("Central Delhi", "central-delhi", "मध्य दिल्ली"),
+      topic("NCR", "ncr", "एनसीआर"),
+      topic("Delhi Police", "delhi-police", "दिल्ली पुलिस की खबरें"),
+    ],
   },
   {
     label: "Special",
