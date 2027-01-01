@@ -147,15 +147,16 @@ function Viewer({ edition, stories, editions }: { edition: Edition; stories: Pag
     </li>)}</ol>
   </section> : null;
 
-  const editionNav = <EditionNav editions={editions} current={edition.slug} container={screen} />;
-
-  return <div ref={reader} className="page-wrap public-page public-reader">
+  return <div ref={reader} className="page-wrap public-page public-reader public-paper-reader">
     <AnalyticsView issueId={issueId} />
-    <Link href="/archive" className="public-back" lang="en">
-      <ArrowLeft aria-hidden size={18} /> Past Papers
-    </Link>
-    <h1><Highlight text={issueRange(edition)} terms={terms} /></h1>
-    {editionNav}
+    <div className="public-paper-head">
+      <Link href="/archive" className="public-back" lang="en">
+        <ArrowLeft aria-hidden size={18} /> Past Papers
+      </Link>
+      <h1><Highlight text={issueRange(edition)} terms={terms} /></h1>
+    </div>
+    <div className="public-paper-toolbar">
+    <EditionNav editions={editions} current={edition.slug} container={screen} compact />
     <div className="public-reader-controls">
       <span role="status" className="font-bold tabular-nums">Page {printLabel}{step === 2 && numPages && page < numPages ? `–${labelOf(page + 1)}` : ""}{numPages ? ` / ${numPages}` : ""}</span>
       <div className="flex items-center">
@@ -170,6 +171,7 @@ function Viewer({ edition, stories, editions }: { edition: Edition; stories: Pag
       {user ? <button type="button" onClick={() => void download()}
         className="public-button public-button-outline public-reader-download"><Download aria-hidden size={18} /> Download PDF</button>
         : <Link href={loginPath("/login", href)} className="public-button public-button-outline public-reader-download"><Download aria-hidden size={18} /> Sign in to Download</Link>}
+    </div>
     </div>
     {message && <p role="status" className="break-all px-3">{message}</p>}
     {!!terms.length && <section className="space-y-1 border-b border-border px-3 py-2">
@@ -186,7 +188,7 @@ function Viewer({ edition, stories, editions }: { edition: Edition; stories: Pag
       stories={stories} openStory={(slug) => router.push(storyHref(slug))}
       onSelectPage={go} onLoadSuccess={(n) => { setNumPages(n); setPage((p) => Math.min(p, n)); }}
       onLoadError={() => setError(true)} onPageReady={pageReady} aside={aside} />}
-    {editionNav}
+    <EditionNav editions={editions} current={edition.slug} container={screen} label="Editions, end of page" />
   </div>;
 }
 

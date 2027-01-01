@@ -516,7 +516,7 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
             </ul>
           </Notice>
         )}
-        <div className="z-10 mt-4 flex flex-wrap gap-3 border-t-2 border-charcoal bg-cream py-4 lg:sticky lg:bottom-0">
+        <div className={`z-10 mt-4 flex flex-wrap gap-3 border-t-2 border-charcoal bg-cream py-4 ${actions.length ? "lg:sticky lg:bottom-0" : ""}`}>
           {actions.map((a) => (
             <Button key={a} variant={buttons[a].main ? "primary" : "secondary"} disabled={busy || save === "conflict" || (buttons[a].blocked && blockers.length > 0)} onClick={buttons[a].run}>
               {buttons[a].label}

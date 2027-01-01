@@ -7,7 +7,7 @@ import SiteFooter from "@/components/shell/site-footer";
 import "./reader.css";
 import "./reader-motion.css";
 import { Notice } from "@/components/azt/messages";
-import { loadSite } from "@/lib/site-api";
+import { loadSite, loadSiteList } from "@/lib/site-api";
 import { mediaUrl } from "@/lib/site-content";
 import { site } from "@/lib/nav";
 import { jsonLdText } from "@/lib/metadata";
@@ -35,7 +35,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
-  const { menus, footer, social, notice, publication } = await loadSite();
+  const [{ menus, footer, social, notice, publication }, galleries] = await Promise.all([loadSite(), loadSiteList("/galleries")]);
   const brand = publicationBrand(publication);
   const organization = {
     "@context": "https://schema.org",
@@ -52,7 +52,7 @@ export default async function PublicLayout({ children }: { children: React.React
         <a href="#main" className="sr-only focus:not-sr-only focus:block focus:bg-paper focus:p-3">
           Skip to content
         </a>
-        <PublicHeader groups={menus?.groups} name={brand.name} tagline={brand.tagline} fontClass={publicFont.variable} />
+        <PublicHeader groups={menus?.groups} name={brand.name} tagline={brand.tagline} fontClass={publicFont.variable} photos={galleries?.length !== 0} />
         {notice && <div className="page-wrap py-2"><Notice tone="info">{notice.text}</Notice></div>}
         <main id="main" className="min-w-0 flex-1" tabIndex={-1}>
           <ViewTransition default="none" update="reader-route">

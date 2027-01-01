@@ -28,7 +28,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
     <SubmissionForm mode="LISTING" listingReference={typeof reference === "string" ? reference.slice(0, 150) : undefined} />
   </div>;
 
-  return <div className="page-wrap public-page">
+  return <div className="page-wrap public-page"><div className="max-w-[42rem]">
     <FormHeading title="Contact Us" intro="Choose what you would like to reach us about." />
     {(email || phone || whatsapp) && <section aria-label="Contact details" className="mb-6 grid gap-6 border-t-2 border-charcoal py-5 sm:grid-cols-2">
       {whatsapp && <div>
@@ -45,7 +45,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
       </div>}
     </section>}
     <Divider />
-    <ul className="mb-8 max-w-3xl divide-y divide-border-dark">
+    <ul className="mb-8 divide-y divide-border-dark">
       {routes.map((item) => <li key={item.href}>
         <Link href={item.href} className="block py-3 underline-offset-4 hover:underline">
           <span className="block font-heading text-section">{item.label}</span>
@@ -53,9 +53,9 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
         </Link>
       </li>)}
     </ul>
-    <section className="max-w-[42rem] border-t-2 border-charcoal pt-5">
+    <section className="border-t-2 border-charcoal pt-5">
       <h2 className="mb-5 font-heading text-section">Send a Message</h2>
       <SubmissionForm mode="CONTACT" />
     </section>
-  </div>;
+  </div></div>;
 }

@@ -51,8 +51,10 @@ function CircleRow({ circle, id, index, length, expanded, errors, toggle, change
           <span className="block text-meta text-muted">{storyIds.length} {storyIds.length === 1 ? "story" : "stories"}</span>
         </span>
       </button>
-      <Checkbox label={<>Show<span className="sr-only"> {title}</span></>} checked={!hidden} onCheckedChange={(value) => change({ hidden: value !== true })} />
-      <Move label={title} index={index} length={length} onMove={onMove} english />
+      <div className="ml-auto flex items-center gap-2">
+        <Checkbox label={<>Show<span className="sr-only"> {title}</span></>} checked={!hidden} onCheckedChange={(value) => change({ hidden: value !== true })} />
+        <Move label={title} index={index} length={length} onMove={onMove} english />
+      </div>
     </div>
     {status && <p role="status" className="px-4 pb-2 text-meta text-muted">{status}</p>}
     {!!problem && !hidden && ids.length > 0 && errorStatus(problem) !== 403 && <Button variant="text" onClick={() => {

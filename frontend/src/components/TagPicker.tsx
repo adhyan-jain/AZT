@@ -90,7 +90,7 @@ export default function TagPicker({ label, options, selectedIds, onSelectedChang
           })}
         {endpoint && !managing && (
           <Button variant="text" onClick={() => setDraft({ name: "" })}>
-            <Plus aria-hidden className="size-4" /> नया
+            <Plus aria-hidden className="size-4" /> New
           </Button>
         )}
         {endpoint && options.length > 0 && (
@@ -101,7 +101,7 @@ export default function TagPicker({ label, options, selectedIds, onSelectedChang
               setDraft(null);
             }}
           >
-            {managing ? "हो गया" : "सूची बदलें"}
+            {managing ? "Done" : "Edit list"}
           </Button>
         )}
       </div>
@@ -111,11 +111,11 @@ export default function TagPicker({ label, options, selectedIds, onSelectedChang
           {options.map((o) => (
             <li key={o.id} className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1 last:border-0">
               <span className="min-w-0 flex-1 break-words">{o.name}</span>
-              <Button variant="text" onClick={() => setDraft({ id: o.id, name: o.name })} aria-label={`${o.name} का नाम बदलें`}>
-                नाम बदलें
+              <Button variant="text" onClick={() => setDraft({ id: o.id, name: o.name })} aria-label={`Rename ${o.name}`}>
+                Rename
               </Button>
-              <Button variant="text" onClick={() => setDoomed(o)} aria-label={`${o.name} मिटाएँ`}>
-                मिटाएँ
+              <Button variant="text" onClick={() => setDoomed(o)} aria-label={`Delete ${o.name}`}>
+                Delete
               </Button>
             </li>
           ))}

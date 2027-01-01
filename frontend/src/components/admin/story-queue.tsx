@@ -122,7 +122,7 @@ function Queue({ params, bin }: { params: string; bin: boolean }) {
   const hasBulk = !bin && page?.data.some((a) => ["draft.submit", "approval.request", "article.assign", "article.classify"].some((p) => allows(a.allowedActions, p)));
   const columns: Column<QueueRow>[] = [
     ...(hasBulk ? [{
-      label: "Select", plain: true, inline: true, className: "order-last ml-auto", cell: (a: QueueRow) => <Checkbox label={<span className="sr-only">{a.title || "Untitled story"}</span>}
+      label: "Select", plain: true, inline: true, cell: (a: QueueRow) => <Checkbox label={<span className="sr-only">{a.title || "Untitled story"}</span>}
         checked={selection.includes(a.id)} disabled={busy}
         onCheckedChange={(on) => setSelection((old) => on ? [...old, a.id] : old.filter((id) => id !== a.id))} />,
     }] : []),

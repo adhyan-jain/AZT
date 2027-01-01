@@ -49,6 +49,17 @@ export default function ImagePages({ slug, count = 0, pageNumber, zoom, rotation
   const { canvas, available } = useCanvasWidth();
   usePageTurn(canvas, pageNumber);
   const double = step === 2 && pageNumber < count;
+  // On a laptop, 100% means the whole page is on screen.
+  const [tallest, setTallest] = useState(Infinity);
+  useEffect(() => {
+    const fit = () => {
+      const top = canvas.current ? canvas.current.getBoundingClientRect().top + window.scrollY : 0;
+      setTallest(window.matchMedia("(min-width: 1024px)").matches ? Math.max(420, window.innerHeight - top - 28) : Infinity);
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [canvas]);
 
   useEffect(() => {
     if (count) onLoadSuccess(count);
@@ -67,7 +78,7 @@ export default function ImagePages({ slug, count = 0, pageNumber, zoom, rotation
   const all = Array.from({ length: count }, (_, i) => i + 1);
   const thumbnail = (p: number) => <img src={src(p, "thumb")} alt="" loading="lazy" className="h-full w-full object-contain" />;
   const width = Math.max(1, double ? (available - 8) / 2 : available);
-  const size = Math.min(700, width) * zoom;
+  const size = Math.min(700, width, rotation % 180 ? Infinity : tallest * 0.69) * zoom;
 
   return <div className="public-reader-pages">
     <PageStage page={pageNumber} count={count} step={step} go={onSelectPage}>

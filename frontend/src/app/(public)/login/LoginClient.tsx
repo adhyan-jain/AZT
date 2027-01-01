@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { Eye, EyeOff } from "lucide-react";
 import { Notice } from "@/components/azt/messages";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/fields";
@@ -30,6 +31,7 @@ export default function LoginClient({ next }: { next: string | null }) {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [shown, setShown] = useState(false);
   const [name, setName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -105,8 +107,8 @@ export default function LoginClient({ next }: { next: string | null }) {
   const heading = mode === "login" ? "Login" : "New Account";
 
   return (
-    <div className="mx-auto max-w-md px-4 py-8">
-      <h1 className="mb-6 border-b-2 border-charcoal pb-2 font-heading text-headline-story">{heading}</h1>
+    <div className="public-page mx-auto max-w-md px-4">
+      <h1 className="font-heading text-headline-lead">{heading}</h1>
 
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
         {error && <Notice tone="error">{error}</Notice>}
@@ -118,18 +120,25 @@ export default function LoginClient({ next }: { next: string | null }) {
         </Field>
         <Field label="Password" error={errors.password}>
           {(p) => (
-            <Input
-              {...p}
-              type="password"
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            <div className="relative">
+              <Input
+                {...p}
+                type={shown ? "text" : "password"}
+                className="pr-12"
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <button type="button" className="absolute inset-y-0 right-0 grid w-11 place-items-center" aria-label="Show password" aria-pressed={shown} onClick={() => setShown(!shown)}>
+                {shown ? <EyeOff aria-hidden size={18} /> : <Eye aria-hidden size={18} />}
+              </button>
+            </div>
           )}
         </Field>
         <Button type="submit" busy={submitting}>
           {mode === "login" ? "Log in" : "Create account"}
         </Button>
+        {mode === "login" && <Link href="/contact" className="inline-flex min-h-11 items-center justify-center underline underline-offset-4">Forgot password? Contact us</Link>}
       </form>
 
       <Button

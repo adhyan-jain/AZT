@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Notice } from "@/components/azt/messages";
 import { Button, buttonClass } from "@/components/ui/button";
-import { Field, Input, Select, Textarea, controlClass } from "@/components/ui/fields";
+import { Field, Input, Select, Textarea } from "@/components/ui/fields";
 import { errorMessage, ApiError } from "@/lib/api";
 import { formatDate } from "@/lib/issues";
 import { navGroups } from "@/lib/nav";
@@ -228,9 +228,7 @@ export default function SubmissionForm({ mode, article, listingReference }: { mo
         {mode === "NEWS" && <>
           <div className="grid gap-5 sm:grid-cols-2">
             <Field label="What are you sending?">
-              {(props) => <select {...props} className={controlClass} value={kind} onChange={(e) => change("kind", e.target.value)}>
-                <option value="NEWS">News</option><option value="EVENT">Event</option>
-              </select>}
+              {(props) => <Select {...props} value={kind} onValueChange={(value) => change("kind", value)} options={[{ value: "NEWS", label: "News" }, { value: "EVENT", label: "Event" }]} />}
             </Field>
             <Field label="Community or topic">
               {(props) => <Select {...props} value={values.topic ?? ""} onValueChange={(value) => change("topic", value)} placeholder="Select community or topic" options={topics} />}
