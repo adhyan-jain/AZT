@@ -5,7 +5,7 @@ import { EmptyState } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
 import { buttonClass } from "@/components/ui/button";
 import { errorStatus, fetchEdition } from "@/lib/api";
-import { loadCurrentIssue } from "@/lib/content";
+import { loadCurrentIssue, loadEditions } from "@/lib/content";
 import { hasDigitalCopy, issueRange } from "@/lib/issues";
 import { issuePath } from "@/lib/metadata";
 import { publicMetadata } from "@/lib/public-metadata";
@@ -94,5 +94,11 @@ export default async function EpaperPage({ params, searchParams }: Props) {
     .filter((a) => a.isPublished !== false)
     .map(({ id, slug, title, pdfPageNumber, pageLinks }) => ({ id, slug, title, pdfPageNumber, pageLinks }));
 
-  return <EpaperViewerClient key={issue.slug} edition={issue} stories={stories} />;
+  // If the list cannot be loaded, the paper still opens without the previous and next buttons.
+  const editions = ((await loadEditions()) ?? [])
+    .filter(hasDigitalCopy)
+    .sort((a, b) => +new Date(a.startDate) - +new Date(b.startDate))
+    .map((item) => ({ slug: item.slug, label: issueRange(item) }));
+
+  return <EpaperViewerClient key={issue.slug} edition={issue} stories={stories} editions={editions} />;
 }

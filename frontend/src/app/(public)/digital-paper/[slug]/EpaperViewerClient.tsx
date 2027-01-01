@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ChevronLeft, ChevronRight, Download, Maximize, Minus, Plus, Share2 } from "lucide-react";
+import { ArrowLeft, BookOpen, Download, Maximize, Minus, Plus, RotateCw, Share2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -14,10 +14,9 @@ import { getPdfUrl } from "@/lib/api";
 import { issueRange, pageCount } from "@/lib/issues";
 import { readHighlights, resultHref } from "@/lib/search-highlight";
 import type { Edition } from "@/types";
+import EditionNav, { type EditionLink } from "./EditionNav";
 import ImagePages from "./ImagePages";
-import IssueSearch from "./IssueSearch";
-import ReaderText from "./ReaderText";
-import { clampZoom, usePageGestures, type ViewerMode } from "./reader-view";
+import { clampZoom, usePageGestures, useSpread } from "./reader-view";
 
 const PDFViewer = dynamic(() => import("./PDFViewerInner"), { ssr: false, loading: () => <LoadingState rows={2} /> });
 
@@ -27,22 +26,7 @@ export type PageStory = {
 };
 const icon = "public-icon disabled:opacity-40";
 
-function PageEntry({ page, count, go }: { page: number; count: number | null; go: (page: number) => void }) {
-  const [value, setValue] = useState(String(page));
-  return <form className="flex items-center gap-2" onSubmit={(event) => {
-    event.preventDefault();
-    const next = Math.trunc(Number(value));
-    if (next > 0) go(next);
-  }}>
-    <label className="flex items-center gap-2">Page
-      <input name="page" type="number" inputMode="numeric" min={1} max={count ?? undefined} required value={value}
-        className="min-h-11 w-20 rounded-control border border-control bg-paper px-2 text-charcoal" onChange={(event) => setValue(event.target.value)} />
-    </label>
-    <button type="submit" className="min-h-11 min-w-11 rounded-control px-2 underline">Go</button>
-  </form>;
-}
-
-function Viewer({ edition, stories }: { edition: Edition; stories: PageStory[] }) {
+function Viewer({ edition, stories, editions }: { edition: Edition; stories: PageStory[]; editions: EditionLink[] }) {
   const query = useSearchParams();
   const router = useRouter();
   const [numPages, setNumPages] = useState<number | null>(pageCount(edition) || null);
@@ -50,30 +34,28 @@ function Viewer({ edition, stories }: { edition: Edition; stories: PageStory[] }
   const [zoom, setZoom] = useState(() => clampZoom(Number(query.get("zoom")) || 1));
   const [rotation, setRotation] = useState(() => [90, 180, 270].includes(Number(query.get("rotate"))) ? Number(query.get("rotate")) : 0);
   const [spread, setSpread] = useState(() => query.get("spread") === "1");
-  const [animate, setAnimate] = useState(() => query.get("turn") !== "0");
-  const [fit, setFit] = useState(() => query.get("fit") === "1");
-  const [terms, setTerms] = useState(() => readHighlights(query.get("highlight")));
-  const [mode, setMode] = useState<ViewerMode>(() => query.get("view") === "low" ? "low" : query.get("view") === "text" || !query.has("view") && terms.length && query.has("page") ? "text" : "image");
+  const [terms] = useState(() => readHighlights(query.get("highlight")));
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [screen, setScreen] = useState(false);
+  // The fullscreen element, so the edition list can open inside it.
+  const [screen, setScreen] = useState<HTMLElement>();
   const [message, setMessage] = useState("");
   const reader = useRef<HTMLDivElement>(null);
 
   const go = useCallback((next: number) => {
     setPage(Math.min(Math.max(next, 1), numPages ?? next));
   }, [numPages]);
-  const gesture = usePageGestures(zoom, setZoom, (by) => go(page + by));
+  // Two-page view turns both pages at once.
+  const step = useSpread(spread) ? 2 : 1;
+  const gesture = usePageGestures(zoom, setZoom, (by) => { if (by < 0 || !numPages || page + step <= numPages) go(page + by * step); });
   const fileUrl = getPdfUrl(edition.pdfUrl || `/editions/${encodeURIComponent(edition.slug)}/pdf`);
   const Pages = edition.pdfUrl ? PDFViewer : ImagePages;
   const onPage = stories.filter((story) => story.pageLinks?.some((link) => link.pageNumber === page) || story.pdfPageNumber === page);
-  const printLabel = edition.pages?.find((item) => item.pageNumber === page)?.printLabel;
+  const labelOf = (n: number) => edition.pages?.find((item) => item.pageNumber === n)?.printLabel ?? n;
+  const printLabel = labelOf(page);
   const view = new URLSearchParams({ page: String(page), zoom: String(zoom) });
   if (rotation) view.set("rotate", String(rotation));
   if (spread) view.set("spread", "1");
-  if (!animate) view.set("turn", "0");
-  if (fit) view.set("fit", "1");
-  if (mode !== "image" || terms.length) view.set("view", mode);
   if (terms.length) view.set("highlight", terms.join("\n"));
   const href = `/digital-paper/${encodeURIComponent(edition.slug)}?${view}`;
 
@@ -87,14 +69,15 @@ function Viewer({ edition, stories }: { edition: Edition; stories: PageStory[] }
         || event.target.closest("input, textarea, button, a, select, summary, [contenteditable], [role=dialog], [role=menu]")) return;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
-        go(page + (event.key === "ArrowLeft" ? -1 : 1));
+        if (event.key === "ArrowLeft") go(page - step);
+        else if (!numPages || page + step <= numPages) go(page + step);
       }
     }
-    const changed = () => setScreen(!!document.fullscreenElement);
+    const changed = () => setScreen((document.fullscreenElement as HTMLElement | null) ?? undefined);
     window.addEventListener("keydown", onKey);
     document.addEventListener("fullscreenchange", changed);
     return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("fullscreenchange", changed); };
-  }, [go, page]);
+  }, [go, page, step, numPages]);
 
   const issueId = Number(edition.id);
   const previousRead = useRef("");
@@ -133,12 +116,14 @@ function Viewer({ edition, stories }: { edition: Edition; stories: PageStory[] }
   }
 
   const storyHref = (slug: string) => resultHref(`/articles/${encodeURIComponent(slug)}?${new URLSearchParams({ paper: href })}`, terms);
-  const aside = <section aria-label={`Stories on page ${printLabel ?? page}`} className="public-paper-stories w-full bg-paper p-4 text-charcoal">
-    <h2 className="border-b border-border pb-1 text-headline-list font-bold" lang="en">Stories on Page {printLabel ?? page}</h2>
+  const aside = <section aria-label={`Stories on page ${printLabel}`} className="public-paper-stories w-full bg-paper p-4 text-charcoal">
+    <h2 className="border-b border-border pb-1 text-headline-list font-bold" lang="en">Stories on Page {printLabel}</h2>
     {onPage.length ? <ol className="divide-y divide-border">{onPage.map((story) => <li key={story.id}>
       <Link href={storyHref(story.slug)} className="flex min-h-11 items-center py-2 font-heading underline-offset-4 hover:underline">{story.title}</Link>
     </li>)}</ol> : <p className="py-2 text-muted">No separate story is available for this page.</p>}
   </section>;
+
+  const editionNav = <EditionNav editions={editions} current={edition.slug} container={screen} />;
 
   return <div ref={reader} className="page-wrap public-page public-reader">
     <AnalyticsView issueId={issueId} />
@@ -146,54 +131,40 @@ function Viewer({ edition, stories }: { edition: Edition; stories: PageStory[] }
       <ArrowLeft aria-hidden size={18} /> Past Papers
     </Link>
     <h1><Highlight text={issueRange(edition)} terms={terms} /></h1>
+    {editionNav}
     <div className="public-reader-controls">
-      <Button className="public-button" disabled={page <= 1} onClick={() => go(page - 1)} aria-label="Previous page"><ChevronLeft aria-hidden /></Button>
-      <span role="status" className="text-center font-bold tabular-nums">Page {printLabel ?? page}{numPages ? ` / ${numPages}` : ""}</span>
-      <Button className="public-button" disabled={!numPages || page >= numPages} onClick={() => go(page + 1)} aria-label="Next page"><ChevronRight aria-hidden /></Button>
-      <Button className="public-button public-reader-zoom" variant="secondary" onClick={() => setZoom(zoom > 1 ? 1 : 1.5)}>{zoom > 1 ? "Zoom out" : "Zoom in"}</Button>
+      <span role="status" className="font-bold tabular-nums">Page {printLabel}{step === 2 && numPages && page < numPages ? `–${labelOf(page + 1)}` : ""}{numPages ? ` / ${numPages}` : ""}</span>
+      <div className="flex items-center">
+        <button type="button" className={icon} disabled={zoom <= 0.5} onClick={() => setZoom(clampZoom(zoom - 0.25))} aria-label="Zoom out"><Minus aria-hidden /></button>
+        <span className="w-14 text-center tabular-nums">{Math.round(zoom * 100)}%</span>
+        <button type="button" className={icon} disabled={zoom >= 3} onClick={() => setZoom(clampZoom(zoom + 0.25))} aria-label="Zoom in"><Plus aria-hidden /></button>
+      </div>
+      <button type="button" className={`${icon} public-reader-two`} aria-pressed={spread} onClick={() => setSpread(!spread)} aria-label="Two pages" title="Two pages"><BookOpen aria-hidden /></button>
+      <button type="button" className={icon} onClick={() => setRotation((angle) => (angle + 90) % 360)} aria-label="Rotate page" title="Rotate page"><RotateCw aria-hidden /></button>
+      <button type="button" className={icon} onClick={() => void fullscreen()} aria-label={screen ? "Exit fullscreen" : "Fullscreen"} title="Fullscreen"><Maximize aria-hidden /></button>
+      <button type="button" className={icon} onClick={() => void share()} aria-label="Share page" title="Share page"><Share2 aria-hidden /></button>
       <a href={fileUrl} onClick={() => track({ metric: "download", issueId })} target="_blank" rel="noreferrer"
         className="public-button public-button-outline public-reader-download"><Download aria-hidden size={18} /> Download PDF</a>
     </div>
     {message && <p role="status" className="break-all px-3">{message}</p>}
-    {!!terms.length && mode !== "text" && <section className="space-y-1 border-b border-border px-3 py-2">
+    {!!terms.length && <section className="space-y-1 border-b border-border px-3 py-2">
       {issueRange(edition) !== edition.title && <p><Highlight text={edition.title} terms={terms} /></p>}
       {edition.description && <p className="line-clamp-2"><Highlight text={edition.description} terms={terms} /></p>}
     </section>}
-    <IssueSearch slug={edition.slug} legacy={!!edition.pdfUrl} readerHref={href} onPage={(next, found) => { go(next); setTerms(found); setMode("text"); }} />
-    <details className="border-b border-border px-3">
-      <summary className="flex min-h-11 cursor-pointer items-center">Reading options</summary>
-      <div className="flex flex-wrap items-center gap-2 pb-2">
-        <PageEntry key={page} page={page} count={numPages} go={go} />
-        <button type="button" className={icon} onClick={() => void fullscreen()} aria-label={screen ? "Exit fullscreen" : "Fullscreen"}><Maximize aria-hidden /></button>
-        <button type="button" className={icon} onClick={() => void share()} aria-label="Share page"><Share2 aria-hidden /></button>
-        <button type="button" className={icon} disabled={zoom <= 0.5} onClick={() => setZoom(clampZoom(zoom - 0.25))} aria-label="Zoom out"><Minus aria-hidden /></button>
-        <span className="tabular-nums">{Math.round(zoom * 100)}%</span>
-        <button type="button" className={icon} disabled={zoom >= 3} onClick={() => setZoom(clampZoom(zoom + 0.25))} aria-label="Zoom in"><Plus aria-hidden /></button>
-        <Button variant={fit ? "primary" : "secondary"} aria-pressed={fit} onClick={() => { setFit(!fit); setZoom(1); }}>Fit width</Button>
-        <Button variant="secondary" onClick={() => setRotation((angle) => (angle + 90) % 360)}>Rotate page</Button>
-        <Button className="hidden lg:inline-flex" variant={spread ? "primary" : "secondary"} aria-pressed={spread} onClick={() => setSpread(!spread)}>Two pages</Button>
-        <Button variant={animate ? "primary" : "secondary"} aria-pressed={animate} onClick={() => setAnimate(!animate)}>Page turn effect</Button>
-        <Button variant={mode === "image" ? "primary" : "secondary"} aria-pressed={mode === "image"} onClick={() => setMode("image")}>Page image</Button>
-        <Button variant={mode === "low" ? "primary" : "secondary"} aria-pressed={mode === "low"} onClick={() => setMode("low")}>Low data</Button>
-        <Button variant={mode === "text" ? "primary" : "secondary"} aria-pressed={mode === "text"} onClick={() => setMode("text")}>Read text</Button>
-      </div>
-    </details>
-
-    {mode === "text" || mode === "low" && edition.pdfUrl ? <ReaderText key={page} slug={edition.slug} page={page} terms={terms} stories={aside} onPageReady={pageReady} /> : error ? (
+    {error ? (
       <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
         <p className="font-heading text-section">Could not open this page</p>
         <Button onClick={() => { setError(false); setAttempt((n) => n + 1); }}>Try again</Button>
-        <Button variant="secondary" onClick={() => setMode("text")}>Read text</Button>
       </div>
     ) : <Pages key={attempt} fileUrl={fileUrl} slug={edition.slug} count={pageCount(edition)} pageNumber={page}
-      zoom={zoom} rotation={rotation} fit={fit} spread={spread} animate={animate} low={mode === "low"} gesture={gesture}
+      zoom={zoom} rotation={rotation} step={step} gesture={gesture}
       stories={stories} openStory={(slug) => router.push(storyHref(slug))}
       onSelectPage={go} onLoadSuccess={(n) => { setNumPages(n); setPage((p) => Math.min(p, n)); }}
       onLoadError={() => setError(true)} onPageReady={pageReady} aside={aside} />}
-
+    {editionNav}
   </div>;
 }
 
-export default function EpaperViewerClient(props: { edition: Edition; stories: PageStory[] }) {
+export default function EpaperViewerClient(props: { edition: Edition; stories: PageStory[]; editions: EditionLink[] }) {
   return <Suspense fallback={<LoadingState />}><Viewer {...props} /></Suspense>;
 }

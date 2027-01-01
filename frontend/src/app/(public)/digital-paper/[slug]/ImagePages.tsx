@@ -5,8 +5,9 @@ import { useEffect, useState } from "react";
 import PageThumbnails from "@/components/azt/page-thumbnails";
 import StoryRegions, { type Region } from "@/components/azt/story-regions";
 import type { PageStory } from "./EpaperViewerClient";
+import PageStage from "./PageStage";
 import type { PDFViewerInnerProps } from "./PDFViewerInner";
-import { useCanvasWidth, usePageTurn, useSpread } from "./reader-view";
+import { useCanvasWidth, usePageTurn } from "./reader-view";
 
 function hotspots(stories: PageStory[], page: number) {
   const regions: Region[] = [];
@@ -43,11 +44,11 @@ function PageImage({ src, page, width, rotation, stories, openStory, onReady, on
   </div>;
 }
 
-export default function ImagePages({ slug, count = 0, pageNumber, zoom, rotation, fit, spread, animate, low, gesture, stories, openStory, aside, onSelectPage, onLoadSuccess, onLoadError, onPageReady }: PDFViewerInnerProps) {
+export default function ImagePages({ slug, count = 0, pageNumber, zoom, rotation, step, gesture, stories, openStory, aside, onSelectPage, onLoadSuccess, onLoadError, onPageReady }: PDFViewerInnerProps) {
   const src = (page: number, size: "preview" | "thumb") => `/api/editions/${encodeURIComponent(slug ?? "")}/pages/${page}/${size}`;
   const { canvas, available } = useCanvasWidth();
-  usePageTurn(canvas, pageNumber, animate);
-  const double = useSpread(spread) && pageNumber < count;
+  usePageTurn(canvas, pageNumber);
+  const double = step === 2 && pageNumber < count;
 
   useEffect(() => {
     if (count) onLoadSuccess(count);
@@ -56,23 +57,31 @@ export default function ImagePages({ slug, count = 0, pageNumber, zoom, rotation
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count]);
 
-  const from = Math.max(1, Math.min(pageNumber - 3, count - 6));
-  const nearby = Array.from({ length: Math.min(7, count) }, (_, i) => from + i);
+  // Fetch the neighbouring pages early so a swipe does not land on a blank page.
+  useEffect(() => {
+    for (const page of [pageNumber - 1, pageNumber + 1]) {
+      if (page >= 1 && page <= count) new Image().src = `/api/editions/${encodeURIComponent(slug ?? "")}/pages/${page}/preview`;
+    }
+  }, [slug, pageNumber, count]);
+
+  const all = Array.from({ length: count }, (_, i) => i + 1);
   const thumbnail = (p: number) => <img src={src(p, "thumb")} alt="" loading="lazy" className="h-full w-full object-contain" />;
   const width = Math.max(1, double ? (available - 8) / 2 : available);
-  const size = (fit ? width : Math.min(700, width)) * zoom;
+  const size = Math.min(700, width) * zoom;
 
   return <div className="public-reader-pages">
+    <PageStage page={pageNumber} count={count} step={step} go={onSelectPage}>
     <div ref={canvas} {...gesture} tabIndex={0} role="region" aria-label={`Page ${pageNumber}`} style={{ touchAction: zoom > 1 ? "pan-x pan-y" : "pan-y" }}
       className="public-reader-canvas on-dark">
       <div className="mx-auto flex w-max gap-2">
         {(double ? [pageNumber, pageNumber + 1] : [pageNumber]).map((page) =>
-          <PageImage key={page} src={src(page, low ? "thumb" : "preview")} page={page} width={size} rotation={rotation}
+          <PageImage key={page} src={src(page, "preview")} page={page} width={size} rotation={rotation}
             stories={stories} openStory={openStory} onReady={() => onPageReady(pageNumber)} onError={onLoadError} />,
         )}
       </div>
     </div>
-    <PageThumbnails pages={nearby} current={pageNumber} onSelect={onSelectPage} render={thumbnail} />
+    </PageStage>
+    <PageThumbnails pages={all} current={pageNumber} onSelect={onSelectPage} render={thumbnail} />
     {aside}
   </div>;
 }

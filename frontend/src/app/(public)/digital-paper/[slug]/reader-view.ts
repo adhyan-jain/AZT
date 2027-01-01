@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type HTMLAttributes, type TouchEvent } from "react";
 
 export const clampZoom = (zoom: number) => Math.round(Math.min(3, Math.max(0.5, zoom)) * 100) / 100;
-export type ViewerMode = "image" | "low" | "text";
 
 export function useCanvasWidth() {
   const canvas = useRef<HTMLDivElement>(null);
@@ -58,17 +57,18 @@ export function useSpread(requested: boolean) {
   return requested && wide;
 }
 
-export function usePageTurn(canvas: { current: HTMLDivElement | null }, page: number, enabled: boolean) {
+export function usePageTurn(canvas: { current: HTMLDivElement | null }, page: number) {
   const previous = useRef(page);
   useEffect(() => {
     const direction = Math.sign(page - previous.current);
     previous.current = page;
-    if (!direction || !enabled || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!direction || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    canvas.current?.scrollTo(0, 0);
     const content = canvas.current?.firstElementChild;
     const turn = content?.animate([
-      { transform: `perspective(1600px) rotateY(${direction * 30}deg)`, opacity: .4 },
+      { transform: `translateX(${direction * 40}%)`, opacity: .3 },
       { transform: "none", opacity: 1 },
     ], { duration: 450, easing: "cubic-bezier(.16, 1, .3, 1)" });
     return () => turn?.cancel();
-  }, [canvas, page, enabled]);
+  }, [canvas, page]);
 }

@@ -5,8 +5,9 @@ import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 import PageThumbnails from "@/components/azt/page-thumbnails";
+import PageStage from "./PageStage";
 import type { PageStory } from "./EpaperViewerClient";
-import { useCanvasWidth, usePageTurn, useSpread, type Gestures } from "./reader-view";
+import { useCanvasWidth, usePageTurn, type Gestures } from "./reader-view";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
 
@@ -31,10 +32,8 @@ export interface PDFViewerInnerProps {
   pageNumber: number;
   zoom: number;
   rotation: number;
-  fit: boolean;
-  spread: boolean;
-  animate: boolean;
-  low: boolean;
+  /** 2 shows two pages side by side. */
+  step: number;
   gesture: Gestures;
   stories: PageStory[];
   openStory: (slug: string) => void;
@@ -48,7 +47,7 @@ export interface PDFViewerInnerProps {
 export default function PDFViewerInner({
   fileUrl,
   pageNumber,
-  zoom, rotation, fit, spread, animate, gesture,
+  zoom, rotation, step, gesture,
   aside,
   onSelectPage,
   onLoadSuccess,
@@ -67,10 +66,10 @@ export default function PDFViewerInner({
   const from = Math.max(1, Math.min(pageNumber - 3, numPages - 6));
   const nearby = Array.from({ length: Math.min(7, numPages) }, (_, i) => from + i);
   const { canvas, available } = useCanvasWidth();
-  usePageTurn(canvas, pageNumber, animate);
-  const double = useSpread(spread) && pageNumber < numPages;
+  usePageTurn(canvas, pageNumber);
+  const double = step === 2 && pageNumber < numPages;
   const width = Math.max(1, double ? (available - 8) / 2 : available);
-  const size = (fit ? width : Math.min(700, width)) * zoom;
+  const size = Math.min(700, width) * zoom;
 
   return (
     <Document
@@ -99,6 +98,7 @@ export default function PDFViewerInner({
         </div>
       }
     >
+      <PageStage page={pageNumber} count={numPages} step={step} go={onSelectPage}>
       <div
         ref={canvas}
         {...gesture}
@@ -114,6 +114,7 @@ export default function PDFViewerInner({
           )}
         </div>
       </div>
+      </PageStage>
       <PageThumbnails pages={nearby} current={pageNumber} onSelect={onSelectPage} render={thumbnail} />
       {aside}
     </Document>
