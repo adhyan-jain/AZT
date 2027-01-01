@@ -68,7 +68,6 @@ export const navGroups: NavGroup[] = [
       topic("Jain Revolutionaries", "jain-krantikari", "जैन क्रांतिकारी"),
       topic("Agrawal Revolutionaries", "agrawal-krantikari", "अग्रवाल क्रांतिकारी"),
       topic("Festivals", "parv-tyohar", "पर्व एवं त्योहार"),
-      topic("Opinion", "lekh-vichar", "लेख एवं विचार"),
       topic("Achievements", "uplabdhiyan", "हमारी उपलब्धियां"),
     ],
   },

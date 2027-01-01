@@ -15,7 +15,7 @@ import { sendSubmission } from "./upload";
 
 const corrections = ["Name or designation", "Date, time or place", "Photo or caption", "Something else"];
 const adSizes = ["Full page", "Half page", "Quarter page", "Strip"];
-const adShapes = ["h-full w-full", "h-1/2 w-full", "h-1/2 w-1/2", "h-1/6 w-full"];
+const adShapes = ["h-full w-full", "h-[42%] w-full", "h-[42%] w-1/2", "h-[18%] w-1/2"];
 const topics = navGroups.slice(0, 2).flatMap((group) => group.items.map((item) => ({ label: item.label, value: item.tag ?? item.label })));
 const issueOptions = ["Next issue", "Issue after next", "Date not decided"];
 
@@ -186,12 +186,12 @@ export default function SubmissionForm({ mode, article, listingReference }: { mo
           <fieldset aria-describedby={errors.adSize ? "ad-error" : undefined}>
             <legend className="mb-2 font-bold">How much space do you need?</legend>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {adSizes.map((size, index) => <label key={size} className="cursor-pointer">
-                <span aria-hidden className="flex aspect-[3/4] max-w-24 items-end justify-end border border-border-dark bg-paper p-2">
+              {adSizes.map((size, index) => <label key={size} className="w-full max-w-24 cursor-pointer">
+                <span aria-hidden className="flex aspect-[3/4] items-end justify-end border border-border-dark bg-paper p-2">
                   <span className={`bg-gold ${adShapes[index]}`} />
                 </span>
-                <span className="flex min-h-11 items-center gap-2"><input type="radio" name="adSize" checked={values.adSize === size}
-                  onChange={() => change("adSize", size)} aria-describedby={errors.adSize ? "ad-error" : undefined} className="size-5 accent-newspaper-red" />{size}</span>
+                <span className="flex min-h-11 items-center justify-center"><input type="radio" name="adSize" checked={values.adSize === size}
+                  onChange={() => change("adSize", size)} aria-describedby={errors.adSize ? "ad-error" : undefined} className="size-5 accent-newspaper-red" /><span className="sr-only">{size}</span></span>
               </label>)}
             </div>
             {errors.adSize && <p id="ad-error" className="text-meta text-newspaper-red">{errors.adSize}</p>}

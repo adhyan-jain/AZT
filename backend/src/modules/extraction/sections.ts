@@ -18,7 +18,6 @@ const sections = [
   ["jain-krantikari", "जैन क्रांतिकारी"],
   ["agrawal-krantikari", "अग्रवाल क्रांतिकारी"],
   ["parv-tyohar", "पर्व एवं त्योहार", "पर्व त्यौहार"],
-  ["lekh-vichar", "लेख एवं विचार"],
   ["uplabdhiyan", "हमारी उपलब्धियां"],
   ["rashifal", "राशिफल"],
   ["vastu", "वास्तुशास्त्र"],

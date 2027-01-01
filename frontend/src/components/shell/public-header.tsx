@@ -22,7 +22,7 @@ const dock = [
 const isCurrent = (path: string, href: string) =>
   href.startsWith("/") && (path === href || (href !== "/" && path.startsWith(href + "/")));
 
-export default function PublicHeader({ groups, fontClass, container, name = site.name, tagline = site.tagline, photos = true }: { groups?: NavGroup[]; fontClass: string; container?: HTMLElement; name?: string; tagline?: string; photos?: boolean }) {
+export default function PublicHeader({ groups, fontClass, container, name = site.name, tagline = site.tagline }: { groups?: NavGroup[]; fontClass: string; container?: HTMLElement; name?: string; tagline?: string }) {
   const path = usePathname();
   const dockIndicator = useId();
   const [menu, setMenu] = useState<string>();
@@ -31,13 +31,7 @@ export default function PublicHeader({ groups, fontClass, container, name = site
   const [scrolled, setScrolled] = useState(false);
   const [hidden, setHidden] = useState(false);
   const { canInstallInMenu, hasBeforeInstallPrompt, promptInstall } = useInstallPrompt();
-  // Photo links stay out of the menus until there is a photo to show.
-  const isPhotos = (href: string) => !photos && (href === "/gallery" || href === "/topics/photo-gallery");
-  const navigation = menuGroups(groups).flatMap((group) => {
-    const items = group.items.filter(({ href }) => !isPhotos(href));
-    const label = group.label === "Photos & Videos" && items.length < group.items.length ? "Videos" : group.label;
-    return items.length ? [{ ...group, label, items }] : [];
-  });
+  const navigation = menuGroups(groups);
   const openedFrom = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -100,7 +94,7 @@ export default function PublicHeader({ groups, fontClass, container, name = site
         </div>
       </header>
       <nav aria-label="Quick links" className="public-dock" lang="en">
-        {dock.filter(({ href }) => !isPhotos(href)).map(({ href, label, icon: Icon }) => (
+        {dock.map(({ href, label, icon: Icon }) => (
           <Link href={href} key={href} aria-current={isCurrent(path, href) ? "page" : undefined}>
             <Icon size={22} aria-hidden /><span>{label}</span>
             {!container && isCurrent(path, href) && <ActiveIndicator group={dockIndicator} />}
