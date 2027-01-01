@@ -50,7 +50,6 @@ function Viewer({ edition, stories, editions }: { edition: Edition; stories: Pag
   const gesture = usePageGestures(zoom, setZoom, (by) => { if (by < 0 || !numPages || page + step <= numPages) go(page + by * step); });
   const fileUrl = getPdfUrl(edition.pdfUrl || `/editions/${encodeURIComponent(edition.slug)}/pdf`);
   const Pages = edition.pdfUrl ? PDFViewer : ImagePages;
-  const onPage = stories.filter((story) => story.pageLinks?.some((link) => link.pageNumber === page) || story.pdfPageNumber === page);
   const labelOf = (n: number) => edition.pages?.find((item) => item.pageNumber === n)?.printLabel ?? n;
   const printLabel = labelOf(page);
   const view = new URLSearchParams({ page: String(page), zoom: String(zoom) });
@@ -116,12 +115,15 @@ function Viewer({ edition, stories, editions }: { edition: Edition; stories: Pag
   }
 
   const storyHref = (slug: string) => resultHref(`/articles/${encodeURIComponent(slug)}?${new URLSearchParams({ paper: href })}`, terms);
-  const aside = <section aria-label={`Stories on page ${printLabel}`} className="public-paper-stories w-full bg-paper p-4 text-charcoal">
-    <h2 className="border-b border-border pb-1 text-headline-list font-bold" lang="en">Stories on Page {printLabel}</h2>
-    {onPage.length ? <ol className="divide-y divide-border">{onPage.map((story) => <li key={story.id}>
+  const shown = step === 2 ? [page, page + 1] : [page];
+  const onPage = stories.filter((story) => shown.some((n) => story.pageLinks?.some((link) => link.pageNumber === n) || story.pdfPageNumber === n));
+  // Nothing is shown for a page with no web article, such as a page of advertisements.
+  const aside = onPage.length ? <section aria-labelledby="page-stories" className="public-paper-stories w-full bg-paper p-4 text-charcoal">
+    <h2 id="page-stories" className="border-b border-border pb-1 text-headline-list font-bold" lang="en">Read as articles</h2>
+    <ol className="divide-y divide-border">{onPage.map((story) => <li key={story.id}>
       <Link href={storyHref(story.slug)} className="flex min-h-11 items-center py-2 font-heading underline-offset-4 hover:underline">{story.title}</Link>
-    </li>)}</ol> : <p className="py-2 text-muted">No separate story is available for this page.</p>}
-  </section>;
+    </li>)}</ol>
+  </section> : null;
 
   const editionNav = <EditionNav editions={editions} current={edition.slug} container={screen} />;
 
