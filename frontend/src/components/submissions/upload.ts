@@ -13,7 +13,7 @@ export function sendSubmission(data: FormData, progress: (value: number) => void
       if (xhr.status === 201 && xhr.response?.data) resolve(xhr.response.data);
       else reject(toError(xhr.status, xhr.response));
     };
-    xhr.onerror = () => reject(new ApiError("अपलोड रुक गया। इंटरनेट देखकर फिर कोशिश करें।", 0));
+    xhr.onerror = () => reject(new ApiError("Upload stopped. Please check your internet and try again.", 0));
     xhr.send(data);
   });
 }

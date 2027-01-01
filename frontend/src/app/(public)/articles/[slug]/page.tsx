@@ -46,7 +46,7 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
   const [article, { seo }] = await Promise.all([loadArticle(slug), loadSite()]);
   // Nothing about a withdrawn story goes into the page head.
   if (article === "withdrawn") return { title: withdrawnTitle, robots: { index: false, follow: false }, openGraph: null, twitter: null };
-  if (typeof article === "string") return { title: "खबर नहीं मिली", robots: { index: false } };
+  if (typeof article === "string") return { title: "Story not found", robots: { index: false } };
 
   const picture = article.shareImage ?? (seo?.picture ? mediaUrl(seo.picture) : undefined);
   const metadata = publicMetadata(storyPath(article.slug), article.title, article.excerpt, picture);
@@ -74,7 +74,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
   if (article === "failed") {
     return (
       <div className="page-wrap py-10">
-        <LoadError message="यह खबर अभी नहीं खुल सकी।" />
+        <LoadError message="Could not load this story right now." />
       </div>
     );
   }
@@ -145,7 +145,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
             </div>
             {(article.imageCaption || article.imageCredit) && <figcaption className="mt-2 text-meta text-muted">
               {article.imageCaption && <span className="block">{article.imageCaption}</span>}
-              {article.imageCredit && <span className="block">तस्वीर: {article.imageCredit}</span>}
+              {article.imageCredit && <span className="block">Photo: {article.imageCredit}</span>}
             </figcaption>}
           </figure>
         )}
@@ -154,23 +154,23 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
           <p className="text-muted">
             {article.author && <span className="mr-3 font-semibold"><Highlight text={article.author} terms={highlights} /></span>}
             <time dateTime={article.createdAt}>{formatDate(article.createdAt)}</time>
-            {updated && !article.correctionNote && <span className="ml-3">बदलाव: {formatDate(modified)}</span>}
+            {updated && !article.correctionNote && <span className="ml-3">Updated: {formatDate(modified)}</span>}
           </p>
-          {linked ? <p className="text-meta text-muted">{linked.editionTitle}, छपा: पृष्ठ {linked.pageNumber}</p>
+          {linked ? <p className="text-meta text-muted">{linked.editionTitle}, Print: page {linked.pageNumber}</p>
             : article.edition && <p className="text-meta text-muted">
               {issueRange(article.edition)}
-              {article.pdfPageNumber ? `, छपा: पृष्ठ ${article.pdfPageNumber}` : ""}
+              {article.pdfPageNumber ? `, Print: page ${article.pdfPageNumber}` : ""}
             </p>}
 
           {article.correctionNote && <div className="mt-3">
             <Notice tone="info">
-              <time dateTime={modified}>{formatDate(modified)}</time> को सुधार: {article.correctionNote}
+              Correction on <time dateTime={modified}>{formatDate(modified)}</time>: {article.correctionNote}
             </Notice>
           </div>}
 
           <div className="my-4 flex flex-wrap items-center gap-3">
             {minutes > 0 && <p className="inline-flex items-center gap-2 text-meta font-semibold text-muted">
-              <Clock className="size-4 shrink-0" aria-hidden /> पढ़ने में लगभग {minutes.toLocaleString("hi-IN")} मिनट
+              <Clock className="size-4 shrink-0" aria-hidden /> About {minutes.toLocaleString("en-IN")} min read
             </p>}
             <TextSizer />
             <ShareActions {...share} compact />
@@ -178,7 +178,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
           </div>
           <div className="article-content" dangerouslySetInnerHTML={{ __html: html }} />
 
-          {!!article.subjects?.length && <nav aria-label="इस खबर के विषय" className="mt-4 flex flex-wrap gap-2">
+          {!!article.subjects?.length && <nav aria-label="Topics in this story" className="mt-4 flex flex-wrap gap-2">
             {article.subjects.map((subject) => <Link key={subject.path} href={subject.path} className={buttonClass("secondary")}>{subject.name}</Link>)}
           </nav>}
           <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-border pt-4">
@@ -186,11 +186,11 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
             {(returnToPaper || printHref) && (
               <Link href={returnToPaper || printHref || "/archive"} className={buttonClass("secondary")}>
                 <Newspaper aria-hidden className="size-5" />
-                {returnToPaper ? "पन्ने पर लौटें" : "छपा पन्ना"}
+                {returnToPaper ? "Back to page" : "Print page"}
               </Link>
             )}
             <Link href={`${correction.href}?article=${encodeURIComponent(article.slug)}`} className="public-button public-button-outline">
-              गलती बताएँ
+              Report an error
             </Link>
           </div>
         </div>
@@ -200,8 +200,8 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
         <section className="public-next-story">
           <h2 lang="en">Next Story <ArrowRight aria-hidden /></h2>
           {next ? <StoryCard article={next} deck />
-            : candidates === null ? <LoadError message="अगली खबर अभी नहीं खुल सकी।" />
-              : <p>अभी अगली खबर उपलब्ध नहीं है।</p>}
+            : candidates === null ? <LoadError message="Could not load the next story right now." />
+              : <p>No next story available yet.</p>}
         </section>
         {related.length > 0 && <section className="public-section">
           <PublicSectionTitle title="Related News" />

@@ -58,7 +58,7 @@ export default async function TopicPage({ params }: Props) {
       {!articles ? <ContentState failed /> : stories.length ? (
         <StoryGrid articles={stories} level={2} featured />
       ) : (
-      <EmptyState title="यहाँ अभी कुछ प्रकाशित नहीं है" text={topic.emptyText || "इस विषय का पेज अभी तैयार हो रहा है।"}>
+      <EmptyState title="Nothing published here yet" text={topic.emptyText || "This topic page is being prepared."}>
         <Link href="/articles" className={buttonClass("primary")}>
           Latest News
         </Link>

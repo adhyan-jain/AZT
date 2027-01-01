@@ -50,18 +50,18 @@ export type PublicStatus = { state: string; messages: (Omit<Message, "direction"
 export type ReceiptCredentials = { reference: string; followUpCode: string };
 
 export const copy = {
-  NEWS: { heading: "Send News", intro: "अपने समाज या इलाके की खबर भेजें। छापने से पहले हमारी टीम आपसे बात करेगी।", send: "समाचार भेजें", sent: "आपका समाचार मिल गया।" },
-  CORRECTION: { heading: "Report a Correction", intro: "गलती बताने के लिए धन्यवाद। सुधार छपने पर खबर के ऊपर तारीख के साथ दिखेगा।", send: "सुधार भेजें", sent: "आपका सुधार मिल गया।" },
-  CONTACT: { heading: "Send a Message", intro: "", send: "संदेश भेजें", sent: "आपका संदेश मिल गया।" },
-  LISTING: { heading: "Update a Directory Entry", intro: "बताएँ कि किस जानकारी में बदलाव चाहिए।", send: "बदलाव भेजें", sent: "आपका अनुरोध मिल गया।" },
-  ADVERTISING: { heading: "Advertise", intro: "अख़बार में जगह चुनें। दर और तारीख हम संपर्क करने पर बताएँगे।", send: "जानकारी भेजें", sent: "आपकी जानकारी मिल गई।" },
+  NEWS: { heading: "Send News", intro: "Send news from your community or neighbourhood. Our team will speak with you before publishing.", send: "Send news", sent: "Your news has been received." },
+  CORRECTION: { heading: "Report a Correction", intro: "Thank you for reporting an error. Once published, the correction will appear at the top of the story with its date.", send: "Send correction", sent: "Your correction has been received." },
+  CONTACT: { heading: "Send a Message", intro: "", send: "Send message", sent: "Your message has been received." },
+  LISTING: { heading: "Update a Directory Entry", intro: "Tell us which details need to be updated.", send: "Send update", sent: "Your request has been received." },
+  ADVERTISING: { heading: "Advertise", intro: "Choose an ad size in the newspaper. We will share rates and dates when we contact you.", send: "Send enquiry", sent: "Your enquiry has been received." },
 };
 
 export const photoFormats = ["image/jpeg", "image/png", "image/webp"];
 const fileRules = {
-  photos: { max: 6, mb: 10, format: /\.(?:jpe?g|png|webp)$/i, label: "तस्वीरें" },
-  voice: { max: 1, mb: 25, format: /\.(?:webm|ogg|oga|m4a|mp3|wav)$/i, label: "आवाज़ की फ़ाइलें" },
-  clip: { max: 1, mb: 60, format: /\.mp4$/i, label: "वीडियो" },
+  photos: { max: 6, mb: 10, format: /\.(?:jpe?g|png|webp)$/i, label: "photos" },
+  voice: { max: 1, mb: 25, format: /\.(?:webm|ogg|oga|m4a|mp3|wav)$/i, label: "audio files" },
+  clip: { max: 1, mb: 60, format: /\.mp4$/i, label: "videos" },
 };
 export type FileField = keyof typeof fileRules;
 type FileInfo = { name: string; size: number };
@@ -81,32 +81,32 @@ export function validateSubmission(kind: Kind, values: Draft, files: Partial<Rec
   const require = (field: string, message: string) => {
     if (!values[field]?.trim()) errors[field] = message;
   };
-  require("name", "अपना नाम लिखें।");
+  require("name", "Enter your name.");
   const phone = values.phone?.trim();
   const email = values.email?.trim();
-  if (!phone && !email) errors.phone = "मोबाइल नंबर या ईमेल लिखें।";
-  if (phone && !/^(?:\+91[ -]?)?\d{10}$/.test(phone)) errors.phone = "10 अंकों का सही मोबाइल नंबर लिखें।";
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = "सही ईमेल लिखें।";
-  if (kind === "NEWS" || kind === "EVENT" || kind === "CONTACT") require("title", "शीर्षक लिखें।");
-  if (kind !== "ADVERTISING") require("body", "जानकारी लिखें।");
-  if (kind === "EVENT") require("locality", "कार्यक्रम की जगह लिखें।");
-  if (kind === "LISTING") require("listingReference", "निर्देशिका का नाम या संदर्भ लिखें।");
+  if (!phone && !email) errors.phone = "Enter a mobile number or email.";
+  if (phone && !/^(?:\+91[ -]?)?\d{10}$/.test(phone)) errors.phone = "Enter a valid 10-digit mobile number.";
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = "Enter a valid email address.";
+  if (kind === "NEWS" || kind === "EVENT" || kind === "CONTACT") require("title", "Enter a title.");
+  if (kind !== "ADVERTISING") require("body", "Enter details.");
+  if (kind === "EVENT") require("locality", "Enter the event venue.");
+  if (kind === "LISTING") require("listingReference", "Enter the directory name or reference.");
   if (kind === "CORRECTION") {
-    require("correctionKind", "गलती का प्रकार चुनें।");
-    require("printed", "बताएँ कि अभी क्या छपा है।");
-    if (values.page && !/^[1-9]\d{0,5}$/.test(values.page)) errors.page = "सही पृष्ठ संख्या लिखें।";
+    require("correctionKind", "Choose the type of error.");
+    require("printed", "Tell us what is currently printed.");
+    if (values.page && !/^[1-9]\d{0,5}$/.test(values.page)) errors.page = "Enter a valid page number.";
   }
-  if (kind === "ADVERTISING") require("adSize", "विज्ञापन का आकार चुनें।");
-  if (values.consent !== "true") errors.consent = "जानकारी भेजने की सहमति दें।";
+  if (kind === "ADVERTISING") require("adSize", "Choose an ad size.");
+  if (values.consent !== "true") errors.consent = "Please consent to sending this information.";
   if (values.whatsappOk === "true" && (!phone || values.contactPermission !== "true")) {
-    errors.whatsappOk = "मोबाइल नंबर लिखें और संपर्क की अनुमति दें।";
+    errors.whatsappOk = "Enter a mobile number and give permission to contact you.";
   }
-  if (files.photos?.length && values.photoPermission !== "true") errors.photoPermission = "तस्वीरों की अनुमति की पुष्टि करें।";
+  if (files.photos?.length && values.photoPermission !== "true") errors.photoPermission = "Confirm permission for the photos.";
   for (const [name, rule] of Object.entries(fileRules) as [FileField, (typeof fileRules)[FileField]][]) {
     const selected = files[name] ?? [];
-    if (selected.length > rule.max) errors[name] = `${rule.max} तक ${rule.label} चुनें।`;
+    if (selected.length > rule.max) errors[name] = `Choose up to ${rule.max} ${rule.label}.`;
     else if (selected.some((file) => file.size > rule.mb * 1024 * 1024 || !rule.format.test(file.name))) {
-      errors[name] = `सही प्रकार की ${rule.mb} MB तक की फ़ाइल चुनें।`;
+      errors[name] = `Choose a valid file up to ${rule.mb} MB.`;
     }
   }
   return errors;

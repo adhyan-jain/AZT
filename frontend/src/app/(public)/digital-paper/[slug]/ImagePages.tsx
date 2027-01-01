@@ -35,7 +35,7 @@ function PageImage({ src, page, width, rotation, stories, openStory, onReady, on
   return <div className="relative shrink-0" style={{ width, height: sideways ? naturalWidth : height }}>
     <div className="absolute top-1/2 left-1/2" style={{ width: naturalWidth, height, transform: `translate(-50%, -50%) rotate(${rotation}deg)` }}>
       <StoryRegions regions={regions} onSelect={(id) => { const slug = slugs.get(id); if (slug) openStory(slug); }}>
-        <img src={src} alt={`अख़बार का पन्ना ${page}`} onError={onError}
+        <img src={src} alt={`Newspaper page ${page}`} onError={onError}
           onLoad={(event) => { onReady(); const image = event.currentTarget; if (image.naturalHeight) setRatio(image.naturalWidth / image.naturalHeight); }}
           className="block w-full object-contain" style={{ height }} />
       </StoryRegions>
@@ -63,7 +63,7 @@ export default function ImagePages({ slug, count = 0, pageNumber, zoom, rotation
   const size = (fit ? width : Math.min(700, width)) * zoom;
 
   return <div className="public-reader-pages">
-    <div ref={canvas} {...gesture} tabIndex={0} role="region" aria-label={`पन्ना ${pageNumber}`} style={{ touchAction: zoom > 1 ? "pan-x pan-y" : "pan-y" }}
+    <div ref={canvas} {...gesture} tabIndex={0} role="region" aria-label={`Page ${pageNumber}`} style={{ touchAction: zoom > 1 ? "pan-x pan-y" : "pan-y" }}
       className="public-reader-canvas on-dark">
       <div className="mx-auto flex w-max gap-2">
         {(double ? [pageNumber, pageNumber + 1] : [pageNumber]).map((page) =>

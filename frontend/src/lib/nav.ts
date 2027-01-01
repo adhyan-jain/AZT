@@ -17,10 +17,10 @@ const topic = (label: string, slug: string, tag: string, emptyText?: string): Na
 export const site = {
   name: "ऑल जोन टाइम्स",
   url: process.env.NEXT_PUBLIC_SITE_URL || "https://allzonetimes.com",
-  description: "जैन, अग्रवाल एवं वैश्य समाज और जनकपुरी की खबरों का मासिक समाचार पत्र",
-  city: "नई दिल्ली",
-  tagline: "समाज का अपना अख़बार",
-  frequency: "मासिक",
+  description: "Monthly newspaper for the Jain, Agrawal and Vaishya communities and Janakpuri",
+  city: "New Delhi",
+  tagline: "Our community's own newspaper",
+  frequency: "Monthly",
 };
 
 export const issueLinks = {
@@ -60,7 +60,7 @@ export const navGroups: NavGroup[] = [
       topic("Agrawal Revolutionaries", "agrawal-krantikari", "अग्रवाल क्रांतिकारी"),
       topic("Festivals", "parv-tyohar", "पर्व एवं त्योहार"),
       topic("Opinion", "lekh-vichar", "लेख एवं विचार"),
-      topic("Kids' Contests", "khel-pratiyogita", "बच्चों के लिए खेल प्रतियोगिता", "अभी कोई प्रतियोगिता घोषित नहीं है।"),
+      topic("Kids' Contests", "khel-pratiyogita", "बच्चों के लिए खेल प्रतियोगिता", "No contests announced yet."),
       topic("Achievements", "uplabdhiyan", "हमारी उपलब्धियां"),
     ],
   },
@@ -77,8 +77,8 @@ export const navGroups: NavGroup[] = [
     items: [
       { label: "Monthly Newspaper", href: "/newspapers" },
       { label: "Old Issues", href: "/archive" },
-      topic("Photo Gallery", "photo-gallery", "फोटो गैलरी", "अभी कोई तस्वीर प्रकाशित नहीं हुई है।"),
-      topic("Video Gallery", "video-gallery", "वीडियो गैलरी", "अभी कोई वीडियो प्रकाशित नहीं हुआ है।"),
+      topic("Photo Gallery", "photo-gallery", "फोटो गैलरी", "No photos published yet."),
+      topic("Video Gallery", "video-gallery", "वीडियो गैलरी", "No videos published yet."),
       { label: "Directory", href: "/directory" },
     ],
   },

@@ -14,7 +14,7 @@ const headline = {
 
 export function storyMeta(article: StoryCardData) {
   const date = formatDate(article.createdAt);
-  return article.pdfPageNumber ? `${date} · छपा: पृष्ठ ${article.pdfPageNumber}` : date;
+  return article.pdfPageNumber ? `${date} · Print page ${article.pdfPageNumber}` : date;
 }
 
 export const storyKicker = (article: StoryCardData) =>

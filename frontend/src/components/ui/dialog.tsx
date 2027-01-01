@@ -41,7 +41,7 @@ export function DialogContent({
         <div className={side === "full" ? "page-wrap py-4" : "p-6"}>
           <div className="mb-4 flex items-center justify-between gap-4 border-b-2 border-charcoal pb-2">
             <D.Title className="font-heading text-section">{title}</D.Title>
-            <D.Close disabled={closeDisabled} aria-label="बंद करें" className="flex size-11 shrink-0 items-center justify-center rounded-control hover:bg-cream-dark">
+            <D.Close disabled={closeDisabled} aria-label="Close" className="flex size-11 shrink-0 items-center justify-center rounded-control hover:bg-cream-dark">
               <X aria-hidden />
             </D.Close>
           </div>

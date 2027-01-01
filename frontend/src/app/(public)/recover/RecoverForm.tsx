@@ -29,8 +29,8 @@ export default function RecoverForm() {
     event.preventDefault();
     if (busy || !token.current) return;
     setError("");
-    const issue = password.length < 12 ? "कम से कम 12 अक्षर लिखें।"
-      : new TextEncoder().encode(password).length > 72 ? "थोड़ा छोटा पासवर्ड लिखें।" : "";
+    const issue = password.length < 12 ? "Enter at least 12 characters."
+      : new TextEncoder().encode(password).length > 72 ? "Enter a slightly shorter password." : "";
     setFieldError(issue);
     if (issue) return focusFirstInvalid();
     setBusy(true);
@@ -44,21 +44,21 @@ export default function RecoverForm() {
         token.current = "";
         setPassword("");
         setState("missing");
-      } else setError(errorMessage(failure, "पासवर्ड नहीं बदला। दोबारा कोशिश करें।"));
+      } else setError(errorMessage(failure, "Could not change password. Please try again."));
     } finally {
       setBusy(false);
     }
   }
 
   if (state === "loading") return <LoadingState />;
-  if (state === "missing") return <EmptyState title="लिंक काम नहीं करता" text="नए लिंक के लिए व्यवस्थापक से कहें।" />;
-  if (state === "done") return <Notice tone="success" action={<Link href="/login" className={buttonClass()}>साइन इन करें</Link>}>पासवर्ड बदल गया।</Notice>;
+  if (state === "missing") return <EmptyState title="Link does not work" text="Ask an administrator for a new link." />;
+  if (state === "done") return <Notice tone="success" action={<Link href="/login" className={buttonClass()}>Sign in</Link>}>Password changed.</Notice>;
   return <form noValidate onSubmit={(event) => void submit(event)} className="space-y-4">
-    <Field label="नया पासवर्ड" help="कम से कम 12 अक्षर" error={fieldError || undefined}>
+    <Field label="New password" help="At least 12 characters" error={fieldError || undefined}>
       {(props) => <Input {...props} type="password" autoComplete="new-password" required value={password}
         onChange={(event) => { setPassword(event.target.value); setFieldError(""); }} />}
     </Field>
     {error && <Notice tone="error">{error}</Notice>}
-    <Button type="submit" busy={busy}>पासवर्ड बदलें</Button>
+    <Button type="submit" busy={busy}>Change password</Button>
   </form>;
 }

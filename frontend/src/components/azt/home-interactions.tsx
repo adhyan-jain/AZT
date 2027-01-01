@@ -57,7 +57,7 @@ export function TopStories({ stories, title, reader = false }: { stories: StoryC
       </div>}
     </div>
     {stories.length > 1 && <div className="page-wrap public-stage-picker" style={{ "--slide-count": stories.length } as CSSProperties}>
-      {!reader && !reduce && <button type="button" className="public-icon public-stage-pause" aria-label={stopped ? "खबरें चलाएँ" : "खबरें रोकें"} onClick={() => setStopped(!stopped)}>
+      {!reader && !reduce && <button type="button" className="public-icon public-stage-pause" aria-label={stopped ? "Play stories" : "Pause stories"} onClick={() => setStopped(!stopped)}>
         {stopped ? <Play aria-hidden /> : <Pause aria-hidden />}
       </button>}
       {stories.map((story, index) => <button key={story.id} type="button" aria-current={index === active ? "true" : undefined}

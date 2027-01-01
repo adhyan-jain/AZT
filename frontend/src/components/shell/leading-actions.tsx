@@ -16,7 +16,7 @@ export default function LeadingActions({ href = issueLinks.current.href, detail 
       <Link href={issueLinks.archive.href} className="flex min-h-20 items-center justify-between gap-4 bg-paper px-4 py-3 hover:bg-cream-dark md:px-6">
         <span>
           <span className="block font-heading text-section">{issueLinks.archive.label}</span>
-          <span className="block font-medium">महीना चुनकर कोई भी अंक खोलें</span>
+          <span className="block font-medium">Pick a month to open any issue</span>
         </span>
         <ArrowRight aria-hidden className="size-7 shrink-0" />
       </Link>

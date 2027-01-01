@@ -1,5 +1,5 @@
 export const blockLabels = {
-  lead: "Top Stories", latest: "Latest News", picks: "Editor's Picks", topic: "विषय की खबरें",
+  lead: "Top Stories", latest: "Latest News", picks: "Editor's Picks", topic: "Topic news",
   issue: "Current Issue", archive: "Old Issues", events: "Upcoming Events", videos: "Videos",
   gallery: "Photo Gallery", introduction: "About Us", achievements: "Our Achievements", submit: "Send News",
 };

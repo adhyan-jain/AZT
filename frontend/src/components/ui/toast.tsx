@@ -17,7 +17,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider value={push}>
-      <T.Provider label="सूचना" duration={8000}>
+      <T.Provider label="Notification" duration={8000}>
         {children}
         {items.map((t) => (
           <T.Root
@@ -27,15 +27,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           >
             <T.Title className="flex-1">{t.message}</T.Title>
             {t.onUndo && (
-              <T.Action altText="वापस लाएँ" onClick={t.onUndo} className="min-h-11 font-semibold text-gold-light underline underline-offset-4">
-                वापस लाएँ
+              <T.Action altText="Undo" onClick={t.onUndo} className="min-h-11 font-semibold text-gold-light underline underline-offset-4">
+                Undo
               </T.Action>
             )}
-            <T.Close className="min-h-11 font-semibold">ठीक है</T.Close>
+            <T.Close className="min-h-11 font-semibold">OK</T.Close>
           </T.Root>
         ))}
         <T.Viewport
-          label="सूचनाएँ ({hotkey})"
+          label="Notifications ({hotkey})"
           className="fixed right-4 bottom-20 z-50 flex w-[min(28rem,calc(100vw-2rem))] flex-col gap-2 md:bottom-4"
         />
       </T.Provider>

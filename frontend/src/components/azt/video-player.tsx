@@ -18,15 +18,15 @@ export default function VideoPlayer({ video, feature = false, level = 2 }: { vid
             {/* eslint-disable-next-line @next/next/no-img-element -- same-origin cleared CMS media */}
             <img src={video.poster.url} alt="" width={640} height={360} loading="lazy"
               style={{ objectPosition: `${video.poster.focalX * 100}% ${video.poster.focalY * 100}%` }} />
-            <span>वीडियो चलाएँ</span>
-          </button> : <Button variant="secondary" onClick={() => setPlay(true)}>YouTube वीडियो चलाएँ</Button>
+            <span>Play video</span>
+          </button> : <Button variant="secondary" onClick={() => setPlay(true)}>Play YouTube video</Button>
       ) : video.source && (
         <>
           <video className="w-full" controls preload="none" poster={video.poster?.url} onError={() => setError(true)} aria-label={video.title}>
             <source src={video.source} type="video/mp4" onError={() => setError(true)} />
-            {video.subtitles && <track src={video.subtitles} kind="captions" srcLang="hi" label="हिंदी" default />}
+            {video.subtitles && <track src={video.subtitles} kind="captions" srcLang="hi" label="Hindi" default />}
           </video>
-          {error && <p role="alert">वीडियो नहीं चल सका।</p>}
+          {error && <p role="alert">Could not play video.</p>}
         </>
       )}
     </article>

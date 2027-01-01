@@ -13,11 +13,11 @@ import { copy, correctionSlug, photoFormats, savedDraft, validateSubmission } fr
 import type { Draft, FileField, FormErrors, FormKind, ReceiptCredentials } from "@/lib/submissions";
 import { sendSubmission } from "./upload";
 
-const corrections = ["नाम या पद", "तारीख, समय या जगह", "तस्वीर या कैप्शन", "कुछ और"];
-const adSizes = ["पूरा पृष्ठ", "आधा पृष्ठ", "चौथाई पृष्ठ", "पट्टी"];
+const corrections = ["Name or designation", "Date, time or place", "Photo or caption", "Something else"];
+const adSizes = ["Full page", "Half page", "Quarter page", "Strip"];
 const adShapes = ["h-full w-full", "h-1/2 w-full", "h-1/2 w-1/2", "h-1/6 w-full"];
 const topics = navGroups.slice(0, 2).flatMap((group) => group.items.map((item) => ({ label: item.label, value: item.tag ?? item.label })));
-const issueOptions = ["अगला अंक", "उसके बाद का अंक", "तारीख तय नहीं"];
+const issueOptions = ["Next issue", "Issue after next", "Date not decided"];
 
 type LinkedArticle = { slug: string; title: string; date: string; pages: number[] };
 
@@ -71,7 +71,7 @@ export default function SubmissionForm({ mode, article, listingReference }: { mo
     const problems = validateSubmission(kind, values, files);
     const articleLink = values.articleSlug ?? article?.slug;
     const slug = correctionSlug(articleLink);
-    if (mode === "CORRECTION" && articleLink?.trim() && !slug) problems.articleSlug = "खबर का सही लिंक या पता लिखें।";
+    if (mode === "CORRECTION" && articleLink?.trim() && !slug) problems.articleSlug = "Enter a valid story link or URL.";
     setErrors(problems);
     setFailure("");
     if (Object.keys(problems).length) {
@@ -82,15 +82,15 @@ export default function SubmissionForm({ mode, article, listingReference }: { mo
 
     let body = values.body ?? "";
     let title = values.title ?? "";
-    if (values.topic && mode === "NEWS") body = `समाज या विषय: ${values.topic}\n\n${body}`;
+    if (values.topic && mode === "NEWS") body = `Community or topic: ${values.topic}\n\n${body}`;
     if (mode === "CORRECTION") {
-      title = article && article.slug === slug ? `सुधार: ${article.title}`.slice(0, 240) : "सुधार का अनुरोध";
-      body = `गलती: ${values.correctionKind}\n\nछपा है: ${values.printed}\n\nसही जानकारी: ${body}`;
+      title = article && article.slug === slug ? `Correction: ${article.title}`.slice(0, 240) : "Correction request";
+      body = `Issue: ${values.correctionKind}\n\nPrinted: ${values.printed}\n\nCorrect information: ${body}`;
     }
-    if (mode === "LISTING") title = "निर्देशिका में बदलाव";
+    if (mode === "LISTING") title = "Directory update";
     if (mode === "ADVERTISING") {
-      title = `विज्ञापन: ${values.adSize}`;
-      body = `जगह: ${values.adSize}\nअंक: ${values.adIssue || "तारीख तय नहीं"}\n${body}`;
+      title = `Advertisement: ${values.adSize}`;
+      body = `Space: ${values.adSize}\nIssue: ${values.adIssue || "Date not decided"}\n${body}`;
     }
     const data = new FormData();
     for (const [field, value] of Object.entries({
@@ -110,7 +110,7 @@ export default function SubmissionForm({ mode, article, listingReference }: { mo
     } catch (error) {
       const details = error instanceof ApiError && Array.isArray(error.details) ? error.details as { path: string; message: string }[] : [];
       setErrors(Object.fromEntries(details.filter(({ path }) => path).map(({ path, message }) => [path, message])));
-      setFailure(errorMessage(error, "जानकारी भेजी नहीं जा सकी। फिर कोशिश करें।"));
+      setFailure(errorMessage(error, "Could not send your submission. Please try again."));
     } finally {
       setProgress(null);
     }
@@ -145,7 +145,7 @@ export default function SubmissionForm({ mode, article, listingReference }: { mo
             multiple={field === "photos" && mode !== "ADVERTISING"}
             onChange={(e) => setFiles({ ...files, [field]: Array.from(e.target.files ?? []) })} />
           {picture && <label htmlFor={props.id} className={buttonClass("secondary", "cursor-pointer peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-charcoal")}>
-            {mode === "ADVERTISING" ? "फ़ाइल चुनें" : "तस्वीरें चुनें"}
+            {mode === "ADVERTISING" ? "Choose file" : "Choose photos"}
           </label>}
           {picture && <p className="text-meta text-muted">{help}</p>}
           {!!files[field]?.length && <ul className="mt-1 max-w-full break-all text-meta">{files[field]?.map((file, index) => <li key={index}>{file.name}</li>)}</ul>}
@@ -158,19 +158,19 @@ export default function SubmissionForm({ mode, article, listingReference }: { mo
     <div className="grid gap-4" tabIndex={-1} ref={summary}>
       <Notice tone="success">
         <h2 className="font-bold">{labels.sent}</h2>
-        <p>संदर्भ संख्या <strong dir="ltr">{receipt.reference}</strong></p>
-        <p>निजी कोड <strong dir="ltr" className="break-all">{receipt.followUpCode}</strong></p>
-        <p>दोनों संभालकर रखें। निजी कोड फिर नहीं दिखेगा।</p>
+        <p>Reference number <strong dir="ltr">{receipt.reference}</strong></p>
+        <p>Private code <strong dir="ltr" className="break-all">{receipt.followUpCode}</strong></p>
+        <p>Save both carefully. The private code will not be shown again.</p>
       </Notice>
       <div className="flex flex-wrap gap-3">
         <Button variant="secondary" onClick={async () => {
           try {
             await navigator.clipboard.writeText(`${receipt.reference}\n${receipt.followUpCode}`);
-            setCopied("संदर्भ और कोड कॉपी हो गए।");
-          } catch { setCopied("संदर्भ और कोड चुनकर कॉपी करें।"); }
-        }}><Copy aria-hidden className="size-4" /> दोनों कॉपी करें</Button>
-        <Link href="/submission-status" className={buttonClass("secondary")}>स्थिति देखें</Link>
-        <Link href="/" className={buttonClass("secondary")}>मुखपृष्ठ पर जाएँ</Link>
+            setCopied("Reference and code copied.");
+          } catch { setCopied("Select and copy the reference and code."); }
+        }}><Copy aria-hidden className="size-4" /> Copy both</Button>
+        <Link href="/submission-status" className={buttonClass("secondary")}>Check status</Link>
+        <Link href="/" className={buttonClass("secondary")}>Go to home page</Link>
       </div>
       <p role="status">{copied}</p>
     </div>
@@ -179,12 +179,12 @@ export default function SubmissionForm({ mode, article, listingReference }: { mo
   return (
     <form ref={form} className="public-form grid gap-5" onSubmit={submit} noValidate aria-busy={progress !== null}>
       {(failure || !!Object.keys(errors).length) && <div ref={summary} tabIndex={-1}>
-        <Notice tone="error">{failure || "लाल रंग में बताए गए खाने ठीक करें।"}</Notice>
+        <Notice tone="error">{failure || "Please fix the fields marked in red."}</Notice>
       </div>}
       <fieldset disabled={!ready || progress !== null} className="grid min-w-0 gap-5">
         {mode === "ADVERTISING" && <>
           <fieldset aria-describedby={errors.adSize ? "ad-error" : undefined}>
-            <legend className="mb-2 font-bold">कितनी जगह चाहिए</legend>
+            <legend className="mb-2 font-bold">How much space do you need?</legend>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {adSizes.map((size, index) => <label key={size} className="cursor-pointer">
                 <span aria-hidden className="flex aspect-[3/4] max-w-24 items-end justify-end border border-border-dark bg-paper p-2">
@@ -196,7 +196,7 @@ export default function SubmissionForm({ mode, article, listingReference }: { mo
             </div>
             {errors.adSize && <p id="ad-error" className="text-meta text-newspaper-red">{errors.adSize}</p>}
           </fieldset>
-          <Field label="किस अंक में">
+          <Field label="Which issue?">
             {(props) => <Select {...props} value={values.adIssue ?? ""} onValueChange={(value) => change("adIssue", value)} options={issueOptions.map((value) => ({ label: value, value }))} />}
           </Field>
         </>}
@@ -205,63 +205,63 @@ export default function SubmissionForm({ mode, article, listingReference }: { mo
             <h2 className="mb-2 text-ui font-bold" lang="en">Story</h2>
             <div className="border-y border-border-dark border-t-2 border-t-charcoal py-2">
               <Link className="inline-flex min-h-11 items-center font-semibold underline-offset-4 hover:underline" href={`/articles/${encodeURIComponent(article.slug)}`}>{article.title}</Link>
-              <p className="text-meta text-muted">{formatDate(article.date)}{article.pages.length ? ` · छपा: पृष्ठ ${article.pages.join(", ")}` : ""}</p>
+              <p className="text-meta text-muted">{formatDate(article.date)}{article.pages.length ? ` · Printed: page ${article.pages.join(", ")}` : ""}</p>
             </div>
-          </section> : text("articleSlug", "खबर का लिंक (ज़रूरी नहीं)", { maxLength: 500 })}
-          {text("page", "पृष्ठ संख्या (ज़रूरी नहीं)", { maxLength: 6 })}
+          </section> : text("articleSlug", "Story link (optional)", { maxLength: 500 })}
+          {text("page", "Page number (optional)", { maxLength: 6 })}
           <fieldset aria-describedby={errors.correctionKind ? "correction-error" : undefined}>
-            <legend className="mb-1 font-bold">गलती कैसी है</legend>
+            <legend className="mb-1 font-bold">What kind of error is it?</legend>
             {corrections.map((value) => <label key={value} className="flex min-h-11 items-center gap-3">
               <input type="radio" name="correctionKind" checked={values.correctionKind === value} onChange={() => change("correctionKind", value)}
                 className="size-5 accent-newspaper-red" aria-describedby={errors.correctionKind ? "correction-error" : undefined} />{value}
             </label>)}
             {errors.correctionKind && <p id="correction-error" className="text-meta text-newspaper-red">{errors.correctionKind}</p>}
           </fieldset>
-          {text("printed", "अभी क्या छपा है", { rows: 5, maxLength: 4500 })}
-          {text("body", "सही जानकारी क्या है", { rows: 5, maxLength: 7000 })}
+          {text("printed", "What is currently printed?", { rows: 5, maxLength: 4500 })}
+          {text("body", "What is the correct information?", { rows: 5, maxLength: 7000 })}
         </>}
         <div className="grid gap-5 sm:grid-cols-2">
-          {text("name", mode === "ADVERTISING" ? "नाम या संस्था" : "आपका नाम", { maxLength: 120, autoComplete: "name" })}
-          {text("phone", "मोबाइल नंबर", { help: mode === "NEWS" ? "केवल खबर की पुष्टि के लिए" : "मोबाइल नंबर या ईमेल में से एक दें।", type: "tel", maxLength: 24, autoComplete: "tel" })}
+          {text("name", mode === "ADVERTISING" ? "Name or organisation" : "Your name", { maxLength: 120, autoComplete: "name" })}
+          {text("phone", "Mobile number", { help: mode === "NEWS" ? "Only for verifying the news" : "Provide either a mobile number or an email.", type: "tel", maxLength: 24, autoComplete: "tel" })}
         </div>
-        {text("email", "ईमेल", { help: mode === "NEWS" ? "मोबाइल नंबर या ईमेल में से एक दें।" : undefined, type: "email", maxLength: 254, autoComplete: "email" })}
+        {text("email", "Email", { help: mode === "NEWS" ? "Provide either a mobile number or an email." : undefined, type: "email", maxLength: 254, autoComplete: "email" })}
         {mode === "NEWS" && <>
           <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="क्या भेजना है">
+            <Field label="What are you sending?">
               {(props) => <select {...props} className={controlClass} value={kind} onChange={(e) => change("kind", e.target.value)}>
-                <option value="NEWS">समाचार</option><option value="EVENT">कार्यक्रम</option>
+                <option value="NEWS">News</option><option value="EVENT">Event</option>
               </select>}
             </Field>
-            <Field label="समाज या विषय">
-              {(props) => <Select {...props} value={values.topic ?? ""} onValueChange={(value) => change("topic", value)} placeholder="समाज या विषय चुनें" options={topics} />}
+            <Field label="Community or topic">
+              {(props) => <Select {...props} value={values.topic ?? ""} onValueChange={(value) => change("topic", value)} placeholder="Select community or topic" options={topics} />}
             </Field>
           </div>
           <div className={kind === "EVENT" ? "grid gap-5 sm:grid-cols-2" : ""}>
-            {text("locality", kind === "EVENT" ? "कार्यक्रम की जगह" : "इलाका (ज़रूरी नहीं)", { maxLength: 160 })}
-            {kind === "EVENT" && text("eventDate", "कार्यक्रम की तारीख (ज़रूरी नहीं)", { type: "date" })}
+            {text("locality", kind === "EVENT" ? "Event venue" : "Area (optional)", { maxLength: 160 })}
+            {kind === "EVENT" && text("eventDate", "Event date (optional)", { type: "date" })}
           </div>
         </>}
-        {(mode === "NEWS" || mode === "CONTACT") && text("title", "शीर्षक", { maxLength: 240 })}
-        {mode === "LISTING" && text("listingReference", "निर्देशिका का नाम या संदर्भ", { maxLength: 240 })}
-        {mode !== "CORRECTION" && text("body", mode === "NEWS" ? "क्या हुआ, कहाँ और कब" : mode === "ADVERTISING" ? "और जानकारी (ज़रूरी नहीं)" : "क्या बताना चाहते हैं", {
-          rows: 5, maxLength: 11_000, help: mode === "NEWS" ? "हिंदी या अंग्रेज़ी, जैसे आसान लगे" : undefined,
+        {(mode === "NEWS" || mode === "CONTACT") && text("title", "Title", { maxLength: 240 })}
+        {mode === "LISTING" && text("listingReference", "Directory name or reference", { maxLength: 240 })}
+        {mode !== "CORRECTION" && text("body", mode === "NEWS" ? "What happened, where and when" : mode === "ADVERTISING" ? "More details (optional)" : "What would you like to tell us?", {
+          rows: 5, maxLength: 11_000, help: mode === "NEWS" ? "Hindi or English, whichever is easier" : undefined,
         })}
-        {(mode === "NEWS" || mode === "ADVERTISING") && fileField("photos", mode === "NEWS" ? "तस्वीरें (ज़रूरी नहीं)" : "बना हुआ विज्ञापन (ज़रूरी नहीं)", mode === "NEWS" ? "6 तस्वीरें तक, हर एक 10 MB तक। हो सके तो असली तस्वीर भेजें।" : "JPEG, PNG या WebP, 10 MB तक।", photoFormats.join(","), true)}
+        {(mode === "NEWS" || mode === "ADVERTISING") && fileField("photos", mode === "NEWS" ? "Photos (optional)" : "Ready advertisement (optional)", mode === "NEWS" ? "Up to 6 photos, up to 10 MB each. Send the original photo if possible." : "JPEG, PNG or WebP, up to 10 MB.", photoFormats.join(","), true)}
         {mode === "NEWS" && <details>
-          <summary className="min-h-11 cursor-pointer py-2 font-semibold">आवाज़ या छोटा वीडियो जोड़ें</summary>
+          <summary className="min-h-11 cursor-pointer py-2 font-semibold">Add voice note or short video</summary>
           <div className="grid gap-4">
-            {fileField("voice", "आवाज़ की फ़ाइल", "एक फ़ाइल, 25 MB तक।", ".webm,.ogg,.oga,.m4a,.mp3,.wav")}
-            {fileField("clip", "छोटा वीडियो", "एक MP4, 60 MB तक।", ".mp4")}
+            {fileField("voice", "Voice file", "One file, up to 25 MB.", ".webm,.ogg,.oga,.m4a,.mp3,.wav")}
+            {fileField("clip", "Short video", "One MP4, up to 60 MB.", ".mp4")}
           </div>
         </details>}
-        {(mode === "NEWS" || files.photos?.length) ? checkbox("photoPermission", "मेरे पास ये तस्वीरें छपवाने की अनुमति है") : null}
-        {checkbox("contactPermission", "इस बारे में मुझसे संपर्क कर सकते हैं")}
-        {values.contactPermission === "true" && checkbox("whatsappOk", "WhatsApp पर भी संपर्क कर सकते हैं")}
-        {checkbox("consent", "यह जानकारी जाँच के लिए भेजने पर मेरी सहमति है")}
-        <div hidden><label>वेबसाइट <input name="website" tabIndex={-1} autoComplete="off" /></label></div>
+        {(mode === "NEWS" || files.photos?.length) ? checkbox("photoPermission", "I have permission to publish these photos") : null}
+        {checkbox("contactPermission", "You may contact me about this")}
+        {values.contactPermission === "true" && checkbox("whatsappOk", "You may also contact me on WhatsApp")}
+        {checkbox("consent", "I agree to send this information for review")}
+        <div hidden><label>Website <input name="website" tabIndex={-1} autoComplete="off" /></label></div>
       </fieldset>
       {progress !== null && <div className="grid gap-1" role="status">
-        <label htmlFor="submission-progress">{progress === 100 ? "जानकारी सहेजी जा रही है…" : `भेज रहे हैं… ${progress}%`}</label>
+        <label htmlFor="submission-progress">{progress === 100 ? "Saving your submission…" : `Sending… ${progress}%`}</label>
         <progress id="submission-progress" className="h-2 w-full appearance-none bg-paper [&::-moz-progress-bar]:bg-newspaper-red [&::-webkit-progress-bar]:bg-paper [&::-webkit-progress-value]:bg-newspaper-red" max={100} value={progress} />
       </div>}
       <Button type="submit" disabled={!ready || progress !== null} busy={progress !== null}>{labels.send}</Button>

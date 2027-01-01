@@ -3,17 +3,17 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 const statuses = {
-  draft: { label: "मसौदा", icon: PencilLine, tone: "bg-cream-dark text-charcoal" },
-  review: { label: "जाँच में", icon: Eye, tone: "bg-gold-tint text-gold-ink" },
-  returned: { label: "वापस भेजी", icon: Undo2, tone: "bg-red-tint text-newspaper-red-dark" },
-  scheduled: { label: "समय तय", icon: Clock, tone: "bg-region-tint text-region" },
-  published: { label: "प्रकाशित", icon: Check, tone: "bg-success-tint text-success-ink" },
-  importFailed: { label: "आयात विफल", icon: TriangleAlert, tone: "bg-red-tint text-newspaper-red-dark" },
-  conflict: { label: "दो बदलाव", icon: Users, tone: "bg-red-tint text-newspaper-red-dark" },
-  processing: { label: "तैयार हो रहा है", icon: LoaderCircle, tone: "bg-region-tint text-region" },
-  approved: { label: "मंज़ूर", icon: Check, tone: "bg-region-tint text-region" },
-  withdrawn: { label: "हटाई गई", icon: Undo2, tone: "bg-red-tint text-newspaper-red-dark" },
-  check: { label: "जाँच बाकी", icon: TriangleAlert, tone: "bg-gold-tint text-gold-ink" },
+  draft: { label: "Draft", icon: PencilLine, tone: "bg-cream-dark text-charcoal" },
+  review: { label: "In review", icon: Eye, tone: "bg-gold-tint text-gold-ink" },
+  returned: { label: "Returned", icon: Undo2, tone: "bg-red-tint text-newspaper-red-dark" },
+  scheduled: { label: "Scheduled", icon: Clock, tone: "bg-region-tint text-region" },
+  published: { label: "Published", icon: Check, tone: "bg-success-tint text-success-ink" },
+  importFailed: { label: "Import failed", icon: TriangleAlert, tone: "bg-red-tint text-newspaper-red-dark" },
+  conflict: { label: "Conflict", icon: Users, tone: "bg-red-tint text-newspaper-red-dark" },
+  processing: { label: "Processing", icon: LoaderCircle, tone: "bg-region-tint text-region" },
+  approved: { label: "Approved", icon: Check, tone: "bg-region-tint text-region" },
+  withdrawn: { label: "Withdrawn", icon: Undo2, tone: "bg-red-tint text-newspaper-red-dark" },
+  check: { label: "Needs check", icon: TriangleAlert, tone: "bg-gold-tint text-gold-ink" },
 };
 
 export type Status = keyof typeof statuses;

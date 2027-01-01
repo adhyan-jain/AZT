@@ -1,5 +1,5 @@
-export const listingKinds = { PERSON: "व्यक्ति", ORGANISATION: "संस्था", BUSINESS: "कारोबार" };
-export const listingFields = { NAME: "नाम", DESCRIPTION: "जानकारी", COMMUNITY: "समाज", LOCALITY: "मोहल्ला", WEBSITE: "वेबसाइट", PHOTO: "तस्वीर" };
+export const listingKinds = { PERSON: "Person", ORGANISATION: "Organisation", BUSINESS: "Business" };
+export const listingFields = { NAME: "Name", DESCRIPTION: "Details", COMMUNITY: "Community", LOCALITY: "Locality", WEBSITE: "Website", PHOTO: "Photo" };
 export type FieldKey = keyof typeof listingFields;
 export type PublicListing = {
   slug: string;

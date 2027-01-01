@@ -66,10 +66,10 @@ export default function StoryRegions({
 
 export function RegionLegend() {
   const rows: [string, string][] = [
-    ["border-4 border-newspaper-red", "लाल मोटी रेखा: चुना हुआ हिस्सा"],
-    [kinds.story, "नीली रेखा: खबर, अंक पढ़ने का क्रम है"],
-    [kinds.ad, "सुनहरी टूटी रेखा: विज्ञापन, जिसे रखा गया है"],
-    [kinds.excluded, "बिंदु और धारियाँ: छोड़ा गया हिस्सा, वापस आ सकता है"],
+    ["border-4 border-newspaper-red", "Thick red border: selected region"],
+    [kinds.story, "Blue border: story, number is reading order"],
+    [kinds.ad, "Gold dashed border: advertisement (kept)"],
+    [kinds.excluded, "Dotted and striped: excluded region, can be restored"],
   ];
   return (
     <ul className="flex flex-col gap-2 text-meta">

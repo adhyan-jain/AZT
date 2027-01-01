@@ -48,14 +48,14 @@ export default async function SubjectPage({ params, searchParams }: {
   } catch (error) {
     unstable_rethrow(error);
     if (errorStatus(error) === 404) notFound();
-    return <div className="page-wrap py-6"><LoadError message="यह पेज नहीं खुला।" /></div>;
+    return <div className="page-wrap py-6"><LoadError message="Could not load this page." /></div>;
   }
   return <div className="page-wrap public-page space-y-4">
     <Link className={buttonClass("secondary")} href={`/subjects?kind=${key}`}>{subjectKinds[key].label}</Link>
     <h1 className="font-heading text-headline-lead"><Highlight text={item.name} terms={terms} /></h1>
     {item.description && <p className="whitespace-pre-wrap"><Highlight text={item.description} terms={terms} /></p>}
     {(item.nameEn || item.descriptionEn) && <details open={terms.length ? true : undefined}>
-      <summary className="flex min-h-11 cursor-pointer items-center">अंग्रेज़ी में</summary>
+      <summary className="flex min-h-11 cursor-pointer items-center">In English</summary>
       <div lang="en">{item.nameEn && <p><Highlight text={item.nameEn} terms={terms} /></p>}
         {item.descriptionEn && <p className="whitespace-pre-wrap"><Highlight text={item.descriptionEn} terms={terms} /></p>}</div>
     </details>}
@@ -64,10 +64,10 @@ export default async function SubjectPage({ params, searchParams }: {
         <h2>{story.title}</h2>
         {story.excerpt && <p className="text-muted">{story.excerpt}</p>}
       </Link>
-    </li>)}</ul> : <EmptyState title="इस पेज पर कोई खबर नहीं है" />}
+    </li>)}</ul> : <EmptyState title="No stories on this page" />}
     <div className="flex flex-wrap gap-2">
-      {page > 1 && <Link className={buttonClass("secondary")} href={resultHref(`${subjectHref(item)}?page=${page - 1}`, terms)}>पिछली खबरें</Link>}
-      {item.hasMore && <Link className={buttonClass("secondary")} href={resultHref(`${subjectHref(item)}?page=${page + 1}`, terms)}>और खबरें</Link>}
+      {page > 1 && <Link className={buttonClass("secondary")} href={resultHref(`${subjectHref(item)}?page=${page - 1}`, terms)}>Previous stories</Link>}
+      {item.hasMore && <Link className={buttonClass("secondary")} href={resultHref(`${subjectHref(item)}?page=${page + 1}`, terms)}>More stories</Link>}
     </div>
   </div>;
 }

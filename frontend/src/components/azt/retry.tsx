@@ -14,7 +14,7 @@ export function LoadError({ message, onRetry }: { message: string; onRetry?: () 
       tone="error"
       action={
         <Button variant="secondary" busy={pending} onClick={onRetry ?? (() => start(() => router.refresh()))}>
-          दोबारा कोशिश करें
+          Try again
         </Button>
       }
     >

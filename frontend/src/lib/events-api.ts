@@ -4,7 +4,7 @@ import type { EventListItem, FieldErrors, List, PublicEvent, Taxon } from "@/lib
 
 async function read<T>(path: string): Promise<T> {
   const res = await fetchBackend(`/api${path}`, { cache: "no-store" });
-  if (!res.ok) throw new ApiError("जानकारी नहीं खुल सकी", res.status);
+  if (!res.ok) throw new ApiError("Could not load details", res.status);
   return res.json() as Promise<T>;
 }
 
@@ -17,5 +17,5 @@ export function eventFieldErrors(error: unknown): FieldErrors {
   return Object.fromEntries(error.details
     .filter((item: { path?: string }) => item.path)
     .map(({ path, message }: { path: string; message: string }) =>
-      [path.split(".")[0], /[\u0900-\u097f]/.test(message) ? message : "यह जानकारी जाँचें"]));
+      [path.split(".")[0], message || "Check this field"]));
 }

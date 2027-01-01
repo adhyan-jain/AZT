@@ -8,7 +8,7 @@ export const pathPart = (value: string) => encodeURIComponent(decodeURIComponent
 
 export async function readSite<T>(path = ""): Promise<T> {
   const response = await fetchBackend(`/api/site${path}`, { cache: "no-store" });
-  if (!response.ok) throw new ApiError("सामग्री लोड नहीं हो सकी।", response.status);
+  if (!response.ok) throw new ApiError("Could not load content.", response.status);
   return (await response.json()).data;
 }
 

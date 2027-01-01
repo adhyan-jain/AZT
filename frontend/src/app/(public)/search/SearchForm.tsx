@@ -85,13 +85,13 @@ export default function SearchForm({ query, categories, communities, regions, pe
     <form action="/search" className="public-filter my-4 flex flex-col gap-3 border-y border-border-dark py-4" role="search">
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1 basis-56">
-          <Field label="शब्द">{(p) => <Input {...p} type="search" name="q" value={q} onChange={(event) => setQ(event.target.value)} maxLength={200} list={list} />}</Field>
+          <Field label="Keyword">{(p) => <Input {...p} type="search" name="q" value={q} onChange={(event) => setQ(event.target.value)} maxLength={200} list={list} />}</Field>
         </div>
-        <Button type="submit">खोजें</Button>
+        <Button type="submit">Search</Button>
         <datalist id={list}>{suggestions?.q === q && suggestions.titles.map((title) => <option key={title} value={title} />)}</datalist>
       </div>
-      <nav className="public-pills" aria-label="नतीजों का प्रकार">
-        {[["", "सभी"], ...Object.entries(kinds)].map(([type, label]) => {
+      <nav className="public-pills" aria-label="Result type">
+        {[["", "All"], ...Object.entries(kinds)].map(([type, label]) => {
           const params = new URLSearchParams({ ...query, q, type });
           params.delete("cursor");
           return <Link key={type} href={`/search?${params}`} aria-current={(query.type ?? "") === type ? "page" : undefined}
@@ -100,20 +100,20 @@ export default function SearchForm({ query, categories, communities, regions, pe
       </nav>
       <input type="hidden" name="type" value={query.type ?? ""} />
       <details open={Object.keys(query).some((k) => k !== "q" && k !== "cursor" && k !== "type")}>
-        <summary className="flex min-h-11 cursor-pointer items-center font-semibold">और फ़िल्टर</summary>
+        <summary className="flex min-h-11 cursor-pointer items-center font-semibold">More filters</summary>
         <div className="grid gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="साल">{(p) => <Input {...p} type="text" inputMode="numeric" pattern="[0-9]{4}" name="year" defaultValue={query.year} maxLength={4} />}</Field>
-          <Field label="महीना">{(p) => <Input {...p} type="month" name="month" defaultValue={query.month} />}</Field>
-          <Field label="कब से">{(p) => <Input {...p} type="date" name="from" defaultValue={query.from} />}</Field>
-          <Field label="कब तक">{(p) => <Input {...p} type="date" name="to" defaultValue={query.to} />}</Field>
-          <Pick name="sort" label="क्रम" value={query.sort} choices={[["", "सबसे मिलते-जुलते"], ["latest", "सबसे नए"]]} />
-          <NameFilter name="community" label="समाज" kind="COMMUNITY" value={query.community} options={communities} />
-          <NameFilter name="place" label="इलाका" kind="PLACE" value={query.place ?? query.region} options={regions} />
-          <NameFilter name="person" label="व्यक्ति" kind="PERSON" value={query.person} options={people} />
-          <NameFilter name="organisation" label="संस्था" kind="ORGANISATION" value={query.organisation} options={organisations} />
-          <Link href={`/search?${janakpuri}`} className={buttonClass("secondary", "self-end")}>जनकपुरी</Link>
-          <Link href="/subjects" className={buttonClass("secondary", "self-end")}>नामों की सूची</Link>
-          <Pick name="category" label="विषय" value={query.category} choices={choices("सभी विषय", categories)} />
+          <Field label="Year">{(p) => <Input {...p} type="text" inputMode="numeric" pattern="[0-9]{4}" name="year" defaultValue={query.year} maxLength={4} />}</Field>
+          <Field label="Month">{(p) => <Input {...p} type="month" name="month" defaultValue={query.month} />}</Field>
+          <Field label="From">{(p) => <Input {...p} type="date" name="from" defaultValue={query.from} />}</Field>
+          <Field label="To">{(p) => <Input {...p} type="date" name="to" defaultValue={query.to} />}</Field>
+          <Pick name="sort" label="Sort by" value={query.sort} choices={[["", "Most relevant"], ["latest", "Latest"]]} />
+          <NameFilter name="community" label="Community" kind="COMMUNITY" value={query.community} options={communities} />
+          <NameFilter name="place" label="Place" kind="PLACE" value={query.place ?? query.region} options={regions} />
+          <NameFilter name="person" label="Person" kind="PERSON" value={query.person} options={people} />
+          <NameFilter name="organisation" label="Organisation" kind="ORGANISATION" value={query.organisation} options={organisations} />
+          <Link href={`/search?${janakpuri}`} className={buttonClass("secondary", "self-end")}>Janakpuri</Link>
+          <Link href="/subjects" className={buttonClass("secondary", "self-end")}>Browse names</Link>
+          <Pick name="category" label="Topic" value={query.category} choices={choices("All topics", categories)} />
         </div>
       </details>
     </form>

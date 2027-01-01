@@ -25,7 +25,7 @@ export function PaperBand({ title, edition, editions, late, failed }: {
   return <section className="public-paper public-section" data-covers={!!fan.length}>
     <div className="page-wrap">
       <h2 className="public-section-title">{title}</h2>
-      <p>{edition ? `${late ? "नवीनतम उपलब्ध अंक · " : ""}${issueRange(edition)}` : failed ? "अंक की जानकारी अभी नहीं खुल सकी।" : "अभी कोई अंक उपलब्ध नहीं है।"}</p>
+      <p>{edition ? `${late ? "Latest available issue · " : ""}${issueRange(edition)}` : failed ? "Could not load issue details right now." : "No issue available yet."}</p>
       <div className="flex flex-wrap justify-center gap-3">
         {(edition || failed) && <Link className="public-button public-button-white"
           href={edition ? `/digital-paper/${edition.slug}` : issueLinks.current.href}>Read the Paper</Link>}
@@ -95,7 +95,7 @@ export function AboutBand({ page, entries = [], title, description, children }: 
 export function SendBand({ title }: { title: string }) {
   return <section className="public-send">
     <div className="page-wrap">
-      <div><h2>{title}</h2><p>अपने समाज या मोहल्ले की खबर साझा करें।</p></div>
+      <div><h2>{title}</h2><p>Share news from your community or neighbourhood.</p></div>
       <Link href="/submit" className="public-button public-button-white">Send News</Link>
     </div>
   </section>;

@@ -1,12 +1,12 @@
 import { formatDateTime } from "./issues.ts";
 
-export const eventKinds = { EVENT: "कार्यक्रम", COMPETITION: "प्रतियोगिता" };
+export const eventKinds = { EVENT: "Event", COMPETITION: "Competition" };
 export const eventStates = {
-  DRAFT: "ड्राफ़्ट", PUBLISHED: "प्रकाशित", POSTPONED: "स्थगित", CANCELLED: "रद्द", COMPLETED: "पूरा",
+  DRAFT: "Draft", PUBLISHED: "Published", POSTPONED: "Postponed", CANCELLED: "Cancelled", COMPLETED: "Completed",
 };
 export const entryStates = {
-  PENDING: "समीक्षा बाकी", ACCEPTED: "स्वीकृत", WAITLISTED: "प्रतीक्षा सूची", DECLINED: "अस्वीकृत",
-  ATTENDED: "उपस्थित", WITHDRAWN: "वापस लिया",
+  PENDING: "Under review", ACCEPTED: "Accepted", WAITLISTED: "Waitlisted", DECLINED: "Declined",
+  ATTENDED: "Attended", WITHDRAWN: "Withdrawn",
 };
 
 export type EventKind = keyof typeof eventKinds;
@@ -38,7 +38,7 @@ export type Receipt = {
 export type List<T> = { data: T[]; total: number; page: number; limit: number };
 export const eventHref = (slug: string) => `/events/${encodeURIComponent(slug)}`;
 const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" });
-const shortDate = new Intl.DateTimeFormat("hi-IN", { timeZone: "Asia/Kolkata", dateStyle: "long" });
+const shortDate = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "long" });
 export const localEventDate = (value: string) => date.format(new Date(value));
 export const showEventDate = (value: string, allDay = false) => allDay ? shortDate.format(new Date(value)) : formatDateTime(value, "long");
 
@@ -54,29 +54,29 @@ export function registrationAge(birth: string, startsAt: string) {
 
 export function validateRegistration(values: Record<string, string>, startsAt: string, bands: Band[], today: string): FieldErrors {
   const errors: FieldErrors = {};
-  if (!values.participantName?.trim()) errors.participantName = "नाम लिखें";
-  if (!values.locality?.trim()) errors.locality = "इलाका लिखें";
+  if (!values.participantName?.trim()) errors.participantName = "Enter name";
+  if (!values.locality?.trim()) errors.locality = "Enter locality";
   const phoneValid = (phone: string) => /^\+?[0-9]{7,15}$/.test(phone.replace(/[\s()-]/g, ""));
-  if (!values.phone?.trim() && !values.email?.trim()) errors.phone = "फ़ोन या ईमेल दें";
-  if (values.phone?.trim() && !phoneValid(values.phone)) errors.phone = "सही फ़ोन नंबर दें";
-  if (values.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) errors.email = "सही ईमेल दें";
+  if (!values.phone?.trim() && !values.email?.trim()) errors.phone = "Enter phone or email";
+  if (values.phone?.trim() && !phoneValid(values.phone)) errors.phone = "Enter a valid phone number";
+  if (values.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) errors.email = "Enter a valid email";
   const age = registrationAge(values.dateOfBirth ?? "", startsAt);
   if (bands.length) {
-    if (age === undefined || age < 0 || values.dateOfBirth > today) errors.dateOfBirth = "सही जन्म तारीख दें";
-    else if (!bands.some(({ minAge, maxAge }) => age >= minAge && age <= maxAge)) errors.dateOfBirth = "इस उम्र के लिए कोई वर्ग नहीं है";
-  } else if (values.isMinor !== "yes" && values.isMinor !== "no") errors.isMinor = "उम्र की पुष्टि करें";
+    if (age === undefined || age < 0 || values.dateOfBirth > today) errors.dateOfBirth = "Enter a valid date of birth";
+    else if (!bands.some(({ minAge, maxAge }) => age >= minAge && age <= maxAge)) errors.dateOfBirth = "No category for this age";
+  } else if (values.isMinor !== "yes" && values.isMinor !== "no") errors.isMinor = "Confirm age";
   const minor = bands.length ? age !== undefined && age >= 0 && age < 18 : values.isMinor === "yes";
   if (minor) {
-    if (!values.guardianName?.trim()) errors.guardianName = "अभिभावक का नाम दें";
-    if (!values.guardianPhone || !phoneValid(values.guardianPhone)) errors.guardianPhone = "अभिभावक का सही फ़ोन दें";
-    if (values.guardianConsent !== "on") errors.guardianConsent = "अभिभावक की सहमति दें";
+    if (!values.guardianName?.trim()) errors.guardianName = "Enter parent or guardian name";
+    if (!values.guardianPhone || !phoneValid(values.guardianPhone)) errors.guardianPhone = "Enter a valid guardian phone number";
+    if (values.guardianConsent !== "on") errors.guardianConsent = "Confirm guardian consent";
   }
   return errors;
 }
 
 export function validateCredentials(reference: string, code: string): FieldErrors {
   const errors: FieldErrors = {};
-  if (!/^AZT-E[23456789A-HJ-NP-Z]{8}$/i.test(reference.trim())) errors.reference = "सही पंजीकरण संदर्भ दें";
-  if (!/^[A-Za-z0-9_-]{43}$/.test(code.trim())) errors.code = "पूरा निजी कोड दें";
+  if (!/^AZT-E[23456789A-HJ-NP-Z]{8}$/i.test(reference.trim())) errors.reference = "Enter a valid registration reference";
+  if (!/^[A-Za-z0-9_-]{43}$/.test(code.trim())) errors.code = "Enter the full private code";
   return errors;
 }

@@ -30,6 +30,6 @@ export default async function AchievementsPage() {
           </li>)}
         </ol>
       </section>)}
-    </div> : <ContentState failed={entries === null} text="अभी कोई उपलब्धि प्रकाशित नहीं हुई है।" />}
+    </div> : <ContentState failed={entries === null} text="No achievements published yet." />}
   </ContentPage>;
 }

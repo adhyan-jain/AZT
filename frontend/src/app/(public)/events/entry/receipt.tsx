@@ -27,9 +27,9 @@ export default function EntryClient() {
       const { data: updated } = await api.post<{ data: Receipt }>(`/api/entries/${action}`, data);
       setReceipt(updated);
       setConfirm(false);
-      setMessage(action === "lookup" ? "पंजीकरण मिल गया" : action === "withdraw" ? "पंजीकरण वापस लिया गया" : "सहमति सहेजी गई");
+      setMessage(action === "lookup" ? "Registration found" : action === "withdraw" ? "Registration withdrawn" : "Consent saved");
     } catch (err) {
-      setError(errorMessage(err, "जानकारी नहीं खुल सकी। फिर कोशिश करें।"));
+      setError(errorMessage(err, "Could not load details. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -52,20 +52,20 @@ export default function EntryClient() {
       {!receipt ? (
         <form onSubmit={lookup} noValidate className="grid gap-4">
           <Honeypot />
-          <Field label="पंजीकरण संदर्भ" error={errors.reference}>
+          <Field label="Registration reference" error={errors.reference}>
             {(p) => <Input {...p} name="reference" autoCapitalize="characters" autoComplete="off" required maxLength={80}
               value={credentials.reference} onChange={(e) => setCredentials({ ...credentials, reference: e.target.value })} />}
           </Field>
-          <Field label="निजी कोड" error={errors.code}>
+          <Field label="Private code" error={errors.code}>
             {(p) => <Input {...p} name="code" type="password" required maxLength={100} autoComplete="off"
               value={credentials.code} onChange={(e) => setCredentials({ ...credentials, code: e.target.value })} />}
           </Field>
-          <Button type="submit" busy={busy} className="justify-self-start">पंजीकरण देखें</Button>
+          <Button type="submit" busy={busy} className="justify-self-start">View registration</Button>
         </form>
       ) : (
         <div className="space-y-4">
           <TextLink href={eventHref(receipt.event.slug)}>{receipt.event.title}</TextLink>
-          <p>स्थिति <strong>{entryStates[receipt.state]}</strong></p>
+          <p>Status <strong>{entryStates[receipt.state]}</strong></p>
           {receipt.state !== "WITHDRAWN" && (
             <form className="space-y-3" onSubmit={(e) => {
               e.preventDefault();
@@ -75,27 +75,27 @@ export default function EntryClient() {
               });
             }}>
               <fieldset className="border border-border p-3">
-                <legend className="px-1 font-semibold">प्रकाशन की सहमति</legend>
+                <legend className="px-1 font-semibold">Publication consent</legend>
                 <EventCheck name="result" defaultChecked={receipt.publishResultConsent}>{resultConsentLabel}</EventCheck>
                 <EventCheck name="photo" defaultChecked={receipt.publishPhotoConsent}>{photoConsentLabel}</EventCheck>
               </fieldset>
-              <Button type="submit" busy={busy}>सहमति सहेजें</Button>
+              <Button type="submit" busy={busy}>Save consent</Button>
             </form>
           )}
           <div className="flex flex-wrap gap-2">
-            {receipt.canWithdraw && !confirm && <Button variant="danger" disabled={busy} onClick={() => setConfirm(true)}>पंजीकरण वापस लें</Button>}
+            {receipt.canWithdraw && !confirm && <Button variant="danger" disabled={busy} onClick={() => setConfirm(true)}>Withdraw registration</Button>}
             {confirm && (
               <div className="w-full space-y-2">
-                <p>पंजीकरण और प्रकाशन की सहमति वापस लें?</p>
+                <p>Withdraw registration and publication consent?</p>
                 <div className="flex gap-2">
-                  <Button variant="danger" busy={busy} onClick={() => send("withdraw", credentials)}>हाँ, वापस लें</Button>
-                  <Button variant="secondary" disabled={busy} onClick={() => setConfirm(false)}>रहने दें</Button>
+                  <Button variant="danger" busy={busy} onClick={() => send("withdraw", credentials)}>Yes, withdraw</Button>
+                  <Button variant="secondary" disabled={busy} onClick={() => setConfirm(false)}>Keep it</Button>
                 </div>
               </div>
             )}
             <Button variant="secondary" disabled={busy} onClick={() => {
               setReceipt(undefined); setCredentials({ reference: "", code: "", website: "" }); setMessage(""); setError("");
-            }}>दूसरा पंजीकरण देखें</Button>
+            }}>View another registration</Button>
           </div>
         </div>
       )}

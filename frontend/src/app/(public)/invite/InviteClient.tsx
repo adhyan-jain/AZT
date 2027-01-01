@@ -54,13 +54,13 @@ export default function InviteClient({ next }: { next: string | null }) {
   }, [attempt]);
 
   if (state.kind === "loading") return <LoadingState />;
-  if (state.kind === "error") return <LoadError message="निमंत्रण नहीं खुला।" onRetry={() => {
+  if (state.kind === "error") return <LoadError message="Could not open invitation." onRetry={() => {
     setState({ kind: "loading" });
     setAttempt((count) => count + 1);
   }} />;
   if (state.kind !== "ready") return (
-    <EmptyState title="निमंत्रण नहीं मिला" text="नया लिंक भेजने के लिए निमंत्रण देने वाले से कहें।">
-      <Button asChild><Link href="/login">लॉगिन करें</Link></Button>
+    <EmptyState title="Invitation not found" text="Ask the person who invited you to send a new link.">
+      <Button asChild><Link href="/login">Log in</Link></Button>
     </EmptyState>
   );
 
@@ -70,8 +70,8 @@ export default function InviteClient({ next }: { next: string | null }) {
     event.preventDefault();
     if (busy || !token.current) return;
     const message = invitation.hasAccount
-      ? (!password ? "खाते का पासवर्ड लिखें।" : "")
-      : (password.length < 12 ? "कम से कम 12 अक्षर का पासवर्ड रखें।" : "");
+      ? (!password ? "Enter your account password." : "")
+      : (password.length < 12 ? "Choose a password of at least 12 characters." : "");
     setPasswordError(message);
     setError("");
     if (message) return void focusFirstInvalid();
@@ -91,7 +91,7 @@ export default function InviteClient({ next }: { next: string | null }) {
         token.current = "";
         setPassword("");
         setState({ kind: "missing" });
-      } else setError(errorMessage(err, "निमंत्रण स्वीकार नहीं हुआ। फिर कोशिश करें।"));
+      } else setError(errorMessage(err, "Could not accept invitation. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -99,21 +99,21 @@ export default function InviteClient({ next }: { next: string | null }) {
 
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-4">
-      <p className="break-all">ईमेल <strong>{invitation.email}</strong></p>
-      <p>भूमिका <strong>{invitation.roleLabelHi}</strong></p>
-      <p>अंतिम समय {formatDateTime(invitation.expiresAt)}</p>
+      <p className="break-all">Email <strong>{invitation.email}</strong></p>
+      <p>Role <strong>{invitation.roleLabelHi}</strong></p>
+      <p>Expires {formatDateTime(invitation.expiresAt)}</p>
       {error && <Notice tone="error">{error}</Notice>}
       {!invitation.hasAccount && (
-        <Field label="नाम (वैकल्पिक)">
+        <Field label="Name (optional)">
           {(props) => <Input {...props} autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} />}
         </Field>
       )}
-      <Field label={invitation.hasAccount ? "खाते का पासवर्ड" : "नया पासवर्ड"} error={passwordError}>
+      <Field label={invitation.hasAccount ? "Account password" : "New password"} error={passwordError}>
         {(props) => <Input {...props} required type="password"
           autoComplete={invitation.hasAccount ? "current-password" : "new-password"}
           value={password} onChange={(event) => setPassword(event.target.value)} />}
       </Field>
-      <Button type="submit" busy={busy}>निमंत्रण स्वीकार करें</Button>
+      <Button type="submit" busy={busy}>Accept invitation</Button>
     </form>
   );
 }

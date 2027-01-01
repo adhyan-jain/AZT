@@ -22,7 +22,7 @@ interface DirectoryRelease {
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Directory",
-  description: "ऑल जोन टाइम्स की प्रकाशित निर्देशिकाएँ।",
+  description: "Published directories from ऑल जोन टाइम्स.",
   alternates: { canonical: "/directory" },
 };
 
@@ -39,17 +39,17 @@ export default async function DirectoryPage({ searchParams }: { searchParams: Pr
     <div className="page-wrap public-page">
       <h1>Directory</h1>
       <AboutTabs active="/directory" />
-      <Link className={buttonClass("secondary", "mb-4")} href="/contact?kind=listing">निर्देशिका में बदलाव भेजें</Link>
-      <nav aria-label="निर्देशिका" className="public-pills">
+      <Link className={buttonClass("secondary", "mb-4")} href="/contact?kind=listing">Suggest a directory update</Link>
+      <nav aria-label="Directory" className="public-pills">
         <Link aria-current={!listings ? "page" : undefined} href="/directory" className={buttonClass(listings ? "secondary" : "primary")}>Printed Directories</Link>
         <Link aria-current={listings ? "page" : undefined} href="/directory?tab=listings" className={buttonClass(listings ? "primary" : "secondary")}>Directory Listings</Link>
       </nav>
       {listings ? <Suspense fallback={<LoadingState />}><Listings q={typeof query.q === "string" ? query.q.slice(0, 150) : ""} page={Math.min(1000, Math.max(1, Number.parseInt(query.page ?? "", 10) || 1))} /></Suspense> : !releases ? (
-        <LoadError message="निर्देशिका लोड नहीं हो सकी।" />
+        <LoadError message="Could not load directories." />
       ) : releases.length === 0 ? (
-        <EmptyState title="अभी कोई निर्देशिका प्रकाशित नहीं हुई है">
+        <EmptyState title="No directories published yet">
           <Link href="/" className={buttonClass()}>
-            मुखपृष्ठ पर जाएँ
+            Go to Home
           </Link>
         </EmptyState>
       ) : (
@@ -62,7 +62,7 @@ export default async function DirectoryPage({ searchParams }: { searchParams: Pr
                 {r.description && <p className="text-charcoal-light"><Highlight text={r.description} terms={terms} /></p>}
               </div>
               <a href={getPdfUrl(r.pdfUrl)} target="_blank" rel="noreferrer" className={buttonClass("secondary")}>
-                निर्देशिका खोलें
+                Open directory
               </a>
             </li>
           ))}

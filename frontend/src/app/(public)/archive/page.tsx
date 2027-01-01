@@ -30,7 +30,7 @@ export default async function ArchivePage({ searchParams }: { searchParams: Prom
   return <div className="page-wrap public-page space-y-4">
     <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Old Issues" }]} />
     <h1 className="font-heading text-headline-lead">Old Issues</h1>
-    <nav className="public-pills" aria-label="अंक देखने का तरीका">
+    <nav className="public-pills" aria-label="View issues as">
       <Link className={buttonClass(list ? "secondary" : "primary")} aria-current={!list ? "page" : undefined}
         href={`/archive?${new URLSearchParams({ ...filters, view: "grid" })}`}>Covers</Link>
       <Link className={buttonClass(list ? "primary" : "secondary")} aria-current={list ? "page" : undefined}
@@ -39,35 +39,35 @@ export default async function ArchivePage({ searchParams }: { searchParams: Prom
     <form action="/archive" className="public-filter max-w-3xl">
       <input type="hidden" name="view" value={list ? "list" : "grid"} />
       <details open={["year", "month", "from", "to", "type"].some((key) => Object.hasOwn(filters, key))}>
-        <summary className="flex min-h-11 cursor-pointer items-center font-semibold">और फ़िल्टर</summary>
+        <summary className="flex min-h-11 cursor-pointer items-center font-semibold">More filters</summary>
         <div className="grid gap-3 py-2 sm:grid-cols-2 lg:grid-cols-3">
-          <label>साल<select name="year" className={controlClass} defaultValue={filters.year}>
-            <option value="">सभी साल</option>{years.map((year) => <option key={year}>{year}</option>)}
+          <label>Year<select name="year" className={controlClass} defaultValue={filters.year}>
+            <option value="">All years</option>{years.map((year) => <option key={year}>{year}</option>)}
           </select></label>
-          <label>महीना<select name="month" className={controlClass} defaultValue={filters.month}>
-            <option value="">सभी महीने</option>{months.map((month, i) => <option key={month} value={String(i + 1).padStart(2, "0")}>{month}</option>)}
+          <label>Month<select name="month" className={controlClass} defaultValue={filters.month}>
+            <option value="">All months</option>{months.map((month, i) => <option key={month} value={String(i + 1).padStart(2, "0")}>{month}</option>)}
           </select></label>
-          <label>अंक का प्रकार<select name="type" className={controlClass} defaultValue={filters.type}>
-            <option value="">सभी अंक</option><option value="regular">मासिक अंक</option><option value="special">विशेष अंक</option>
+          <label>Issue type<select name="type" className={controlClass} defaultValue={filters.type}>
+            <option value="">All issues</option><option value="regular">Monthly issue</option><option value="special">Special issue</option>
           </select></label>
-          <label>कब से<input className={controlClass} type="date" name="from" defaultValue={filters.from} /></label>
-          <label>कब तक<input className={controlClass} type="date" name="to" defaultValue={filters.to} aria-invalid={invalidRange || undefined} aria-describedby={invalidRange ? "archive-range-error" : undefined} /></label>
-          <button className={buttonClass("primary", "self-end")} type="submit">अंक दिखाएँ</button>
+          <label>From<input className={controlClass} type="date" name="from" defaultValue={filters.from} /></label>
+          <label>To<input className={controlClass} type="date" name="to" defaultValue={filters.to} aria-invalid={invalidRange || undefined} aria-describedby={invalidRange ? "archive-range-error" : undefined} /></label>
+          <button className={buttonClass("primary", "self-end")} type="submit">Show issues</button>
         </div>
-        {invalidRange && <p id="archive-range-error" role="alert" className="text-newspaper-red">आखिरी तारीख पहली तारीख के बाद रखें।</p>}
+        {invalidRange && <p id="archive-range-error" role="alert" className="text-newspaper-red">Choose an end date after the start date.</p>}
       </details>
     </form>
-    {!editions ? <LoadError message="अंकों की सूची नहीं खुली।" /> : invalidRange ? null : !filtered.length ? (
-      <EmptyState title="कोई अंक नहीं मिला">
+    {!editions ? <LoadError message="Could not load the list of issues." /> : invalidRange ? null : !filtered.length ? (
+      <EmptyState title="No issues found">
         <Link href={editions.length ? "/archive" : issueLinks.current.href} className={buttonClass("secondary")}>
-          {editions.length ? "सभी अंक देखें" : issueLinks.current.label}
+          {editions.length ? "View all issues" : issueLinks.current.label}
         </Link>
       </EmptyState>
     ) : <ul className={list ? "divide-y divide-border" : "public-issue-grid"}>
       {filtered.map((edition) => <li key={edition.id} className={list ? "py-2" : undefined}>
         {list ? <Link className={buttonClass("link")} href={`/digital-paper/${encodeURIComponent(edition.slug)}`}>
           {edition.title}{edition.startDate ? ` · ${formatDate(edition.startDate)}` : ""}
-        </Link> : <IssueCover edition={edition} badge={edition.id === newest ? "नवीनतम" : undefined} caption />}
+        </Link> : <IssueCover edition={edition} badge={edition.id === newest ? "Latest" : undefined} caption />}
       </li>)}
     </ul>}
   </div>;

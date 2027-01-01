@@ -6,10 +6,10 @@ const chips: Record<RevisionState, [Status, string?]> = {
   IN_REVIEW: ["review"],
   CHANGES_REQUESTED: ["returned"],
   APPROVED: ["approved"],
-  REJECTED: ["returned", "अस्वीकृत"],
+  REJECTED: ["returned", "Rejected"],
   SCHEDULED: ["scheduled"],
   RELEASED: ["published"],
-  SUPERSEDED: ["draft", "पुरानी प्रति"],
+  SUPERSEDED: ["draft", "Old copy"],
 };
 
 export const stateChip = (state?: RevisionState) => chips[state ?? "DRAFT"] ?? chips.DRAFT;

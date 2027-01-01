@@ -34,11 +34,11 @@ function PageEntry({ page, count, go }: { page: number; count: number | null; go
     const next = Math.trunc(Number(value));
     if (next > 0) go(next);
   }}>
-    <label className="flex items-center gap-2">पन्ना
+    <label className="flex items-center gap-2">Page
       <input name="page" type="number" inputMode="numeric" min={1} max={count ?? undefined} required value={value}
         className="min-h-11 w-20 rounded-control border border-control bg-paper px-2 text-charcoal" onChange={(event) => setValue(event.target.value)} />
     </label>
-    <button type="submit" className="min-h-11 min-w-11 rounded-control px-2 underline">जाएँ</button>
+    <button type="submit" className="min-h-11 min-w-11 rounded-control px-2 underline">Go</button>
   </form>;
 }
 
@@ -115,7 +115,7 @@ function Viewer({ edition, stories }: { edition: Edition; stories: PageStory[] }
       else if (navigator.clipboard) {
         await navigator.clipboard.writeText(url);
         track({ metric: "share_click", target: "issue", id: issueId, channel: "copy" });
-        setMessage("पन्ने का लिंक कॉपी हो गया।");
+        setMessage("Page link copied.");
       } else setMessage(url);
     } catch (err) {
       if (!(err instanceof DOMException && err.name === "AbortError")) setMessage(url);
@@ -126,18 +126,18 @@ function Viewer({ edition, stories }: { edition: Edition; stories: PageStory[] }
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else if (reader.current?.requestFullscreen) await reader.current.requestFullscreen();
-      else setMessage("इस ब्राउज़र में पूरी स्क्रीन उपलब्ध नहीं है।");
+      else setMessage("Fullscreen is not available in this browser.");
     } catch {
-      setMessage("पूरी स्क्रीन नहीं खुली।");
+      setMessage("Could not open fullscreen.");
     }
   }
 
   const storyHref = (slug: string) => resultHref(`/articles/${encodeURIComponent(slug)}?${new URLSearchParams({ paper: href })}`, terms);
-  const aside = <section aria-label={`पन्ना ${printLabel ?? page} की खबरें`} className="public-paper-stories w-full bg-paper p-4 text-charcoal">
+  const aside = <section aria-label={`Stories on page ${printLabel ?? page}`} className="public-paper-stories w-full bg-paper p-4 text-charcoal">
     <h2 className="border-b border-border pb-1 text-headline-list font-bold" lang="en">Stories on Page {printLabel ?? page}</h2>
     {onPage.length ? <ol className="divide-y divide-border">{onPage.map((story) => <li key={story.id}>
       <Link href={storyHref(story.slug)} className="flex min-h-11 items-center py-2 font-heading underline-offset-4 hover:underline">{story.title}</Link>
-    </li>)}</ol> : <p className="py-2 text-muted">इस पन्ने की कोई खबर अलग से उपलब्ध नहीं है।</p>}
+    </li>)}</ol> : <p className="py-2 text-muted">No separate story is available for this page.</p>}
   </section>;
 
   return <div ref={reader} className="page-wrap public-page public-reader">
@@ -147,12 +147,12 @@ function Viewer({ edition, stories }: { edition: Edition; stories: PageStory[] }
     </Link>
     <h1><Highlight text={issueRange(edition)} terms={terms} /></h1>
     <div className="public-reader-controls">
-      <Button className="public-button" disabled={page <= 1} onClick={() => go(page - 1)} aria-label="पिछला पन्ना"><ChevronLeft aria-hidden /></Button>
-      <span role="status" className="text-center font-bold tabular-nums">पन्ना {printLabel ?? page}{numPages ? ` / ${numPages}` : ""}</span>
-      <Button className="public-button" disabled={!numPages || page >= numPages} onClick={() => go(page + 1)} aria-label="अगला पन्ना"><ChevronRight aria-hidden /></Button>
-      <Button className="public-button public-reader-zoom" variant="secondary" onClick={() => setZoom(zoom > 1 ? 1 : 1.5)}>{zoom > 1 ? "छोटा करें" : "बड़ा करें"}</Button>
+      <Button className="public-button" disabled={page <= 1} onClick={() => go(page - 1)} aria-label="Previous page"><ChevronLeft aria-hidden /></Button>
+      <span role="status" className="text-center font-bold tabular-nums">Page {printLabel ?? page}{numPages ? ` / ${numPages}` : ""}</span>
+      <Button className="public-button" disabled={!numPages || page >= numPages} onClick={() => go(page + 1)} aria-label="Next page"><ChevronRight aria-hidden /></Button>
+      <Button className="public-button public-reader-zoom" variant="secondary" onClick={() => setZoom(zoom > 1 ? 1 : 1.5)}>{zoom > 1 ? "Zoom out" : "Zoom in"}</Button>
       <a href={fileUrl} onClick={() => track({ metric: "download", issueId })} target="_blank" rel="noreferrer"
-        className="public-button public-button-outline public-reader-download"><Download aria-hidden size={18} /> PDF डाउनलोड करें</a>
+        className="public-button public-button-outline public-reader-download"><Download aria-hidden size={18} /> Download PDF</a>
     </div>
     {message && <p role="status" className="break-all px-3">{message}</p>}
     {!!terms.length && mode !== "text" && <section className="space-y-1 border-b border-border px-3 py-2">
@@ -161,29 +161,29 @@ function Viewer({ edition, stories }: { edition: Edition; stories: PageStory[] }
     </section>}
     <IssueSearch slug={edition.slug} legacy={!!edition.pdfUrl} readerHref={href} onPage={(next, found) => { go(next); setTerms(found); setMode("text"); }} />
     <details className="border-b border-border px-3">
-      <summary className="flex min-h-11 cursor-pointer items-center">पढ़ने के विकल्प</summary>
+      <summary className="flex min-h-11 cursor-pointer items-center">Reading options</summary>
       <div className="flex flex-wrap items-center gap-2 pb-2">
         <PageEntry key={page} page={page} count={numPages} go={go} />
-        <button type="button" className={icon} onClick={() => void fullscreen()} aria-label={screen ? "पूरी स्क्रीन बंद करें" : "पूरी स्क्रीन"}><Maximize aria-hidden /></button>
-        <button type="button" className={icon} onClick={() => void share()} aria-label="पन्ना साझा करें"><Share2 aria-hidden /></button>
-        <button type="button" className={icon} disabled={zoom <= 0.5} onClick={() => setZoom(clampZoom(zoom - 0.25))} aria-label="छोटा करें"><Minus aria-hidden /></button>
+        <button type="button" className={icon} onClick={() => void fullscreen()} aria-label={screen ? "Exit fullscreen" : "Fullscreen"}><Maximize aria-hidden /></button>
+        <button type="button" className={icon} onClick={() => void share()} aria-label="Share page"><Share2 aria-hidden /></button>
+        <button type="button" className={icon} disabled={zoom <= 0.5} onClick={() => setZoom(clampZoom(zoom - 0.25))} aria-label="Zoom out"><Minus aria-hidden /></button>
         <span className="tabular-nums">{Math.round(zoom * 100)}%</span>
-        <button type="button" className={icon} disabled={zoom >= 3} onClick={() => setZoom(clampZoom(zoom + 0.25))} aria-label="बड़ा करें"><Plus aria-hidden /></button>
-        <Button variant={fit ? "primary" : "secondary"} aria-pressed={fit} onClick={() => { setFit(!fit); setZoom(1); }}>पूरी चौड़ाई</Button>
-        <Button variant="secondary" onClick={() => setRotation((angle) => (angle + 90) % 360)}>पन्ना घुमाएँ</Button>
-        <Button className="hidden lg:inline-flex" variant={spread ? "primary" : "secondary"} aria-pressed={spread} onClick={() => setSpread(!spread)}>दो पन्ने</Button>
-        <Button variant={animate ? "primary" : "secondary"} aria-pressed={animate} onClick={() => setAnimate(!animate)}>पन्ना पलटने का असर</Button>
-        <Button variant={mode === "image" ? "primary" : "secondary"} aria-pressed={mode === "image"} onClick={() => setMode("image")}>पन्ने की तस्वीर</Button>
-        <Button variant={mode === "low" ? "primary" : "secondary"} aria-pressed={mode === "low"} onClick={() => setMode("low")}>कम डेटा</Button>
-        <Button variant={mode === "text" ? "primary" : "secondary"} aria-pressed={mode === "text"} onClick={() => setMode("text")}>पाठ पढ़ें</Button>
+        <button type="button" className={icon} disabled={zoom >= 3} onClick={() => setZoom(clampZoom(zoom + 0.25))} aria-label="Zoom in"><Plus aria-hidden /></button>
+        <Button variant={fit ? "primary" : "secondary"} aria-pressed={fit} onClick={() => { setFit(!fit); setZoom(1); }}>Fit width</Button>
+        <Button variant="secondary" onClick={() => setRotation((angle) => (angle + 90) % 360)}>Rotate page</Button>
+        <Button className="hidden lg:inline-flex" variant={spread ? "primary" : "secondary"} aria-pressed={spread} onClick={() => setSpread(!spread)}>Two pages</Button>
+        <Button variant={animate ? "primary" : "secondary"} aria-pressed={animate} onClick={() => setAnimate(!animate)}>Page turn effect</Button>
+        <Button variant={mode === "image" ? "primary" : "secondary"} aria-pressed={mode === "image"} onClick={() => setMode("image")}>Page image</Button>
+        <Button variant={mode === "low" ? "primary" : "secondary"} aria-pressed={mode === "low"} onClick={() => setMode("low")}>Low data</Button>
+        <Button variant={mode === "text" ? "primary" : "secondary"} aria-pressed={mode === "text"} onClick={() => setMode("text")}>Read text</Button>
       </div>
     </details>
 
     {mode === "text" || mode === "low" && edition.pdfUrl ? <ReaderText key={page} slug={edition.slug} page={page} terms={terms} stories={aside} onPageReady={pageReady} /> : error ? (
       <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-        <p className="font-heading text-section">यह पन्ना नहीं खुला</p>
-        <Button onClick={() => { setError(false); setAttempt((n) => n + 1); }}>फिर कोशिश करें</Button>
-        <Button variant="secondary" onClick={() => setMode("text")}>पाठ पढ़ें</Button>
+        <p className="font-heading text-section">Could not open this page</p>
+        <Button onClick={() => { setError(false); setAttempt((n) => n + 1); }}>Try again</Button>
+        <Button variant="secondary" onClick={() => setMode("text")}>Read text</Button>
       </div>
     ) : <Pages key={attempt} fileUrl={fileUrl} slug={edition.slug} count={pageCount(edition)} pageNumber={page}
       zoom={zoom} rotation={rotation} fit={fit} spread={spread} animate={animate} low={mode === "low"} gesture={gesture}

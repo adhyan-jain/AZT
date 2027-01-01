@@ -38,7 +38,7 @@ export function ReadingProgress() {
       window.removeEventListener("resize", schedule);
     };
   }, []);
-  return <div className="public-read-progress" role="progressbar" aria-label="पढ़ने की प्रगति" aria-valuenow={0}>
+  return <div className="public-read-progress" role="progressbar" aria-label="Reading progress" aria-valuenow={0}>
     <span ref={fill} />
   </div>;
 }

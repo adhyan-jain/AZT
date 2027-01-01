@@ -20,7 +20,7 @@ export function EventList({ events }: { events: EventListItem[] }) {
   );
 }
 
-const eventCalendar = new Intl.DateTimeFormat("hi-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+const eventCalendar = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
 
 export function CalendarEventList({ events }: { events: EventListItem[] }) {
   return <ul className="public-events">

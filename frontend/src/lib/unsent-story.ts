@@ -6,9 +6,9 @@ const prefix = "azt-unsent-story:";
 const key = (user: number, story: string) => `${prefix}${user}:${story}`;
 const stripContact = (value: string) => value
   .replace(/[\u00ad\u200b\u2060\ufeff]/gu, "")
-  .replace(/(?:\b(?:https?:\/\/|(?:mailto|tel):)|\/api\/)[^\s<>"']+/giu, "[लिंक]")
-  .replace(/[\p{L}\p{M}\p{N}._%+-]+[@＠][\p{L}\p{M}\p{N}.-]+\.[\p{L}\p{M}]{2,}/gu, "[ईमेल]")
-  .replace(/(?<!\p{Nd})(?:[+＋]?\p{Nd}[\s().-]*){6,}\p{Nd}(?!\p{Nd})/gu, "[नंबर]");
+  .replace(/(?:\b(?:https?:\/\/|(?:mailto|tel):)|\/api\/)[^\s<>"']+/giu, "[link]")
+  .replace(/[\p{L}\p{M}\p{N}._%+-]+[@＠][\p{L}\p{M}\p{N}.-]+\.[\p{L}\p{M}]{2,}/gu, "[email]")
+  .replace(/(?<!\p{Nd})(?:[+＋]?\p{Nd}[\s().-]*){6,}\p{Nd}(?!\p{Nd})/gu, "[number]");
 
 export function safeStoryCopy(copy: Copy): Copy {
   const formatted = sanitizeHtml(copy.content, {

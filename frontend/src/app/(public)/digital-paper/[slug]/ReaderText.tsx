@@ -20,11 +20,11 @@ export default function ReaderText({ slug, page, terms, stories, onPageReady }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, page, retry]);
   return <div className="flex min-h-0 flex-1 flex-col overflow-auto bg-paper text-charcoal lg:flex-row">
-    <section className="flex-1 p-4" aria-label="पन्ने का पाठ">
-      {!text ? <LoadingState /> : text === "missing" ? <EmptyState title="इस पन्ने का पाठ अभी उपलब्ध नहीं है" /> : text === "failed" ?
-        <LoadError message="पन्ने का पाठ नहीं खुला।" onRetry={() => { setText(undefined); setRetry((n) => n + 1); }} /> :
+    <section className="flex-1 p-4" aria-label="Page text">
+      {!text ? <LoadingState /> : text === "missing" ? <EmptyState title="Text for this page is not available yet" /> : text === "failed" ?
+        <LoadError message="Could not load page text." onRetry={() => { setText(undefined); setRetry((n) => n + 1); }} /> :
         <div className="mx-auto max-w-prose">
-          <h2 className="mb-3 font-heading text-headline-story">पन्ना {text.printLabel ?? page}</h2>
+          <h2 className="mb-3 font-heading text-headline-story">Page {text.printLabel ?? page}</h2>
           <p className="whitespace-pre-wrap break-words"><Highlight text={text.text} terms={terms} /></p>
         </div>}
     </section>

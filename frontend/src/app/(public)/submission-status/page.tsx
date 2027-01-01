@@ -5,7 +5,7 @@ export const metadata = { title: "Message Status", robots: { index: false } };
 
 export default function SubmissionStatusPage() {
   return <div className="mx-auto max-w-[44rem] px-4 py-7">
-    <FormHeading title="Message Status" intro="भेजते समय मिली संदर्भ संख्या और निजी कोड लिखें।" />
+    <FormHeading title="Message Status" intro="Enter the reference number and private code you received when submitting." />
     <Status />
   </div>;
 }

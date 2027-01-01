@@ -44,8 +44,8 @@ export function GalleryCards({ galleries, masonry = false }: { galleries: Galler
   </ul>;
 }
 
-export function ContentState({ failed, empty = "यहाँ अभी कुछ प्रकाशित नहीं है", text }: { failed?: boolean; empty?: string; text?: string }) {
-  return failed ? <LoadError message="सामग्री अभी नहीं खुल सकी।" /> : <EmptyState title={empty} text={text} />;
+export function ContentState({ failed, empty = "Nothing published here yet", text }: { failed?: boolean; empty?: string; text?: string }) {
+  return failed ? <LoadError message="Could not load content right now." /> : <EmptyState title={empty} text={text} />;
 }
 
 export function CounterpartTabs({ items, active }: { items: [string, string][]; active: string }) {

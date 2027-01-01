@@ -29,10 +29,10 @@ export default async function ListingPage({ params, searchParams }: {
   } catch (error) {
     unstable_rethrow(error);
     if (errorStatus(error) === 404) notFound();
-    return <div className="page-wrap public-page"><LoadError message="नाम की जानकारी नहीं खुली।" /></div>;
+    return <div className="page-wrap public-page"><LoadError message="Could not load this listing." /></div>;
   }
   return <div className="page-wrap public-page space-y-4">
-    <Link href="/directory?tab=listings" className={buttonClass("secondary")}>निर्देशिका में लौटें</Link>
+    <Link href="/directory?tab=listings" className={buttonClass("secondary")}>Back to directory</Link>
     <h1 className="font-heading text-headline-lead"><Highlight text={item.fields.NAME ?? ""} terms={terms} /></h1>
     <p>{listingKinds[item.kind]}</p>
     {/* eslint-disable-next-line @next/next/no-img-element -- API checks current consent and image rights */}
@@ -43,11 +43,11 @@ export default async function ListingPage({ params, searchParams }: {
         return value && <div key={key}>
           <dt className="font-semibold">{listingFields[key]}</dt>
           <dd className="whitespace-pre-wrap break-words">
-            {key === "WEBSITE" ? <a href={value} rel="noreferrer" className={buttonClass("link")}>वेबसाइट खोलें</a> : <Highlight text={value} terms={terms} />}
+            {key === "WEBSITE" ? <a href={value} rel="noreferrer" className={buttonClass("link")}>Open website</a> : <Highlight text={value} terms={terms} />}
           </dd>
         </div>;
       })}
     </dl>
-    <Link href={`/contact?kind=listing&reference=${encodeURIComponent(item.slug)}`} className={buttonClass("secondary")}>इस नाम में बदलाव भेजें</Link>
+    <Link href={`/contact?kind=listing&reference=${encodeURIComponent(item.slug)}`} className={buttonClass("secondary")}>Suggest an update to this listing</Link>
   </div>;
 }

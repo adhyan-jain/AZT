@@ -7,12 +7,12 @@ import { Field, Input, controlClass } from "@/components/ui/fields";
 import { formatDate } from "@/lib/issues";
 
 export const presetLabels = {
-  all: "सभी",
-  lastMonth: "पिछला 1 महीना",
-  last2Months: "पिछले 2 महीने",
-  last3Months: "पिछले 3 महीने",
-  lastYear: "पिछला 1 साल",
-  custom: "तारीख चुनें",
+  all: "All",
+  lastMonth: "Last 1 month",
+  last2Months: "Last 2 months",
+  last3Months: "Last 3 months",
+  lastYear: "Last 1 year",
+  custom: "Custom dates",
 };
 
 export type NewsDatePreset = keyof typeof presetLabels;
@@ -51,9 +51,9 @@ export default function NewsFiltersModal({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent title="खबरें छाँटें">
+      <DialogContent title="Filter stories">
         <div className="flex flex-col gap-5">
-          <div role="group" aria-label="समय" className="flex flex-wrap gap-2">
+          <div role="group" aria-label="Time period" className="flex flex-wrap gap-2">
             {(Object.keys(presetLabels) as NewsDatePreset[]).map((value) => (
               <FilterChip key={value} selected={filters.datePreset === value} onClick={() => update({ datePreset: value, month: null, year: null })}>
                 {presetLabels[value]}
@@ -63,20 +63,20 @@ export default function NewsFiltersModal({
 
           {filters.datePreset === "custom" && (
             <div className="grid grid-cols-2 gap-3">
-              <Field label="कब से">
+              <Field label="From">
                 {(p) => <Input {...p} type="date" value={filters.customStartDate} onChange={(e) => update({ customStartDate: e.target.value })} />}
               </Field>
-              <Field label="कब तक">
+              <Field label="To">
                 {(p) => <Input {...p} type="date" value={filters.customEndDate} onChange={(e) => update({ customEndDate: e.target.value })} />}
               </Field>
             </div>
           )}
 
           <div className="grid grid-cols-2 gap-3">
-            <Field label="महीना">
+            <Field label="Month">
               {(p) => (
                 <select {...p} className={controlClass} value={filters.month ?? ""} onChange={(e) => update({ month: number(e.target.value) })}>
-                  <option value="">सभी</option>
+                  <option value="">All</option>
                   {months.map((m, i) => (
                     <option key={m} value={i + 1}>
                       {m}
@@ -85,10 +85,10 @@ export default function NewsFiltersModal({
                 </select>
               )}
             </Field>
-            <Field label="साल">
+            <Field label="Year">
               {(p) => (
                 <select {...p} className={controlClass} value={filters.year ?? ""} onChange={(e) => update({ year: number(e.target.value) })}>
-                  <option value="">सभी</option>
+                  <option value="">All</option>
                   {years.map((y) => (
                     <option key={y} value={y}>
                       {y}
@@ -99,15 +99,15 @@ export default function NewsFiltersModal({
             </Field>
           </div>
 
-          <Field label="लेखक का नाम">
+          <Field label="Author name">
             {(p) => <Input {...p} autoComplete="off" value={filters.authorQuery} onChange={(e) => update({ authorQuery: e.target.value })} />}
           </Field>
 
           <div className="flex flex-wrap justify-end gap-3">
             <Button variant="secondary" onClick={onReset}>
-              सब हटाएँ
+              Clear all
             </Button>
-            <Button onClick={onClose}>लागू करें</Button>
+            <Button onClick={onClose}>Apply</Button>
           </div>
         </div>
       </DialogContent>

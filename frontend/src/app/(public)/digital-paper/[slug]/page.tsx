@@ -32,7 +32,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return { title: "Issue", robots: { index: false, follow: false } };
   }
   const range = issueRange(edition);
-  return publicMetadata(issuePath(edition.slug), range, edition.description || `${site.name} का ${range} का अंक ऑनलाइन पढ़ें।`, edition.shareImage);
+  return publicMetadata(issuePath(edition.slug), range, edition.description || `Read the ${range} issue of ${site.name} online.`, edition.shareImage);
 }
 
 function Message({ children }: { children: React.ReactNode }) {
@@ -52,13 +52,13 @@ export default async function EpaperPage({ params, searchParams }: Props) {
     return (
       <Message>
         {issue === undefined ? (
-          <EmptyState title="अभी कोई अंक उपलब्ध नहीं" text="पहला अंक अपलोड होते ही यहाँ खुलेगा।">
+          <EmptyState title="No issue available yet" text="The first issue will appear here once uploaded.">
             <Link href="/" className={buttonClass()}>
-              मुखपृष्ठ पर जाएँ
+              Go to Home
             </Link>
           </EmptyState>
         ) : (
-          <LoadError message="अंक की जानकारी लोड नहीं हो सकी।" />
+          <LoadError message="Could not load issue details." />
         )}
       </Message>
     );
@@ -68,7 +68,7 @@ export default async function EpaperPage({ params, searchParams }: Props) {
   if (edition === "failed") {
     return (
       <Message>
-        <LoadError message="यह अंक अभी नहीं खुल सका।" />
+        <LoadError message="Could not open this issue right now." />
       </Message>
     );
   }
@@ -76,7 +76,7 @@ export default async function EpaperPage({ params, searchParams }: Props) {
   if (!hasDigitalCopy(edition)) {
     return (
       <Message>
-        <EmptyState title="डिजिटल प्रति उपलब्ध नहीं" text={issueRange(edition)}>
+        <EmptyState title="Digital copy not available" text={issueRange(edition)}>
           <Link href={issueLinks.archive.href} className={buttonClass()}>
             {issueLinks.archive.label}
           </Link>

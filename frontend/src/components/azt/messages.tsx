@@ -35,7 +35,7 @@ export function Notice({ tone, children, action }: { tone: keyof typeof tones; c
 
 export function NoAccess({ text, children }: { text?: string; children?: ReactNode }) {
   return (
-    <EmptyState icon={<Lock aria-hidden className="size-8" />} title="यह पेज केवल अनुमति वाले लोग देख सकते हैं" text={text}>
+    <EmptyState icon={<Lock aria-hidden className="size-8" />} title="Only authorised people can view this page" text={text}>
       {children}
     </EmptyState>
   );
@@ -48,7 +48,7 @@ export function Skeleton({ className }: { className?: string }) {
 export function LoadingState({ rows = 3 }: { rows?: number }) {
   return (
     <div role="status" className="flex flex-col gap-4 py-4">
-      <span className="sr-only">लोड हो रहा है…</span>
+      <span className="sr-only">Loading…</span>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex flex-col gap-2 border-b border-border pb-4">
           <Skeleton className="h-4 w-24" />

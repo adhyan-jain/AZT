@@ -23,7 +23,7 @@ export function TextLink({ href, children }: { href: string; children: ReactNode
 
 export function Breadcrumb({ items }: { items: { label: string; href?: string }[] }) {
   return (
-    <nav aria-label="आप यहाँ हैं" className="text-meta text-muted">
+    <nav aria-label="Breadcrumb" className="text-meta text-muted">
       <ol className="flex flex-wrap items-center gap-x-2">
         {items.map((item, i) => (
           <Fragment key={item.label}>

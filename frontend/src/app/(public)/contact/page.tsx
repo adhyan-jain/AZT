@@ -10,9 +10,9 @@ import { copy } from "@/lib/submissions";
 export const metadata = publicMetadata("/contact", "Contact Us");
 
 const routes = [
-  { ...submitNews, text: "कार्यक्रम, सूचना या तस्वीर" },
-  { ...correction, text: "नाम, तारीख या जगह की गलती" },
-  { ...advertise, text: "पूरा पृष्ठ, आधा, चौथाई या पट्टी" },
+  { ...submitNews, text: "Event, notice or photo" },
+  { ...correction, text: "Error in a name, date or place" },
+  { ...advertise, text: "Full page, half, quarter or strip" },
 ];
 
 export default async function ContactPage({ searchParams }: { searchParams: Promise<{ kind?: string | string[]; reference?: string }> }) {
@@ -27,13 +27,13 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
   </div>;
 
   return <div className="page-wrap public-page">
-    <FormHeading title="Contact Us" intro="जिस काम के लिए बात करनी है, उसे चुनें।" />
-    {(email || phone || whatsapp) && <section aria-label="संपर्क का विवरण" className="mb-6 grid gap-6 border-t-2 border-charcoal py-5 sm:grid-cols-2">
+    <FormHeading title="Contact Us" intro="Choose what you would like to reach us about." />
+    {(email || phone || whatsapp) && <section aria-label="Contact details" className="mb-6 grid gap-6 border-t-2 border-charcoal py-5 sm:grid-cols-2">
       {whatsapp && <div>
         <h2 className="font-bold text-newspaper-red">WhatsApp</h2>
         <p dir="ltr" className="mb-2 text-headline-story font-bold">{whatsapp}</p>
         <a href={`https://wa.me/${whatsapp.replace(/\D/g, "")}`} className={buttonClass()}>
-          <MessageCircle aria-hidden className="size-5" /> WhatsApp पर लिखें
+          <MessageCircle aria-hidden className="size-5" /> Message on WhatsApp
         </a>
       </div>}
       {(phone || email) && <div>

@@ -231,7 +231,7 @@ export default function ArticlesClient() {
 
   const extra = [
     filters.datePreset !== "all" && presetLabels[filters.datePreset],
-    filters.authorQuery.trim() && `लेखक: ${filters.authorQuery.trim()}`,
+    filters.authorQuery.trim() && `Author: ${filters.authorQuery.trim()}`,
     (filters.month || filters.year) &&
       [filters.month && formatDate(new Date(2000, filters.month - 1, 15), { month: "long" }), filters.year].filter(Boolean).join(" "),
   ].filter(Boolean);
@@ -239,9 +239,9 @@ export default function ArticlesClient() {
     !!searchQuery || extra.length > 0 || filters.regionIds.length + filters.communityIds.length + filters.categoryIds.length > 0;
 
   const chipRows = [
-    { label: "इलाका", key: "regionIds", items: regions },
-    { label: "समाज", key: "communityIds", items: communities },
-    { label: "विषय", key: "categoryIds", items: categories },
+    { label: "Region", key: "regionIds", items: regions },
+    { label: "Community", key: "communityIds", items: communities },
+    { label: "Topic", key: "categoryIds", items: categories },
   ] as const;
 
   return (
@@ -255,8 +255,8 @@ export default function ArticlesClient() {
           <Input
             type="search"
             name="q"
-            aria-label="खबर खोजें"
-            placeholder="शीर्षक, लेखक या खबर खोजें…"
+            aria-label="Search news"
+            placeholder="Search by headline, author or story…"
             autoComplete="off"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -265,7 +265,7 @@ export default function ArticlesClient() {
         </div>
         <Button variant="secondary" onClick={() => setIsFiltersOpen(true)}>
           <SlidersHorizontal aria-hidden className="size-5" />
-          छाँटें
+          Filter
         </Button>
       </div>
 
@@ -281,7 +281,7 @@ export default function ArticlesClient() {
                   </FilterChip>
                 ))}
                 {row.key === "regionIds" && !row.items.some((item) => item.slug === "janakpuri") && (
-                  <Link className="inline-flex min-h-11 items-center px-3 underline" href={janakpuriSearch}>जनकपुरी</Link>
+                  <Link className="inline-flex min-h-11 items-center px-3 underline" href={janakpuriSearch}>Janakpuri</Link>
                 )}
               </div>
             ),
@@ -290,11 +290,11 @@ export default function ArticlesClient() {
 
       <div className="mt-3 flex min-h-11 flex-wrap items-center gap-3 border-b-2 border-charcoal">
         <p role="status" className="text-meta text-muted">
-          {status === "ready" && `${filteredArticles.length} खबरें${extra.length ? ` · ${extra.join(", ")}` : ""}`}
+          {status === "ready" && `${filteredArticles.length} stories${extra.length ? ` · ${extra.join(", ")}` : ""}`}
         </p>
         {filtering && (
           <Button variant="link" onClick={reset}>
-            सब हटाएँ
+            Clear all
           </Button>
         )}
       </div>
@@ -304,15 +304,15 @@ export default function ArticlesClient() {
           <LoadingState rows={4} />
         ) : status === "failed" ? (
           <LoadError
-            message="खबरें लोड नहीं हो सकीं।"
+            message="Could not load stories."
             onRetry={() => {
               setStatus("loading");
               setAttempt((n) => n + 1);
             }}
           />
         ) : filteredArticles.length === 0 ? (
-          <EmptyState title={filtering ? "इस खोज से कोई खबर नहीं मिली" : "अभी कोई खबर प्रकाशित नहीं हुई है"}>
-            {filtering && <Button onClick={reset}>सभी खबरें देखें</Button>}
+          <EmptyState title={filtering ? "No stories match this search" : "No stories published yet"}>
+            {filtering && <Button onClick={reset}>View all stories</Button>}
           </EmptyState>
         ) : (
           groupedArticles.map(([editionId, list]) => (
@@ -324,14 +324,14 @@ export default function ArticlesClient() {
         )}
         {hasMore && (
           <div className="flex flex-col items-center gap-2">
-            {filtering && <p className="text-meta text-muted">खोज और छँटाई अभी सिर्फ़ लोड हुई खबरों में है।</p>}
+            {filtering && <p className="text-meta text-muted">Search and filters only apply to loaded stories right now.</p>}
             {more === "failed" && (
               <p role="alert" className="text-meta">
-                और खबरें लोड नहीं हो सकीं।
+                Could not load more stories.
               </p>
             )}
             <Button variant="secondary" busy={more === "loading"} onClick={loadMore}>
-              और खबरें लोड करें
+              Load more stories
             </Button>
           </div>
         )}

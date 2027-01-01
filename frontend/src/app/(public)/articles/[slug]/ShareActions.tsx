@@ -21,7 +21,7 @@ export default function ShareActions({ storyId, title, url, shareText, compact =
     if (recordClick) clicked("copy");
     try {
       await navigator.clipboard.writeText(url);
-      toast({ message: "लिंक कॉपी हो गया" });
+      toast({ message: "Link copied" });
     } catch {
       setManual(true);
     }
@@ -49,19 +49,19 @@ export default function ShareActions({ storyId, title, url, shareText, compact =
         void share();
       }}>
         <Share2 aria-hidden className="size-5" />
-        साझा करें
+        Share
       </Button>
       {!compact && <>
         <a href={`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`} target="_blank" rel="noreferrer"
           onClick={() => clicked("whatsapp")} className={buttonClass("secondary")}>
-          WhatsApp पर भेजें
+          Share on WhatsApp
         </a>
         <Button variant="secondary" onClick={(event) => {
           initiator.current = event.currentTarget;
           void copy();
         }}>
           <Link2 aria-hidden className="size-5" />
-          लिंक कॉपी करें
+          Copy link
         </Button>
       </>}
       <Dialog open={manual} onOpenChange={setManual}>
@@ -69,7 +69,7 @@ export default function ShareActions({ storyId, title, url, shareText, compact =
           event.preventDefault();
           initiator.current?.focus();
         }}>
-          <Field label="खबर का लिंक" help="लिंक अपने आप कॉपी नहीं हुआ। इसे चुनकर कॉपी करें।">
+          <Field label="Article link" help="Could not copy automatically. Select and copy it.">
             {(props) => <Input {...props} readOnly value={url} onFocus={(event) => event.currentTarget.select()} />}
           </Field>
         </DialogContent>

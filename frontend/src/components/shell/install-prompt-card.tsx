@@ -159,11 +159,11 @@ function InstallCard({
 }) {
   return (
     <aside
-      aria-label={`${site.name} ऐप डाउनलोड करें`}
+      aria-label={`Download ${site.name} app`}
       className="public-install-card"
     >
       <div className="public-install-card-body">
-        <p className="public-install-card-title">{site.name} ऐप में पढ़ें</p>
+        <p className="public-install-card-title">Read {site.name} in the app</p>
         {mode === "android" ? (
           <button
             type="button"
@@ -171,19 +171,19 @@ function InstallCard({
             className="public-button public-install-card-btn"
           >
             <Download size={18} aria-hidden />
-            ऐप डाउनलोड करें
+            Download app
           </button>
         ) : (
           <p className="public-install-card-steps">
-            1. <Share size={15} aria-hidden className="inline-block align-text-bottom" /> <strong>Share</strong> दबाएँ{" "}
-            <span aria-hidden>→</span> 2. <strong>Add to Home Screen</strong> चुनें
+            1. <Share size={15} aria-hidden className="inline-block align-text-bottom" /> Tap <strong>Share</strong>{" "}
+            <span aria-hidden>→</span> 2. Choose <strong>Add to Home Screen</strong>
           </p>
         )}
       </div>
       <button
         type="button"
         onClick={onDismiss}
-        aria-label="बंद करें"
+        aria-label="Close"
         className="public-icon public-install-card-close"
       >
         <X size={20} aria-hidden />

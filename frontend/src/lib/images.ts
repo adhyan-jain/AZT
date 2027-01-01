@@ -4,7 +4,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 function marker() {
   const el = document.createElement("span");
   el.className = "no-alt-mark";
-  el.textContent = "⚠ इस तस्वीर का विवरण नहीं लिखा";
+  el.textContent = "⚠ No description written for this image";
   return el;
 }
 

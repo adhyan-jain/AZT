@@ -41,7 +41,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     subjects("PLACE"), subjects("TOPIC"), subjects("COMMUNITY"),
   ]);
   const combine = (...groups: Option[][]) => [...new Map(groups.flat().map((item) => [item.slug, item])).values()];
-  const placesList = combine(regions, [{ id: "janakpuri", name: "जनकपुरी", slug: "janakpuri" }], places);
+  const placesList = combine(regions, [{ id: "janakpuri", name: "Janakpuri", slug: "janakpuri" }], places);
   let found: { data: SearchResult[]; nextCursor?: string | null; highlights?: string[] } | null = null;
   if (asked) {
     try {
@@ -58,22 +58,22 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         regions={placesList} people={people} organisations={organisations} />
 
       {!asked ? (
-        <p className="text-muted">नाम, समाज, मोहल्ला या किसी खबर का शब्द लिखें।</p>
+        <p className="text-muted">Search by name, community, neighbourhood or keyword.</p>
       ) : !found ? (
-        <LoadError message="खोज अभी नहीं हो सकी।" />
+        <LoadError message="Search could not be completed right now." />
       ) : found.data.length === 0 ? (
-        <EmptyState title="कुछ नहीं मिला" text="दूसरा शब्द लिखें या फ़िल्टर हटाएँ।">
+        <EmptyState title="No results found" text="Try another word or remove filters.">
           {query.q && !query.cursor && <AnalyticsView term={query.q} />}
           <Link href="/search" className={buttonClass("secondary")}>
-            सब हटाएँ
+            Clear all
           </Link>
         </EmptyState>
       ) : (
         <>
-          <ol aria-label="नतीजे" className="public-search-results divide-y divide-border">
+          <ol aria-label="Results" className="public-search-results divide-y divide-border">
             {found.data.map((r, i) => (
               <li key={`${r.url}-${i}`} className="break-words py-3">
-                <p className="text-meta text-muted">{[kinds[r.type], r.editionLabel, r.pageNumber && `पृष्ठ ${r.pageNumber}`, r.date && formatDate(r.date)].filter(Boolean).join(" · ")}</p>
+                <p className="text-meta text-muted">{[kinds[r.type], r.editionLabel, r.pageNumber && `Page ${r.pageNumber}`, r.date && formatDate(r.date)].filter(Boolean).join(" · ")}</p>
                 <h2 className="font-heading text-headline-list">
                   <Link href={resultHref(r.url, found.highlights ?? [])} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline">
                     {r.title}
@@ -87,7 +87,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           </ol>
           {found.nextCursor && (
             <Link href={`/search?${new URLSearchParams({ ...query, cursor: found.nextCursor })}`} className={buttonClass("secondary", "mt-4")}>
-              और नतीजे
+              More results
             </Link>
           )}
         </>

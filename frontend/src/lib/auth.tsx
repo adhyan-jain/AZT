@@ -111,7 +111,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await api.post("/api/auth/logout");
     } catch (err) {
-      if (errorStatus(err) !== 401) return window.alert("लॉगआउट नहीं हो सका। फिर कोशिश करें।");
+      if (errorStatus(err) !== 401) return window.alert("Could not log out. Please try again.");
     }
     ++revision.current;
     clearStoryCopies(storyCopyStorage());

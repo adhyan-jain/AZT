@@ -133,7 +133,7 @@ export default function PublicHeader({ groups, fontClass, container }: { groups?
           <div className="page-wrap">
             <div className="flex items-center justify-between gap-3">
               <RadixDialog.Title lang="en" className="text-2xl font-bold">Menu</RadixDialog.Title>
-              <DialogClose aria-label="बंद करें" className="public-icon"><X aria-hidden /></DialogClose>
+              <DialogClose aria-label="Close" className="public-icon"><X aria-hidden /></DialogClose>
             </div>
             <div className="flex flex-wrap gap-3">
               <DialogClose asChild><Link href={issueLinks.current.href} className="public-button public-button-white" lang="en">Read the Paper</Link></DialogClose>
@@ -152,13 +152,13 @@ export default function PublicHeader({ groups, fontClass, container }: { groups?
                   }}
                 >
                   <Download size={18} aria-hidden />
-                  ऐप डाउनलोड करें
+                  Download app
                 </button>
               )}
             </div>
             {canInstallInMenu && showIosHelp && !hasBeforeInstallPrompt && (
               <p className="mt-2 text-sm text-white/90">
-                1. <strong>Share</strong> दबाएँ → 2. <strong>Add to Home Screen</strong> चुनें।
+                1. Tap <strong>Share</strong> → 2. Choose <strong>Add to Home Screen</strong>.
               </p>
             )}
             <div className="public-menu-groups" lang="en">

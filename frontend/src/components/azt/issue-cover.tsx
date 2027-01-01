@@ -32,7 +32,7 @@ export default function IssueCover({
         <span className="flex aspect-[212/288] flex-col items-center justify-center gap-2 p-3 text-center">
           <span className="font-heading text-section text-newspaper-red">{site.name}</span>
           <span className="text-meta">{range}</span>
-          {!available && <span className="text-meta text-muted">डिजिटल प्रति उपलब्ध नहीं</span>}
+          {!available && <span className="text-meta text-muted">Digital copy not available</span>}
         </span>
       )}
     </span>
@@ -40,12 +40,12 @@ export default function IssueCover({
   const text = caption && (
     <span className="mt-2 block">
       <span className="block font-heading text-headline-list">{range}</span>
-      <span className="block text-meta text-muted">{available ? edition.title : "डिजिटल प्रति उपलब्ध नहीं"}</span>
+      <span className="block text-meta text-muted">{available ? edition.title : "Digital copy not available"}</span>
     </span>
   );
 
   return available ? (
-    <Link href={`/digital-paper/${edition.slug}`} className={cn("group block", className)} aria-label={`${range} का अंक खोलें`}>
+    <Link href={`/digital-paper/${edition.slug}`} className={cn("group block", className)} aria-label={`Open ${range} issue`}>
       {face}
       {text}
     </Link>

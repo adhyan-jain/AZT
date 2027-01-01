@@ -10,7 +10,7 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const [page, site] = await Promise.all([loadSitePage(slug), loadSite()]);
-  if (!page) return { title: titles[slug] ?? "पेज", robots: { index: false } };
+  if (!page) return { title: titles[slug] ?? "Page", robots: { index: false } };
   const title = page.seo.title || page.title;
   const description = page.seo.description || site.seo?.description;
   const image = page.seo.picture || site.seo?.picture;
@@ -22,7 +22,7 @@ export default async function Page({ params }: Props) {
   const { slug } = await params;
   const [page, site] = await Promise.all([loadSitePage(slug), slug === "publication-details" ? loadSite() : null]);
   const publication = site?.publication;
-  return <ContentPage title={page?.title || publication?.title || titles[slug] || "पेज"}>
+  return <ContentPage title={page?.title || publication?.title || titles[slug] || "Page"}>
     {page ? <ContentBody body={page.body} /> : publication
       ? <><p className="mb-4">{publication.description}</p><ContentBody body={publication.details} /></>
       : <ContentState failed={page === null} />}

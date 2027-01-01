@@ -27,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: { default: title, template: `%s | ${site.name}` }, description,
     appleWebApp,
-    openGraph: { type: "website", locale: "hi_IN", siteName: site.name, title, description, images },
+    openGraph: { type: "website", locale: "en_IN", siteName: site.name, title, description, images },
     twitter: { card: images ? "summary_large_image" : "summary", title, description, images },
   };
 }
@@ -38,7 +38,7 @@ export default async function PublicLayout({ children }: { children: React.React
     <div className={`public-site public-reader flex min-h-dvh flex-col ${publicFont.variable}`}>
       <InstallPromptProvider>
         <a href="#main" className="sr-only focus:not-sr-only focus:block focus:bg-paper focus:p-3">
-          सीधे सामग्री पर जाएँ
+          Skip to content
         </a>
         <PublicHeader groups={menus?.groups} fontClass={publicFont.variable} />
         {notice && <div className="page-wrap py-2"><Notice tone="info">{notice.text}</Notice></div>}

@@ -42,23 +42,23 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
       <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Events" }]} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-heading text-headline-story">Events and Contests</h1>
-        <TextLink href="/events/entry">अपना पंजीकरण देखें</TextLink>
+        <TextLink href="/events/entry">View your registration</TextLink>
       </div>
-      <nav aria-label="कार्यक्रम का समय" className="public-pills">
+      <nav aria-label="Event time" className="public-pills">
         <Link aria-current={time === "upcoming" ? "page" : undefined} className={buttonClass(time === "upcoming" ? "dark" : "secondary")} href={href("time", "upcoming")}>Upcoming</Link>
         <Link aria-current={time === "past" ? "page" : undefined} className={buttonClass(time === "past" ? "dark" : "secondary")} href={href("time", "past")}>Past</Link>
       </nav>
       <form action="/events" className="public-filter grid items-end gap-3 border-y border-border py-3 sm:grid-cols-2 lg:grid-cols-4">
         <input type="hidden" name="time" value={time} />
-        <label className="grid gap-1 font-semibold">प्रकार
+        <label className="grid gap-1 font-semibold">Type
           <select className={controlClass} name="kind" defaultValue={filters.get("kind") ?? ""}>
-            <option value="">सभी</option><option value="EVENT">कार्यक्रम</option><option value="COMPETITION">प्रतियोगिता</option>
+            <option value="">All</option><option value="EVENT">Event</option><option value="COMPETITION">Competition</option>
           </select>
         </label>
-        {([["community", "समुदाय", communities], ["region", "क्षेत्र", regions]] as const).map(([name, label, options]) => (
+        {([["community", "Community", communities], ["region", "Region", regions]] as const).map(([name, label, options]) => (
           <label key={name} className="grid gap-1 font-semibold">{label}
             <select className={controlClass} name={name} defaultValue={filters.get(name) ?? ""}>
-              <option value="">सभी</option>
+              <option value="">All</option>
               {filters.get(name) && !options?.data.some(({ slug }) => slug === filters.get(name)) && (
                 <option value={filters.get(name)!}>{filters.get(name)}</option>
               )}
@@ -66,16 +66,16 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
             </select>
           </label>
         ))}
-        <button className={buttonClass("secondary")}>लागू करें</button>
+        <button className={buttonClass("secondary")}>Apply</button>
       </form>
-      {(!communities || !regions) && <LoadError message="कुछ फ़िल्टर लोड नहीं हो सके।" />}
-      {!result ? <LoadError message="कार्यक्रम अभी नहीं खुल सके।" /> : (
+      {(!communities || !regions) && <LoadError message="Some filters could not be loaded." />}
+      {!result ? <LoadError message="Could not load events right now." /> : (
         <section>
           <SectionTitle>{time === "upcoming" ? "Upcoming Events" : "Past Events"}</SectionTitle>
-          {result.data.length ? <CalendarEventList events={result.data} /> : <EmptyState title="कोई कार्यक्रम नहीं मिला" />}
-          <nav aria-label="कार्यक्रम के पन्ने" className="mt-4 flex gap-2">
-            {result.page > 1 && <Link className={buttonClass("secondary")} href={href("page", String(result.page - 1))}>पिछला पन्ना</Link>}
-            {result.page * result.limit < result.total && <Link className={buttonClass("secondary")} href={href("page", String(result.page + 1))}>अगला पन्ना</Link>}
+          {result.data.length ? <CalendarEventList events={result.data} /> : <EmptyState title="No events found" />}
+          <nav aria-label="Event pages" className="mt-4 flex gap-2">
+            {result.page > 1 && <Link className={buttonClass("secondary")} href={href("page", String(result.page - 1))}>Previous page</Link>}
+            {result.page * result.limit < result.total && <Link className={buttonClass("secondary")} href={href("page", String(result.page + 1))}>Next page</Link>}
           </nav>
         </section>
       )}

@@ -13,7 +13,7 @@ export function PhotoGrid({ pictures }: { pictures: MediaPicture[] }) {
   return <Dialog open={!!selected} onOpenChange={(open) => { if (!open) setSelected(undefined); }}>
     <ul className="public-gallery">
       {pictures.map((photo, index) => <li key={`${photo.url}-${index}`}>
-        <button type="button" aria-haspopup="dialog" aria-label={photo.caption || photo.alt || `तस्वीर ${index + 1} खोलें`}
+        <button type="button" aria-haspopup="dialog" aria-label={photo.caption || photo.alt || `Open photo ${index + 1}`}
           onClick={(event) => { source.current = event.currentTarget; setSelected(photo); }}>
           <Picture picture={photo} />
         </button>
@@ -24,7 +24,7 @@ export function PhotoGrid({ pictures }: { pictures: MediaPicture[] }) {
       <RadixDialog.Content className="public-gallery-dialog p-3" aria-describedby={undefined}
         onCloseAutoFocus={(event) => { event.preventDefault(); source.current?.focus(); }}>
         <RadixDialog.Title className="sr-only">Photo</RadixDialog.Title>
-        <DialogClose className="mb-3 ml-auto flex size-11 items-center justify-center rounded-full bg-white text-[#2a2120]" aria-label="बंद करें">
+        <DialogClose className="mb-3 ml-auto flex size-11 items-center justify-center rounded-full bg-white text-[#2a2120]" aria-label="Close">
           <X aria-hidden />
         </DialogClose>
         {selected && <div className="mx-auto w-fit text-center">

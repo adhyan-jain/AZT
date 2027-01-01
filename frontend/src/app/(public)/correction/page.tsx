@@ -24,7 +24,7 @@ export default async function CorrectionPage({ searchParams }: { searchParams: P
   return <div className="page-wrap public-page">
     <FormHeading title={copy.CORRECTION.heading} intro={copy.CORRECTION.intro} />
     {slug && !article && <div className="mb-4">
-      {unavailable ? <LoadError message="खबर की जानकारी लोड नहीं हो सकी।" /> : <Notice tone="warning">यह खबर नहीं मिली। सही लिंक नीचे लिख सकते हैं।</Notice>}
+      {unavailable ? <LoadError message="Could not load story details." /> : <Notice tone="warning">This story was not found. You can enter the correct link below.</Notice>}
     </div>}
     <SubmissionForm mode="CORRECTION" key={article?.slug ?? ""} article={article ? { slug: article.slug, title: article.title, date: article.createdAt, pages } : undefined} />
   </div>;

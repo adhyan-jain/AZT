@@ -53,7 +53,7 @@ export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
 
 export function Select({
   options,
-  placeholder = "चुनें",
+  placeholder = "Select",
   id,
   "aria-describedby": describedBy,
   "aria-invalid": invalid,

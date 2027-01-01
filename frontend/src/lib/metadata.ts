@@ -10,7 +10,7 @@ export function publicMetadata(path: string, title = site.name, description?: st
   const summary = description || site.description;
   return {
     title, description: summary, alternates: { canonical: url, types: { "application/rss+xml": "/rss.xml" } },
-    openGraph: { title, description: summary, url, locale: "hi_IN", siteName: site.name, images: image ? [canonicalUrl(image)] : undefined },
+    openGraph: { title, description: summary, url, locale: "en_IN", siteName: site.name, images: image ? [canonicalUrl(image)] : undefined },
   };
 }
 

@@ -45,7 +45,7 @@ export function PublicHome({ blocks, data, now, groups = navGroups, editorial = 
       switch (type) {
         case "lead":
           content = cards.length ? <TopStories key={cards.map((story) => story.id).join(",")} stories={cards} title={title} reader={reader} />
-            : <HomeSection title={title}><ContentState failed={storyFailure} empty="अभी कोई खबर प्रकाशित नहीं हुई है" /></HomeSection>;
+            : <HomeSection title={title}><ContentState failed={storyFailure} empty="No news published yet" /></HomeSection>;
           break;
         case "issue":
           if (!data.issue && block.fallback === "hide" && data.issue !== null) return null;
@@ -86,7 +86,7 @@ export function PublicHome({ blocks, data, now, groups = navGroups, editorial = 
             {(editorial || data.events?.length || data.events === null) && <div>
               <PublicSectionTitle title={title} href="/events" label="All Events" />
               {data.events?.length ? <CalendarEventList events={data.events.slice(0, limit)} />
-                : <ContentState failed={data.events === null} text="अभी कोई कार्यक्रम घोषित नहीं है।" />}
+                : <ContentState failed={data.events === null} text="No events announced yet." />}
             </div>}
             {!editorial && latestVideo && <div><PublicSectionTitle title="Videos" href="/videos" /><VideoPlayer video={latestVideo} feature level={3} /></div>}
           </section>;

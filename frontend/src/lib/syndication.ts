@@ -8,6 +8,6 @@ export const xml = (body: string, contentType = "application/xml") => new Respon
   headers: { "Content-Type": `${contentType}; charset=utf-8`, "Cache-Control": "no-store" },
 });
 
-export const syndicationUnavailable = () => new Response("अभी जानकारी नहीं मिल सकी। थोड़ी देर बाद फिर कोशिश करें।", {
+export const syndicationUnavailable = () => new Response("Information is unavailable right now. Please try again later.", {
   status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
 });

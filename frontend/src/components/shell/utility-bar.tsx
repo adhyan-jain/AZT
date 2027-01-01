@@ -10,7 +10,7 @@ export default function UtilityBar({ compact, onNavigate }: { compact?: boolean;
   if (compact) return (
     <div className="flex flex-wrap items-start gap-x-4">
       {access.staff && <Link href="/admin" prefetch={false} onClick={onNavigate} className={link}>Editor Desk</Link>}
-      {user && <button type="button" onClick={logout} className={link} lang="hi">लॉग आउट करें</button>}
+      {user && <button type="button" onClick={logout} className={link}>Log out</button>}
     </div>
   );
   return (

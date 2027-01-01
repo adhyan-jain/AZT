@@ -30,8 +30,8 @@ export function EventCheck({ name, children, error, id, defaultChecked }: {
   );
 }
 
-export const resultConsentLabel = "नतीजों में मेरा नाम, उम्र वर्ग, क्रम और इलाका दिखाने की सहमति है";
-export const photoConsentLabel = "गैलरी में मेरी तस्वीर दिखाने की सहमति है";
+export const resultConsentLabel = "I consent to showing my name, age group, rank and locality in results";
+export const photoConsentLabel = "I consent to showing my photo in the gallery";
 
 export function Registration({ event }: { event: Pick<PublicEvent, "slug" | "startsAt" | "ageBands"> }) {
   const [birth, setBirth] = useState("");
@@ -75,7 +75,7 @@ export function Registration({ event }: { event: Pick<PublicEvent, "slug" | "sta
       setReceipt(data);
     } catch (error) {
       setErrors(eventFieldErrors(error));
-      setMessage(errorMessage(error, "पंजीकरण नहीं हो सका। फिर कोशिश करें।"));
+      setMessage(errorMessage(error, "Could not register. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -84,25 +84,25 @@ export function Registration({ event }: { event: Pick<PublicEvent, "slug" | "sta
   async function copy(text: string, label: string) {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(`${label} कॉपी हो गया`);
+      setCopied(`${label} copied`);
     } catch {
-      setCopied("कॉपी नहीं हो सका। ऊपर दिया पाठ चुनकर कॉपी करें।");
+      setCopied("Could not copy. Select the text above and copy it.");
     }
   }
 
   if (receipt) return (
     <div className="space-y-3 border border-border-dark bg-paper p-4">
-      <h3 ref={receiptRef} tabIndex={-1} className="font-heading text-headline-list">पंजीकरण मिल गया</h3>
+      <h3 ref={receiptRef} tabIndex={-1} className="font-heading text-headline-list">Registration received</h3>
       <Notice tone="success">{entryStates[receipt.state]}</Notice>
-      <p>संदर्भ और कोड सुरक्षित रखें। कोड केवल अभी दिखेगा।</p>
-      {([["संदर्भ", receipt.reference], ["निजी कोड", receipt.code]] as const).map(([label, value]) => (
+      <p>Keep your reference and code safe. The code is shown only once.</p>
+      {([["Reference", receipt.reference], ["Private code", receipt.code]] as const).map(([label, value]) => (
         <div key={label} className="flex flex-wrap items-center gap-3">
           <p><strong>{label}</strong> <bdi className="break-all font-mono">{value}</bdi></p>
-          <Button variant="secondary" onClick={() => copy(value, label)}>{label} कॉपी करें</Button>
+          <Button variant="secondary" onClick={() => copy(value, label)}>Copy {label}</Button>
         </div>
       ))}
       <p role="status">{copied}</p>
-      <TextLink href="/events/entry">अपना पंजीकरण देखें</TextLink>
+      <TextLink href="/events/entry">View your registration</TextLink>
     </div>
   );
 
@@ -110,49 +110,49 @@ export function Registration({ event }: { event: Pick<PublicEvent, "slug" | "sta
     <form ref={formRef} noValidate onSubmit={submit} className="grid max-w-2xl gap-4">
       {message && <Notice tone="error">{message}</Notice>}
       <Honeypot />
-      <Field label="प्रतिभागी का नाम" error={errors.participantName}>
+      <Field label="Participant name" error={errors.participantName}>
         {(p) => <Input {...p} required name="participantName" autoComplete="name" maxLength={160} />}
       </Field>
-      <Field label="इलाका" error={errors.locality}>
+      <Field label="Locality" error={errors.locality}>
         {(p) => <Input {...p} required name="locality" autoComplete="address-level2" maxLength={160} />}
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="फ़ोन" help="फ़ोन या ईमेल में से एक ज़रूरी है" error={errors.phone}>
+        <Field label="Phone" help="Either phone or email is required" error={errors.phone}>
           {(p) => <Input {...p} type="tel" name="phone" autoComplete="tel" maxLength={30} />}
         </Field>
-        <Field label="ईमेल" error={errors.email}>
+        <Field label="Email" error={errors.email}>
           {(p) => <Input {...p} type="email" name="email" autoComplete="email" maxLength={254} />}
         </Field>
       </div>
       {banded ? (
-        <Field label="जन्म तारीख" help="उम्र कार्यक्रम की तारीख पर गिनी जाएगी" error={errors.dateOfBirth}>
+        <Field label="Date of birth" help="Age is calculated as of the event date" error={errors.dateOfBirth}>
           {(p) => <Input {...p} type="date" required name="dateOfBirth" autoComplete="bday" value={birth} onChange={(e) => setBirth(e.target.value)} />}
         </Field>
       ) : (
-        <Field label="कार्यक्रम के दिन प्रतिभागी की उम्र" error={errors.isMinor}>
+        <Field label="Participant age on event day" error={errors.isMinor}>
           {(p) => <select {...p} required name="isMinor" className={controlClass} value={minor} onChange={(e) => setMinor(e.target.value)}>
-            <option value="">चुनें</option><option value="no">18 साल या अधिक</option><option value="yes">18 साल से कम</option>
+            <option value="">Select</option><option value="no">18 years or older</option><option value="yes">Under 18 years</option>
           </select>}
         </Field>
       )}
       {isMinor && (
         <fieldset className="grid gap-4 border border-border p-3">
-          <legend className="px-1 font-semibold">अभिभावक की जानकारी</legend>
-          <Field label="अभिभावक का नाम" error={errors.guardianName}>
+          <legend className="px-1 font-semibold">Guardian details</legend>
+          <Field label="Guardian name" error={errors.guardianName}>
             {(p) => <Input {...p} required name="guardianName" maxLength={160} />}
           </Field>
-          <Field label="अभिभावक का फ़ोन" error={errors.guardianPhone}>
+          <Field label="Guardian phone" error={errors.guardianPhone}>
             {(p) => <Input {...p} required type="tel" name="guardianPhone" maxLength={30} />}
           </Field>
-          <EventCheck id="guardian-consent" name="guardianConsent" error={errors.guardianConsent}>मैं अभिभावक हूँ और भाग लेने की सहमति देता या देती हूँ।</EventCheck>
+          <EventCheck id="guardian-consent" name="guardianConsent" error={errors.guardianConsent}>I am the guardian and give permission to participate.</EventCheck>
         </fieldset>
       )}
       <fieldset className="border border-border p-3">
-        <legend className="px-1 font-semibold">प्रकाशन की सहमति (वैकल्पिक)</legend>
+        <legend className="px-1 font-semibold">Publication consent (optional)</legend>
         <EventCheck name="publishResultConsent">{resultConsentLabel}</EventCheck>
         <EventCheck name="publishPhotoConsent">{photoConsentLabel}</EventCheck>
       </fieldset>
-      <Button type="submit" busy={busy} className="justify-self-start">पंजीकरण भेजें</Button>
+      <Button type="submit" busy={busy} className="justify-self-start">Submit registration</Button>
     </form>
   );
 }

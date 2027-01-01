@@ -85,7 +85,7 @@ export default function PDFViewerInner({
       onLoadError={onLoadError}
       loading={
         <div role="status" className="m-auto w-64 p-12 text-center">
-          <p>{percent !== null ? `पन्ना खुल रहा है… ${percent}%` : "पन्ना खुल रहा है…"}</p>
+          <p>{percent !== null ? `Opening page… ${percent}%` : "Opening page…"}</p>
           {loadedMb && totalMb && (
             <>
               <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/20">
@@ -105,7 +105,7 @@ export default function PDFViewerInner({
         style={{ touchAction: zoom > 1 ? "pan-x pan-y" : "pan-y" }}
         tabIndex={0}
         role="region"
-        aria-label={`पृष्ठ ${pageNumber}`}
+        aria-label={`Page ${pageNumber}`}
         className="public-reader-canvas on-dark"
       >
         <div className="mx-auto flex w-max gap-2">

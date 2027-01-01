@@ -29,14 +29,14 @@ export default function Status() {
     if (busy) return;
     if (action === "lookup") {
       const next = {
-        reference: reference.trim() ? undefined : "संदर्भ संख्या लिखें।",
-        code: code.trim() ? undefined : "निजी कोड लिखें।",
+        reference: reference.trim() ? undefined : "Enter your reference number.",
+        code: code.trim() ? undefined : "Enter your private code.",
       };
       setProblems(next);
       if (next.reference || next.code) return;
       setStatus(undefined);
     }
-    if (action === "reply" && !text.trim()) return setProblems({ text: "जवाब लिखें।" });
+    if (action === "reply" && !text.trim()) return setProblems({ text: "Write a reply." });
     setProblems({});
     setError("");
     setSuccess("");
@@ -51,18 +51,18 @@ export default function Status() {
         setText("");
       }
       if (action === "reply") {
-        setSuccess("जवाब सहेज लिया गया।");
+        setSuccess("Your reply has been saved.");
       } else if (action === "withdraw") {
         setAsk(false);
-        setSuccess("संदेश वापस ले लिया गया।");
+        setSuccess("Your submission has been withdrawn.");
       } else {
         try { setText(sessionStorage.getItem(draftKey) ?? ""); } catch {}
         requestAnimationFrame(() => result.current?.focus());
       }
     } catch (err) {
-      if (errorStatus(err) === 404) setProblems({ code: "संदर्भ संख्या और निजी कोड जाँचें।" });
+      if (errorStatus(err) === 404) setProblems({ code: "Check your reference number and private code." });
       setAsk(false);
-      setError(errorMessage(err, "अनुरोध पूरा नहीं हुआ। फिर कोशिश करें।"));
+      setError(errorMessage(err, "Request could not be completed. Please try again."));
     } finally {
       setBusy(undefined);
     }
@@ -79,36 +79,36 @@ export default function Status() {
   return <div className="grid gap-6">
     <form className="grid gap-4" onSubmit={(e) => run("lookup", e)} noValidate>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="संदर्भ संख्या" error={problems.reference}>{(p) => <Input {...p} autoCapitalize="characters" dir="ltr"
+        <Field label="Reference number" error={problems.reference}>{(p) => <Input {...p} autoCapitalize="characters" dir="ltr"
           value={reference} maxLength={40} disabled={!!busy} onChange={(e) => { reset(); setReference(e.target.value); }} />}</Field>
-        <Field label="निजी कोड" error={problems.code}>{(p) => <Input {...p} autoComplete="off" spellCheck={false} dir="ltr"
+        <Field label="Private code" error={problems.code}>{(p) => <Input {...p} autoComplete="off" spellCheck={false} dir="ltr"
           value={code} maxLength={100} disabled={!!busy} onChange={(e) => { reset(); setCode(e.target.value); }} />}</Field>
       </div>
-      <Button type="submit" busy={busy === "lookup"} disabled={!!busy}>स्थिति देखें</Button>
+      <Button type="submit" busy={busy === "lookup"} disabled={!!busy}>Check status</Button>
     </form>
     {error && <Notice tone="error">{error}</Notice>}
     {success && <Notice tone="success">{success}</Notice>}
-    {status && <section ref={result} tabIndex={-1} className="grid gap-4 border-t-2 border-charcoal pt-4" aria-label="संदेश की स्थिति">
+    {status && <section ref={result} tabIndex={-1} className="grid gap-4 border-t-2 border-charcoal pt-4" aria-label="Submission status">
       <h2 className="font-heading text-section">{status.state}</h2>
       {status.messages.length ? <ol className="grid gap-3">
         {status.messages.map((message, index) => <li key={index} className="border border-border-dark bg-paper p-4">
-          <p className="text-meta font-bold">{message.direction === "TO_SENDER" ? "संपादकीय टीम" : "आपका जवाब"}</p>
+          <p className="text-meta font-bold">{message.direction === "TO_SENDER" ? "Editorial team" : "Your reply"}</p>
           <p className="mt-1 whitespace-pre-wrap break-words">{message.text}</p>
         </li>)}
-      </ol> : <p className="text-muted">अभी कोई जवाब नहीं है।</p>}
+      </ol> : <p className="text-muted">No replies yet.</p>}
       {!closingLabels.has(status.state) && <>
         <form className="grid gap-3" onSubmit={(e) => run("reply", e)} noValidate>
-          <Field label="अपना जवाब लिखें" error={problems.text}>{(p) => <Textarea {...p} rows={4} value={text} maxLength={4000}
+          <Field label="Write your reply" error={problems.text}>{(p) => <Textarea {...p} rows={4} value={text} maxLength={4000}
             disabled={!!busy} onChange={(e) => {
               setText(e.target.value);
               try { sessionStorage.setItem(draftKey, e.target.value); } catch {}
             }} />}</Field>
-          <Button type="submit" busy={busy === "reply"} disabled={!!busy} className="justify-self-start">जवाब भेजें</Button>
+          <Button type="submit" busy={busy === "reply"} disabled={!!busy} className="justify-self-start">Send reply</Button>
         </form>
-        <Button variant="danger" disabled={!!busy} onClick={() => setAsk(true)} className="justify-self-start">संदेश वापस लें</Button>
+        <Button variant="danger" disabled={!!busy} onClick={() => setAsk(true)} className="justify-self-start">Withdraw submission</Button>
       </>}
     </section>}
-    <ConfirmDialog open={ask} title="संदेश वापस लें" text="इस संदेश की जाँच बंद करने के लिए पुष्टि करें।"
-      confirmLabel="वापस लें" busy={busy === "withdraw"} onClose={() => setAsk(false)} onConfirm={() => void run("withdraw")} />
+    <ConfirmDialog open={ask} title="Withdraw submission" text="Confirm to close the review of this submission."
+      confirmLabel="Withdraw" busy={busy === "withdraw"} onClose={() => setAsk(false)} onConfirm={() => void run("withdraw")} />
   </div>;
 }

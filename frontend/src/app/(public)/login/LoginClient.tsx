@@ -60,7 +60,7 @@ export default function LoginClient({ next }: { next: string | null }) {
             setError("");
             await loginWithGoogle(response.credential);
           } catch (err) {
-            setError(errorMessage(err, "Google से लॉगिन नहीं हो सका।"));
+            setError(errorMessage(err, "Could not log in with Google."));
           }
         },
       });
@@ -82,8 +82,8 @@ export default function LoginClient({ next }: { next: string | null }) {
     e.preventDefault();
     if (submitting) return;
     const found = {
-      email: /^\S+@\S+\.\S+$/.test(email) ? undefined : "सही ईमेल लिखिए।",
-      password: password.length >= (mode === "login" ? 1 : 8) ? undefined : mode === "login" ? "पासवर्ड लिखिए।" : "कम से कम 8 अक्षर का पासवर्ड रखिए।",
+      email: /^\S+@\S+\.\S+$/.test(email) ? undefined : "Enter a valid email address.",
+      password: password.length >= (mode === "login" ? 1 : 8) ? undefined : mode === "login" ? "Enter your password." : "Choose a password of at least 8 characters.",
     };
     setErrors(found);
     setError("");
@@ -96,7 +96,7 @@ export default function LoginClient({ next }: { next: string | null }) {
         await register(email, password, name);
       }
     } catch (err) {
-      setError(errorMessage(err, "लॉगिन नहीं हो सका। फिर कोशिश करें।"));
+      setError(errorMessage(err, "Could not log in. Please try again."));
     } finally {
       setSubmitting(false);
     }
@@ -111,12 +111,12 @@ export default function LoginClient({ next }: { next: string | null }) {
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
         {error && <Notice tone="error">{error}</Notice>}
         {mode === "register" && (
-          <Field label="नाम">{(p) => <Input {...p} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+          <Field label="Name">{(p) => <Input {...p} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />}</Field>
         )}
-        <Field label="ईमेल" error={errors.email}>
+        <Field label="Email" error={errors.email}>
           {(p) => <Input {...p} type="email" autoComplete="email" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} />}
         </Field>
-        <Field label="पासवर्ड" error={errors.password}>
+        <Field label="Password" error={errors.password}>
           {(p) => (
             <Input
               {...p}
@@ -128,7 +128,7 @@ export default function LoginClient({ next }: { next: string | null }) {
           )}
         </Field>
         <Button type="submit" busy={submitting}>
-          {mode === "login" ? "लॉगिन करें" : "खाता बनाएँ"}
+          {mode === "login" ? "Log in" : "Create account"}
         </Button>
       </form>
 
@@ -141,14 +141,14 @@ export default function LoginClient({ next }: { next: string | null }) {
           setError("");
         }}
       >
-        {mode === "login" ? "खाता नहीं है? नया खाता बनाएँ" : "खाता पहले से है? लॉगिन करें"}
+        {mode === "login" ? "No account? Create one" : "Already have an account? Log in"}
       </Button>
 
       <div className="mt-4 flex justify-center" ref={googleButtonRef} />
 
       <p className="mt-4 text-center">
         <Link href="/" className="inline-flex min-h-11 items-center underline underline-offset-4">
-          मुखपृष्ठ पर लौटें
+          Back to Home
         </Link>
       </p>
     </div>

@@ -79,7 +79,7 @@ export const errorMessage = (err: unknown, fallback: string) => (err instanceof 
 export function toError(status: number, body: unknown): ApiError {
   const b = body as { error?: string | { code?: string; message?: string; messageHi?: string; details?: unknown }; message?: string } | null;
   const e = typeof b?.error === "object" ? b.error : undefined;
-  const message = e?.messageHi || e?.message || (typeof b?.error === "string" ? b.error : b?.message) || `अनुरोध पूरा नहीं हुआ (${status})`;
+  const message = e?.message || e?.messageHi || (typeof b?.error === "string" ? b.error : b?.message) || `Request failed (${status})`;
   return new ApiError(message, status, e?.code, e?.details);
 }
 
@@ -195,7 +195,7 @@ export async function uploadFile(
   if (options?.batchId) params.set("batchId", options.batchId);
   const query = params.toString() ? `?${params.toString()}` : "";
   const body = await sendUpload<{ url: string }>(`/api/upload/${kind}${query}`, formData, options?.onProgress);
-  if (!body.url) throw new ApiError("फ़ाइल का पता नहीं मिला।", 500);
+  if (!body.url) throw new ApiError("File URL not received.", 500);
   return body.url;
 }
 
@@ -215,7 +215,7 @@ export async function sendUpload<T>(path: string, form: FormData, onProgress?: (
       if (xhr.status >= 200 && xhr.status < 300 && body) resolve(body as T);
       else reject(toError(xhr.status, body));
     };
-    xhr.onerror = () => reject(new ApiError("अपलोड रुक गया। इंटरनेट देखकर फिर कोशिश करें।", 0));
+    xhr.onerror = () => reject(new ApiError("Upload stopped. Check your internet and try again.", 0));
     xhr.send(form);
   });
 

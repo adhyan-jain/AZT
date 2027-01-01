@@ -118,7 +118,7 @@ export function StoriesViewer({ stories }: { stories: StorySlide[] }) {
       <ul>
         {stories.map((slide, i) => <li key={slide.id}>
           <Link href={storyPath(slide.slug)} prefetch={false} aria-haspopup="dialog" data-seen={seen.has(slide.id)}
-            aria-label={seen.has(slide.id) ? `${slide.title} (देख चुके हैं)` : slide.title}
+            aria-label={seen.has(slide.id) ? `${slide.title} (seen)` : slide.title}
             onClick={(event) => {
               if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.altKey || event.shiftKey || event.ctrlKey) return;
               event.preventDefault();
@@ -155,10 +155,10 @@ export function StoriesViewer({ stories }: { stories: StorySlide[] }) {
             </div>
             <div className="public-viewer-controls">
               {stories.length > 1 && <button type="button" className="public-icon public-viewer-pause"
-                aria-label={stopped ? "खबरें चलाएँ" : "खबरें रोकें"} onClick={() => setStopped(!stopped)}>
+                aria-label={stopped ? "Play stories" : "Pause stories"} onClick={() => setStopped(!stopped)}>
                 {stopped ? <Play aria-hidden /> : <Pause aria-hidden />}
               </button>}
-              <DialogClose ref={close} aria-label="बंद करें" className="public-icon"><X aria-hidden /></DialogClose>
+              <DialogClose ref={close} aria-label="Close" className="public-icon"><X aria-hidden /></DialogClose>
             </div>
           </div>
           <div className="public-viewer-media" onPointerDown={startGesture} onPointerUp={endGesture}
@@ -172,10 +172,10 @@ export function StoriesViewer({ stories }: { stories: StorySlide[] }) {
             }}>
             <ReaderImage key={story.id} src={getImageUrl(story.featuredImage)} alt={story.imageAlt ?? ""} width={900} height={700} />
             <div className="public-viewer-tap">
-              <button type="button" aria-label="पिछली खबर" aria-disabled={index === 0} onClick={() => step(-1)}>
+              <button type="button" aria-label="Previous story" aria-disabled={index === 0} onClick={() => step(-1)}>
                 <ChevronLeft aria-hidden />
               </button>
-              <button type="button" aria-label={index === stories.length - 1 ? "बंद करें" : "अगली खबर"} onClick={() => step(1)}>
+              <button type="button" aria-label={index === stories.length - 1 ? "Close" : "Next story"} onClick={() => step(1)}>
                 {index === stories.length - 1 ? <X aria-hidden /> : <ChevronRight aria-hidden />}
               </button>
             </div>
@@ -185,11 +185,11 @@ export function StoriesViewer({ stories }: { stories: StorySlide[] }) {
           }} onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovering(true); }}
             onPointerLeave={() => setHovering(false)}>
             <h2 aria-live="polite" aria-atomic="true">
-              <span className="sr-only">खबर {index + 1} / {stories.length}। </span>{story.title}
+              <span className="sr-only">Story {index + 1} of {stories.length}. </span>{story.title}
             </h2>
             {story.excerpt && <p>{story.excerpt}</p>}
             <Link className="public-button" href={storyPath(story.slug)} onNavigate={() => { trigger.current = null; dismiss(); }}>
-              पूरी खबर पढ़ें <span aria-hidden>→</span>
+              Read full story <span aria-hidden>→</span>
             </Link>
           </div>
         </div>}

@@ -6,7 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 export default function YearTabs({ years }: { years: { year: string; content: ReactNode }[] }) {
   return (
     <Tabs defaultValue={years[0].year}>
-      <TabsList aria-label="वर्ष" className="mb-6 gap-2 border-b-2 border-charcoal pb-3">
+      <TabsList aria-label="Year" className="mb-6 gap-2 border-b-2 border-charcoal pb-3">
         {years.map(({ year }) => (
           <TabsTrigger
             key={year}

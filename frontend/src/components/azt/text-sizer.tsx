@@ -36,15 +36,15 @@ export default function TextSizer() {
 
   const button = "min-h-12 min-w-12 text-ui font-semibold hover:bg-cream-dark disabled:text-muted";
   return (
-    <div role="group" aria-label="अक्षर का आकार" className="inline-flex w-fit items-center rounded-control border border-control bg-paper">
-      <button type="button" className={button} disabled={index === 0} onClick={() => set(index - 1)} aria-label="अक्षर छोटे करें">
-        अ−
+    <div role="group" aria-label="Text size" className="inline-flex w-fit items-center rounded-control border border-control bg-paper">
+      <button type="button" className={button} disabled={index === 0} onClick={() => set(index - 1)} aria-label="Decrease text size">
+        A-
       </button>
       <output className="min-w-12 border-x border-border text-center tabular-nums" aria-live="polite">
         {size}
       </output>
-      <button type="button" className={button} disabled={index === SIZES.length - 1} onClick={() => set(index + 1)} aria-label="अक्षर बड़े करें">
-        अ+
+      <button type="button" className={button} disabled={index === SIZES.length - 1} onClick={() => set(index + 1)} aria-label="Increase text size">
+        A+
       </button>
     </div>
   );

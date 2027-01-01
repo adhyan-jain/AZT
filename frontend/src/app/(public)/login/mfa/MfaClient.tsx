@@ -52,12 +52,12 @@ export default function MfaClient() {
     run(async () => {
       const { data } = await api.post<{ data: { secret: string; otpauthUrl: string } }>("/api/auth/mfa/enrol", undefined, { stay: true });
       setSetup({ secret: data.secret, qr: await QRCode.toDataURL(data.otpauthUrl, { margin: 4, width: 240 }) });
-    }, "सेट-अप शुरू नहीं हो सका।");
+    }, "Could not start setup.");
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const value = code.trim();
-    if (!value) return setError("कोड लिखिए।");
+    if (!value) return setError("Enter the code.");
     void run(async () => {
       if (mfa.enrolled) {
         await api.post("/api/auth/mfa/verify", recovery ? { recoveryCode: value } : { code: value }, { stay: true });
@@ -67,40 +67,40 @@ export default function MfaClient() {
         setCodes(data.recoveryCodes);
       }
       setCode("");
-    }, "कोड जाँचा नहीं जा सका।");
+    }, "Could not verify the code.");
   };
 
   if (codes) {
     const text = codes.join("\n");
     return (
       <div className="flex flex-col gap-4">
-        <Notice tone="warning">ये बचाव कोड केवल इसी बार दिखेंगे। फ़ोन खो जाए तो इन्हीं से लॉगिन होगा। हर कोड एक बार चलता है।</Notice>
+        <Notice tone="warning">These recovery codes will only be shown once. You will need them to sign in if you lose your phone. Each code works once.</Notice>
         <ul className="border border-border bg-paper p-4 font-mono">
           {codes.map((c) => (
             <li key={c}>{c}</li>
           ))}
         </ul>
         <div className="flex flex-wrap gap-3">
-          <Button variant="secondary" onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => setError("कॉपी नहीं हो सका। कोड चुनकर कॉपी करें।"))}>
-            {copied ? "कॉपी हो गया" : "सब कॉपी करें"}
+          <Button variant="secondary" onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => setError("Could not copy. Select the codes and copy them."))}>
+            {copied ? "Copied" : "Copy all"}
           </Button>
           <Button asChild variant="secondary">
             <a href={`data:text/plain;charset=utf-8,${encodeURIComponent(text)}`} download="azt-recovery-codes.txt">
-              फ़ाइल डाउनलोड करें
+              Download file
             </a>
           </Button>
         </div>
         {error && <Notice tone="error">{error}</Notice>}
-        <Checkbox label="मैंने ये कोड सुरक्षित जगह रख लिए हैं" checked={kept} onCheckedChange={(v) => setKept(v === true)} />
+        <Checkbox label="I have saved these codes in a safe place" checked={kept} onCheckedChange={(v) => setKept(v === true)} />
         <Button
           disabled={!kept}
           busy={busy}
           onClick={() => void run(async () => {
             await refresh();
             setCodes(null);
-          }, "आगे नहीं बढ़ सके। फिर कोशिश करें।")}
+          }, "Could not continue. Please try again.")}
         >
-          आगे बढ़ें
+          Continue
         </Button>
       </div>
     );
@@ -112,27 +112,27 @@ export default function MfaClient() {
 
       {!mfa.enrolled && !setup && (
         <>
-          <p>संपादन के लिए पासवर्ड के साथ एक और कोड ज़रूरी है। फ़ोन में कोई ऑथेंटिकेटर ऐप रखें, फिर शुरू करें।</p>
+          <p>Editing requires a second code along with your password. Install an authenticator app on your phone, then begin.</p>
           <Button busy={busy} onClick={enrol}>
-            सेट-अप शुरू करें
+            Start setup
           </Button>
         </>
       )}
 
       {!mfa.enrolled && setup && (
         <>
-          <p>1. ऑथेंटिकेटर ऐप से यह चौकोर कोड स्कैन करें।</p>
+          <p>1. Scan this QR code with your authenticator app.</p>
           {/* eslint-disable-next-line @next/next/no-img-element -- a data URL drawn in this browser */}
-          <img src={setup.qr} alt="ऑथेंटिकेटर ऐप के लिए QR कोड" width={240} height={240} className="self-center border border-border-dark" />
-          <p>स्कैन न हो तो ऐप में यह कुंजी टाइप करें:</p>
+          <img src={setup.qr} alt="QR code for authenticator app" width={240} height={240} className="self-center border border-border-dark" />
+          <p>If scanning does not work, enter this key in the app:</p>
           <p className="border border-border bg-paper p-3 text-center font-mono break-all">{setup.secret.match(/.{1,4}/g)?.join(" ")}</p>
-          <p>2. ऐप में जो 6 अंक दिखें, वे यहाँ लिखें।</p>
+          <p>2. Enter the 6-digit code shown in the app.</p>
         </>
       )}
 
       {(mfa.enrolled || setup) && (
         <form noValidate onSubmit={submit} className="flex flex-col gap-4">
-          <Field label={recovery ? "बचाव कोड" : "6 अंकों का कोड"} help={recovery ? "सेट-अप के समय मिला कोई एक कोड।" : "ऑथेंटिकेटर ऐप में देखें।"}>
+          <Field label={recovery ? "Recovery code" : "6-digit code"} help={recovery ? "Any one code from setup." : "Check your authenticator app."}>
             {(p) => (
               <Input
                 {...p}
@@ -146,7 +146,7 @@ export default function MfaClient() {
             )}
           </Field>
           <Button type="submit" busy={busy}>
-            {mfa.enrolled ? "जाँचें और आगे बढ़ें" : "पुष्टि करें"}
+            {mfa.enrolled ? "Verify and continue" : "Confirm"}
           </Button>
         </form>
       )}
@@ -160,11 +160,11 @@ export default function MfaClient() {
             setError("");
           }}
         >
-          {recovery ? "ऐप वाला कोड लिखें" : "फ़ोन पास में नहीं? बचाव कोड लिखें"}
+          {recovery ? "Use app code" : "No phone? Use a recovery code"}
         </Button>
       )}
       <Button variant="link" onClick={logout}>
-        लॉगआउट
+        Log out
       </Button>
     </div>
   );

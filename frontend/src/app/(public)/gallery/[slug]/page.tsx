@@ -28,7 +28,7 @@ export default async function GalleryPage({ params }: { params: Promise<{ slug: 
   const key = pathPart((await params).slug);
   const gallery = await get<Gallery>(`/galleries/${key}`);
   if (gallery) return <ContentPage title={gallery.title}>
-    {gallery.items.length ? <PhotoGrid pictures={gallery.items} /> : <ContentState text="अभी कोई तस्वीर उपलब्ध नहीं है।" />}
+    {gallery.items.length ? <PhotoGrid pictures={gallery.items} /> : <ContentState text="No photos available yet." />}
   </ContentPage>;
   const group = gallery === undefined ? await get<Collection>(`/collections/${key}`) : null;
   if (group === undefined || (group && group.type !== "GALLERY")) notFound();
@@ -36,6 +36,6 @@ export default async function GalleryPage({ params }: { params: Promise<{ slug: 
   const galleries = await get<GalleryCard[]>(`/galleries?collection=${key}`);
   return <ContentPage title={group.label}>
     {group.intro && <p className="mb-4 whitespace-pre-line">{group.intro}</p>}
-    {galleries?.length ? <GalleryCards galleries={galleries} masonry /> : <ContentState failed={galleries === null} text={group.emptyText || "अभी कोई तस्वीर प्रकाशित नहीं हुई है।"} />}
+    {galleries?.length ? <GalleryCards galleries={galleries} masonry /> : <ContentState failed={galleries === null} text={group.emptyText || "No photos published yet."} />}
   </ContentPage>;
 }

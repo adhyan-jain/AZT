@@ -34,10 +34,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function EventPage({ params, searchParams }: Props) {
   const event = await getEvent((await params).slug);
   const terms = readHighlights((await searchParams).highlight);
-  if (!event) return <div className="page-wrap public-page"><LoadError message="यह कार्यक्रम अभी नहीं खुल सका।" /></div>;
+  if (!event) return <div className="page-wrap public-page"><LoadError message="Could not load this event right now." /></div>;
   const href = eventHref(event.slug);
   const time = (value: string) => event.allDay ? localEventDate(value) : value;
-  const note = event.state === "CANCELLED" ? "कार्यक्रम रद्द है।" : event.state === "POSTPONED" ? "कार्यक्रम स्थगित है।" : null;
+  const note = event.state === "CANCELLED" ? "This event has been cancelled." : event.state === "POSTPONED" ? "This event has been postponed." : null;
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Event",
@@ -67,17 +67,17 @@ export default async function EventPage({ params, searchParams }: Props) {
       {(note || event.publicNote) && <Notice tone={note ? "warning" : "info"}>{[note, event.publicNote].filter(Boolean).join(" ")}</Notice>}
       <div className="grid gap-5 md:grid-cols-2">
         <dl className="grid content-start gap-3">
-          <div><dt className="font-bold">तारीख</dt><dd>
+          <div><dt className="font-bold">Date</dt><dd>
             <time dateTime={time(event.startsAt)}>{showEventDate(event.startsAt, event.allDay)}</time>
-            {event.endsAt && <> से <time dateTime={time(event.endsAt)}>{showEventDate(event.endsAt, event.allDay)}</time></>}
-            {event.allDay && " · पूरा दिन"}
+            {event.endsAt && <> to <time dateTime={time(event.endsAt)}>{showEventDate(event.endsAt, event.allDay)}</time></>}
+            {event.allDay && " · All day"}
           </dd></div>
-          <div><dt className="font-bold">स्थान</dt><dd><Highlight text={event.venue} terms={terms} /><br />{event.address}</dd></div>
-          <div><dt className="font-bold">आयोजक</dt><dd>{event.organiser}</dd></div>
-          {event.contact && <div><dt className="font-bold">आयोजक से संपर्क</dt><dd className="whitespace-pre-line break-words">{event.contact}</dd></div>}
+          <div><dt className="font-bold">Venue</dt><dd><Highlight text={event.venue} terms={terms} /><br />{event.address}</dd></div>
+          <div><dt className="font-bold">Organiser</dt><dd>{event.organiser}</dd></div>
+          {event.contact && <div><dt className="font-bold">Organiser contact</dt><dd className="whitespace-pre-line break-words">{event.contact}</dd></div>}
           <div className="flex flex-wrap gap-2">
-            <a href={`/api${href}/calendar.ics`} className={buttonClass("secondary")} download>कैलेंडर में जोड़ें</a>
-            {event.mapUrl && <a href={event.mapUrl} className={buttonClass("secondary")}>रास्ता देखें</a>}
+            <a href={`/api${href}/calendar.ics`} className={buttonClass("secondary")} download>Add to calendar</a>
+            {event.mapUrl && <a href={event.mapUrl} className={buttonClass("secondary")}>View directions</a>}
           </div>
         </dl>
         {event.coverUrl && (
@@ -93,7 +93,7 @@ export default async function EventPage({ params, searchParams }: Props) {
           {event.rules && <p className="whitespace-pre-line">{event.rules}</p>}
           {event.ageBands.length > 0 && <ul className="mt-3 list-disc pl-6">
             {event.ageBands.map(({ label, minAge, maxAge, seatsLeft }) => (
-              <li key={minAge}>{label} ({minAge}–{maxAge} साल){seatsLeft !== undefined && ` · ${seatsLeft} सीटें बाकी`}</li>
+              <li key={minAge}>{label} ({minAge}–{maxAge} years){seatsLeft !== undefined && ` · ${seatsLeft} seats left`}</li>
             ))}
           </ul>}
         </section>
@@ -101,10 +101,10 @@ export default async function EventPage({ params, searchParams }: Props) {
       <section>
         <SectionTitle href="/events/entry" linkLabel="View my registration">Registration</SectionTitle>
         <div className="mb-3 space-y-1">
-          {event.registration.opensAt && <p>शुरू {showEventDate(event.registration.opensAt)}</p>}
-          {event.registration.closesAt && <p>अंतिम समय {showEventDate(event.registration.closesAt)}</p>}
-          {event.registration.seatsLeft !== undefined && <p>{event.registration.seatsLeft} सीटें बाकी</p>}
-          {event.registration.open && event.registration.waitlistEnabled && <p>सीटें भरने पर नाम प्रतीक्षा सूची में जाएगा।</p>}
+          {event.registration.opensAt && <p>Opens {showEventDate(event.registration.opensAt)}</p>}
+          {event.registration.closesAt && <p>Closes {showEventDate(event.registration.closesAt)}</p>}
+          {event.registration.seatsLeft !== undefined && <p>{event.registration.seatsLeft} seats left</p>}
+          {event.registration.open && event.registration.waitlistEnabled && <p>If seats are full, your name will be added to the waitlist.</p>}
         </div>
         {event.registration.open ? <Registration event={{ slug: event.slug, startsAt: event.startsAt, ageBands: event.ageBands }} />
           : <Notice tone="info">{event.registration.reason}</Notice>}
