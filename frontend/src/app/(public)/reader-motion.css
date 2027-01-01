@@ -79,7 +79,7 @@
 .public-home-reader .public-stage-copy:focus-visible { outline-offset: -5px; }
 .public-home-reader .public-stage-copy h2 {
   font-size: clamp(2rem, 4.2vw, 4.5rem);
-  line-height: 1.19;
+  line-height: 1.28;
   animation: reader-lift .55s var(--public-ease) both;
 }
 .public-home-reader .public-stage-copy p { animation: none; }

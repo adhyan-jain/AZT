@@ -267,7 +267,9 @@
   line-height: 1.25;
 }
 .public-stage-copy p { margin-top: 12px; font-size: 1.15rem; max-width: 35em; }
-.public-stage-copy > div { overflow: hidden; }
+/* The clip hides the rising headline; the padding keeps Devanagari marks above the line from being cut. */
+.public-stage-copy > div { overflow: hidden; padding-top: .6rem; margin-top: -.6rem; }
+.public-stage-copy > div h2 { padding-top: .04em; }
 .public-stage-copy h2 { animation: public-title-in .9s var(--public-ease) both; }
 .public-stage-copy p { animation: public-fade .55s var(--public-ease) both; }
 @keyframes public-title-in { from { translate: 0 100%; } }
