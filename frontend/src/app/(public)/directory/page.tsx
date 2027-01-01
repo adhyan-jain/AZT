@@ -22,7 +22,7 @@ interface DirectoryRelease {
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Directory",
-  description: "Published directories from ऑल जोन टाइम्स.",
+  description: "Published directories from All Zone Times.",
   alternates: { canonical: "/directory" },
 };
 

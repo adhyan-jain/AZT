@@ -5,7 +5,7 @@ import ArticlesClient from "./ArticlesClient";
 
 export const metadata: Metadata = {
   title: "Latest News",
-  description: "All published news from ऑल जोन टाइम्स.",
+  description: "All published news from All Zone Times.",
   alternates: { canonical: "/articles" },
 };
 

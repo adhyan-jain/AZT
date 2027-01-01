@@ -32,5 +32,5 @@ test("strips contacts that span formatting or contain invisible characters", () 
     content: "<p>जानकारी <b>निजी</b><i>@example.invalid</i> और <em>९८७६५</em>-४३२१०</p>" });
   assert.doesNotMatch(JSON.stringify(copy), /example\.invalid|९८७६५|४३२१०/);
   assert.match(copy.content, /जानकारी/);
-  assert.equal(safeStoryCopy({ ...copy, excerpt: "निज​ी@example.invalid" }).excerpt, "[ईमेल]");
+  assert.equal(safeStoryCopy({ ...copy, excerpt: "निज​ी@example.invalid" }).excerpt, "[email]");
 });

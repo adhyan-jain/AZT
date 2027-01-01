@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { oldStoryLocation, withdrawnResponse } from "./withdrawn-story.ts";
 
-test("withdrawal sends HTTP 410 with a Hindi notice for readers and no HEAD body", async () => {
+test("withdrawal sends HTTP 410 with an English notice for readers and no HEAD body", async () => {
   const page = withdrawnResponse(false);
   assert.equal(page.status, 410);
   assert.equal(page.headers.get("Cache-Control"), "no-store");
-  assert.match(await page.text(), /यह खबर हटा ली गई है/);
+  assert.match(await page.text(), /This story has been removed/);
   const head = withdrawnResponse(true);
   assert.equal(head.status, 410);
   assert.equal(await head.text(), "");
