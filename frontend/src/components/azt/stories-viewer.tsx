@@ -128,7 +128,7 @@ export function StoriesViewer({ stories }: { stories: StorySlide[] }) {
             <span className="public-story-ring">
               <ReaderImage src={getImageUrl(slide.featuredImage)} alt="" width={96} height={96} loading="lazy" />
             </span>
-            <span><span className="line-clamp-2">{slide.title}</span></span>
+            <span className="w-full min-w-0 truncate">{slide.title}</span>
           </Link>
         </li>)}
       </ul>
