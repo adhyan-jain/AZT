@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, House, Images, Menu as MenuIcon, Newspaper, Search, Users, X } from "lucide-react";
+import { ChevronDown, Download, House, Images, Menu as MenuIcon, Newspaper, Search, Users, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Dialog as RadixDialog } from "radix-ui";
@@ -9,6 +9,7 @@ import { ActiveIndicator } from "@/components/azt/active-indicator";
 import { Dialog, DialogClose, DialogTrigger } from "@/components/ui/dialog";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { allGroups, issueLinks, site, submitNews, type NavGroup } from "@/lib/nav";
+import { useInstallPrompt } from "./install-prompt-card";
 import UtilityBar from "./utility-bar";
 
 const [main, community, delhi, special, lifestyle, library, connect] = allGroups;
@@ -52,8 +53,10 @@ export default function PublicHeader({ groups, fontClass, container }: { groups?
   const dockIndicator = useId();
   const [menu, setMenu] = useState<string>();
   const [full, setFull] = useState(false);
+  const [showIosHelp, setShowIosHelp] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const { canInstallInMenu, hasBeforeInstallPrompt, promptInstall } = useInstallPrompt();
   const navigation = menuGroups(groups);
   const openedFrom = useRef<HTMLButtonElement>(null);
 
@@ -135,7 +138,29 @@ export default function PublicHeader({ groups, fontClass, container }: { groups?
             <div className="flex flex-wrap gap-3">
               <DialogClose asChild><Link href={issueLinks.current.href} className="public-button public-button-white" lang="en">Read the Paper</Link></DialogClose>
               <DialogClose asChild><Link href={submitNews.href} className="public-button public-button-outline" lang="en">{submitNews.label}</Link></DialogClose>
+              {canInstallInMenu && (
+                <button
+                  type="button"
+                  className="public-button public-button-outline gap-2"
+                  onClick={() => {
+                    if (hasBeforeInstallPrompt) {
+                      setFull(false);
+                      void promptInstall();
+                    } else {
+                      setShowIosHelp((current) => !current);
+                    }
+                  }}
+                >
+                  <Download size={18} aria-hidden />
+                  ऐप डाउनलोड करें
+                </button>
+              )}
             </div>
+            {canInstallInMenu && showIosHelp && !hasBeforeInstallPrompt && (
+              <p className="mt-2 text-sm text-white/90">
+                1. <strong>Share</strong> दबाएँ → 2. <strong>Add to Home Screen</strong> चुनें।
+              </p>
+            )}
             <div className="public-menu-groups" lang="en">
               {navigation.map((group) => <div key={group.label}>
                 <h2>{group.label}</h2>

@@ -24,7 +24,7 @@ export function PhotoGrid({ pictures }: { pictures: MediaPicture[] }) {
       <RadixDialog.Content className="public-gallery-dialog p-3" aria-describedby={undefined}
         onCloseAutoFocus={(event) => { event.preventDefault(); source.current?.focus(); }}>
         <RadixDialog.Title className="sr-only">Photo</RadixDialog.Title>
-        <DialogClose className="mb-3 ml-auto flex size-11 items-center justify-center rounded-full bg-white text-[#243090]" aria-label="बंद करें">
+        <DialogClose className="mb-3 ml-auto flex size-11 items-center justify-center rounded-full bg-white text-[#2a2120]" aria-label="बंद करें">
           <X aria-hidden />
         </DialogClose>
         {selected && <div className="mx-auto w-fit text-center">

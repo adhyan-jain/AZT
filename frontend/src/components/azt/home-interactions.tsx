@@ -9,7 +9,7 @@ import { ActiveIndicator } from "./active-indicator";
 import { ReaderImage } from "./reader-image";
 import { StoryCard, storyKicker, type StoryCardData } from "./story-item";
 
-const palette = ["#c01010", "#243090", "#00743a", "#161e63", "#99320f"];
+const palette = ["#c01010", "#2a2120", "#00743a", "#5c1a14", "#99320f"];
 const motionQuery = "(prefers-reduced-motion: reduce)";
 
 function subscribeMotion(callback: () => void) {
