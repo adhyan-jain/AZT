@@ -36,7 +36,7 @@
   padding-inline-start: 5px;
 }
 .public-story-strip ul { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: thin; padding: 6px 5px; }
-.public-story-strip li { flex: 0 0 clamp(79px, 8vw, 104px); }
+.public-story-strip li { flex: 0 0 clamp(79px, 8vw, 104px); min-width: 0; }
 .public-story-strip a {
   display: flex;
   flex-direction: column;
