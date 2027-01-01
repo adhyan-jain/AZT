@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Newspaper } from "lucide-react";
+import { ArrowRight, Clock, Newspaper } from "lucide-react";
 import Link from "next/link";
 import { notFound, permanentRedirect, unstable_rethrow } from "next/navigation";
 import Highlight from "@/components/azt/highlight";
@@ -7,7 +7,9 @@ import { readHighlights, resultHref } from "@/lib/search-highlight";
 import { PublicSectionTitle } from "@/components/azt/public-sections";
 import { EmptyState, Notice } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
-import { StoryGrid, storyKicker } from "@/components/azt/story-item";
+import { ReadingProgress } from "@/components/azt/reading-progress";
+import { ReaderImage } from "@/components/azt/reader-image";
+import { StoryCard, StoryGrid, storyKicker } from "@/components/azt/story-item";
 import TextSizer from "@/components/azt/text-sizer";
 import { buttonClass } from "@/components/ui/button";
 import { errorStatus, fetchArticle, getImageUrl } from "@/lib/api";
@@ -18,6 +20,7 @@ import { correction, site } from "@/lib/nav";
 import { loadSite } from "@/lib/site-api";
 import { mediaUrl } from "@/lib/site-content";
 import { articleHtml } from "@/lib/sanitize";
+import { articleFollowups, readingMinutes } from "@/lib/reader-stories";
 import { moreStories, withdrawnText, withdrawnTitle } from "@/lib/withdrawn-story";
 import { Article } from "@/types";
 import AnalyticsView from "@/components/azt/analytics-view";
@@ -97,10 +100,11 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
   const printHref = linked
     ? `/digital-paper/${linked.editionSlug}?page=${linked.pageNumber}`
     : canOpenPrint && article.edition && `/digital-paper/${article.edition.slug}${article.pdfPageNumber ? `?page=${article.pdfPageNumber}` : ""}`;
-  const shared = (a: Article) =>
-    a.regions?.some((r) => article.regions?.some((x) => x.id === r.id)) ||
-    a.communities?.some((c) => article.communities?.some((x) => x.id === c.id));
-  const related = ((await loadArticles()) ?? []).filter((a) => a.isPublished && a.id !== article.id && shared(a)).slice(0, 4);
+  const candidates = await loadArticles();
+  const { next, related } = articleFollowups(article, candidates ?? []);
+  const html = articleHtml(article.content ?? "", highlights);
+  const minutes = readingMinutes(html);
+  const share = { storyId: Number(article.id), title: article.title, shareText: seo?.shareText, url: canonicalUrl(storyPath(article.slug)) };
   const kicker = storyKicker(article);
   const modified = article.releasedAt ?? article.updatedAt;
   const updated = formatDate(modified) !== formatDate(article.createdAt);
@@ -124,6 +128,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
     <div className="page-wrap public-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(jsonLd) }} />
       <article className="public-story">
+        <ReadingProgress />
         <header>
           <Link href="/articles" className="inline-flex min-h-11 items-center font-bold text-newspaper-red hover:underline" lang="en">
             ← Latest News
@@ -135,8 +140,9 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
 
         {article.featuredImage && (
           <figure className="public-story-banner">
-            {/* eslint-disable-next-line @next/next/no-img-element -- storage host is deployment config */}
-            <img src={getImageUrl(article.featuredImage)} alt={article.imageAlt ?? ""} width={1360} height={765} />
+            <div className="public-story-banner-media">
+              <ReaderImage src={getImageUrl(article.featuredImage)} alt={article.imageAlt ?? ""} width={1360} height={765} fetchPriority="high" />
+            </div>
             {(article.imageCaption || article.imageCredit) && <figcaption className="mt-2 text-meta text-muted">
               {article.imageCaption && <span className="block">{article.imageCaption}</span>}
               {article.imageCredit && <span className="block">तस्वीर: {article.imageCredit}</span>}
@@ -163,16 +169,20 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
           </div>}
 
           <div className="my-4 flex flex-wrap items-center gap-3">
+            {minutes > 0 && <p className="inline-flex items-center gap-2 text-meta font-semibold text-muted">
+              <Clock className="size-4 shrink-0" aria-hidden /> पढ़ने में लगभग {minutes.toLocaleString("hi-IN")} मिनट
+            </p>}
             <TextSizer />
+            <ShareActions {...share} compact />
             <AnalyticsView storyId={Number(article.id)} />
           </div>
-          <div className="article-content" dangerouslySetInnerHTML={{ __html: articleHtml(article.content ?? "", highlights) }} />
+          <div className="article-content" dangerouslySetInnerHTML={{ __html: html }} />
 
           {!!article.subjects?.length && <nav aria-label="इस खबर के विषय" className="mt-4 flex flex-wrap gap-2">
             {article.subjects.map((subject) => <Link key={subject.path} href={subject.path} className={buttonClass("secondary")}>{subject.name}</Link>)}
           </nav>}
           <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-border pt-4">
-            <ShareActions storyId={Number(article.id)} title={article.title} shareText={seo?.shareText} url={`${site.url}/articles/${article.slug}`} />
+            <ShareActions {...share} />
             {(returnToPaper || printHref) && (
               <Link href={returnToPaper || printHref || "/archive"} className={buttonClass("secondary")}>
                 <Newspaper aria-hidden className="size-5" />
@@ -186,10 +196,18 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
         </div>
       </article>
 
-      {related.length > 0 && <section className="public-section">
-        <PublicSectionTitle title="Related News" />
-        <StoryGrid articles={related} />
-      </section>}
+      <div className="public-story-followups">
+        <section className="public-next-story">
+          <h2 lang="en">Next Story <ArrowRight aria-hidden /></h2>
+          {next ? <StoryCard article={next} deck />
+            : candidates === null ? <LoadError message="अगली खबर अभी नहीं खुल सकी।" />
+              : <p>अभी अगली खबर उपलब्ध नहीं है।</p>}
+        </section>
+        {related.length > 0 && <section className="public-section">
+          <PublicSectionTitle title="Related News" />
+          <StoryGrid articles={related} />
+        </section>}
+      </div>
     </div>
   );
 }

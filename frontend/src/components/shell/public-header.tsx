@@ -4,7 +4,8 @@ import { ChevronDown, House, Images, Menu as MenuIcon, Newspaper, Search, Users,
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Dialog as RadixDialog } from "radix-ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { ActiveIndicator } from "@/components/azt/active-indicator";
 import { Dialog, DialogClose, DialogTrigger } from "@/components/ui/dialog";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { allGroups, issueLinks, site, submitNews, type NavGroup } from "@/lib/nav";
@@ -48,6 +49,7 @@ const isCurrent = (path: string, href: string) =>
 
 export default function PublicHeader({ groups, fontClass, container }: { groups?: NavGroup[]; fontClass: string; container?: HTMLElement }) {
   const path = usePathname();
+  const dockIndicator = useId();
   const [menu, setMenu] = useState<string>();
   const [full, setFull] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -95,7 +97,7 @@ export default function PublicHeader({ groups, fontClass, container }: { groups?
                     <MenuTrigger data-current={group.items.some((item) => isCurrent(path, item.href))}>
                       {group.label}<ChevronDown aria-hidden size={15} />
                     </MenuTrigger>
-                    <MenuContent className={`public-dropdown ${fontClass}`} collisionPadding={12} container={container}>
+                    <MenuContent className={`public-dropdown ${fontClass} ${container ? "" : "public-reader-dropdown"}`} collisionPadding={12} container={container}>
                       {group.items.map((item) => (
                         <MenuItem key={item.href} asChild>
                           <Link href={item.href} aria-current={path === item.href ? "page" : undefined} lang="en">{item.label}</Link>
@@ -116,13 +118,14 @@ export default function PublicHeader({ groups, fontClass, container }: { groups?
         {dock.map(({ href, label, icon: Icon }) => (
           <Link href={href} key={href} aria-current={isCurrent(path, href) ? "page" : undefined}>
             <Icon size={22} aria-hidden /><span>{label}</span>
+            {!container && isCurrent(path, href) && <ActiveIndicator group={dockIndicator} />}
           </Link>
         ))}
         {trigger(true)}
       </nav>
       <RadixDialog.Portal container={container}>
-        <RadixDialog.Overlay className="fixed inset-0 z-40 bg-black/60" />
-        <RadixDialog.Content className={`public-full-menu ${fontClass}`} aria-describedby={undefined}
+        <RadixDialog.Overlay className={`fixed inset-0 z-40 bg-black/60 ${container ? "" : "public-menu-overlay"}`} />
+        <RadixDialog.Content className={`public-full-menu ${fontClass} ${container ? "" : "public-reader-menu"}`} aria-describedby={undefined}
           onCloseAutoFocus={(event) => { event.preventDefault(); openedFrom.current?.focus(); }}>
           <div className="page-wrap">
             <div className="flex items-center justify-between gap-3">

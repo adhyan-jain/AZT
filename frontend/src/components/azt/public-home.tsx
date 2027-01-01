@@ -2,11 +2,13 @@ import { CalendarEventList } from "@/components/events/event-list";
 import { ContentState, GalleryCards } from "./site-content";
 import { resolveHomeContent, type HomeData } from "@/lib/home-content";
 import { CommunityStories, DelhiPanels, TopStories } from "./home-interactions";
+import { StoriesViewer } from "./stories-viewer";
 import { StoryGrid, storyCardData } from "./story-item";
 import { AboutBand, PaperBand, PhotoRun, PublicSectionTitle, SendBand, TimelineCards } from "./public-sections";
 import IssueCover from "./issue-cover";
 import VideoPlayer from "./video-player";
 import { navGroups, type NavGroup } from "@/lib/nav";
+import { storyStrip } from "@/lib/reader-stories";
 import type { HomeBlock } from "@/lib/home-blocks";
 import type { Article } from "@/types";
 
@@ -26,12 +28,15 @@ function HomeSection({ title, href, children }: { title: string; href?: string; 
   return <section className="page-wrap public-section"><PublicSectionTitle title={title} href={href} />{children}</section>;
 }
 
-export function PublicHome({ blocks, data, now, groups = navGroups, editorial = false, description }: {
-  blocks: HomeBlock[]; data: HomeData; now: number; groups?: NavGroup[]; editorial?: boolean; description?: string;
+export function PublicHome({ blocks, data, now, groups = navGroups, editorial = false, description, reader = false }: {
+  blocks: HomeBlock[]; data: HomeData; now: number; groups?: NavGroup[]; editorial?: boolean; description?: string; reader?: boolean;
 }) {
   const resolved = resolveHomeContent(blocks, data, now, editorial);
   const latestVideo = data.videos?.[0];
-  return <div className="public-home">
+  const slides = reader ? storyStrip(resolved.flatMap(({ stories }) => stories))
+    .map(({ id, slug, title, excerpt, featuredImage, imageAlt }) => ({ id: String(id), slug, title, excerpt, featuredImage, imageAlt })) : [];
+  return <div className={reader ? "public-home public-home-reader" : "public-home"}>
+    {slides.length > 0 && <StoriesViewer stories={slides} />}
     {resolved.map(({ block, stories }, index) => {
       const { type, title, limit } = block;
       const cards = stories.map(storyCardData);
@@ -39,7 +44,7 @@ export function PublicHome({ blocks, data, now, groups = navGroups, editorial = 
       let content: React.ReactNode;
       switch (type) {
         case "lead":
-          content = cards.length ? <TopStories key={cards.map((story) => story.id).join(",")} stories={cards} title={title} />
+          content = cards.length ? <TopStories key={cards.map((story) => story.id).join(",")} stories={cards} title={title} reader={reader} />
             : <HomeSection title={title}><ContentState failed={storyFailure} empty="अभी कोई खबर प्रकाशित नहीं हुई है" /></HomeSection>;
           break;
         case "issue":
@@ -49,8 +54,8 @@ export function PublicHome({ blocks, data, now, groups = navGroups, editorial = 
         case "topic":
           if (!cards.length && !editorial && !storyFailure) return null;
           content = <HomeSection title={title} href={block.collectionSlug ? `/topics/${encodeURIComponent(block.collectionSlug)}` : block.feed === "regions" ? "/localities" : "/communities"}>
-            {cards.length ? block.feed === "regions" ? <DelhiPanels stories={cards} />
-              : <CommunityStories stories={cards} options={communityOptions(stories, groups)} />
+            {cards.length ? block.feed === "regions" ? <DelhiPanels stories={cards} reader={reader} />
+              : <CommunityStories stories={cards} options={communityOptions(stories, groups)} reader={reader} />
               : <ContentState failed={storyFailure} />}
           </HomeSection>;
           break;

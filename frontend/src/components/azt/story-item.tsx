@@ -2,7 +2,9 @@ import Link from "next/link";
 import { getImageUrl } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/issues";
+import { storyPath } from "@/lib/metadata";
 import type { Article } from "@/types";
+import { ReaderImage } from "./reader-image";
 
 const headline = {
   lead: "text-headline-story md:text-headline-lead",
@@ -79,10 +81,9 @@ export function storyCardData({ id, slug, title, excerpt, featuredImage, imageAl
 export function StoryCard({ article, deck, level = 3 }: { article: StoryCardData; deck?: boolean; level?: 2 | 3 }) {
   const Heading = `h${level}` as const;
   const kicker = storyKicker(article);
-  return <Link href={`/articles/${article.slug}`} className="public-card">
+  return <Link href={storyPath(article.slug)} className="public-card">
     {article.featuredImage && <div className="public-card-media">
-      {/* eslint-disable-next-line @next/next/no-img-element -- media hosts are deployment config */}
-      <img src={getImageUrl(article.featuredImage)} alt={article.imageAlt ?? ""} width={600} height={400} loading="lazy" />
+      <ReaderImage src={getImageUrl(article.featuredImage)} alt={article.imageAlt ?? ""} width={600} height={400} loading="lazy" />
     </div>}
     <div>
       {kicker && <p className="text-meta font-bold text-newspaper-red">{kicker}</p>}

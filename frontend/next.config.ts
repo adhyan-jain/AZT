@@ -55,7 +55,7 @@ const nextConfig: NextConfig = {
       ],
     },
   ],
-  experimental: { proxyTimeout: 120_000 },
+  experimental: { proxyTimeout: 120_000, viewTransition: true },
 };
 
 export default nextConfig;

@@ -36,7 +36,7 @@ export default async function HomePage() {
   const data = await loadHomeData(blocks);
   return <>
     <h1 className="sr-only">{site.name}</h1>
-    <PublicHome blocks={blocks} data={data} now={asOf} groups={menus?.groups} editorial={editorial}
+    <PublicHome blocks={blocks} data={data} now={asOf} groups={menus?.groups} editorial={editorial} reader
       description={editorial ? undefined : publication?.description || site.description} />
   </>;
 }
