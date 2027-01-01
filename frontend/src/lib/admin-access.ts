@@ -33,7 +33,7 @@ const pages: Record<string, readonly string[]> = {
 };
 
 const menu = [
-  { heading: "My Work", links: ["/admin"] },
+  { heading: "My work", links: ["/admin"] },
   { heading: "Stories", links: ["/admin/articles", "/admin/articles/new", "/admin/inbox", "/admin/changes", "/admin/restore"] },
   { heading: "Issues", links: ["/admin/editions", "/admin/editions/new", "/admin/checks"] },
   { heading: "Website", links: ["/admin/site", "/admin/pages", "/admin/collections", "/admin/media", "/admin/galleries", "/admin/timeline", "/admin/events"] },

@@ -71,7 +71,7 @@ export const siteSchemas = {
     .refine(({ start, end }) => !start || !end || Date.parse(start) < Date.parse(end), { path: ["end"] }),
   social: z.strictObject({ links: z.array(z.strictObject({ label: required(), href: https })).max(16).refine((links) => distinct(links.map((i) => i.href))) }),
   seo,
-  publication: z.strictObject({ title: required(), description: text(500), details: body }),
+  publication: z.strictObject({ title: required(), tagline: text().optional(), description: text(500), details: body }),
 };
 export const pagePayload = z.strictObject({ title: required(), body, seo });
 export const draftInput = z.strictObject({ expectedVersion: z.number().int().nonnegative(), payload: z.unknown() });

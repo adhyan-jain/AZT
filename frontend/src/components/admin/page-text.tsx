@@ -50,23 +50,23 @@ export default function PageText({ path, page, close, onSave }: { path: string; 
   }
 
   return <section className="grid gap-3 rounded-control border border-border bg-paper p-4">
-    <h3 className="font-heading text-headline-list">पन्ना {page} का पाठ</h3>
-    <Button className="justify-self-start" variant="secondary" onClick={close}>बंद करें</Button>
+    <h3 className="font-heading text-headline-list">Page {page} text</h3>
+    <Button className="justify-self-start" variant="secondary" onClick={close}>Close</Button>
     {forbidden ? <NoAccess /> : loadingError ? <ErrorState message={loadingError} onRetry={load} /> : !data ? <LoadingState rows={2} /> :
       <form className="grid gap-3" onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void save("clear"); }}>
         {error && <Notice tone="error">{error}</Notice>}
-        {data.textContent && <details><summary className="flex min-h-11 cursor-pointer items-center">मूल निकाला हुआ पाठ</summary>
+        {data.textContent && <details><summary className="flex min-h-11 cursor-pointer items-center">Original extracted text</summary>
           <p className="max-h-60 overflow-auto whitespace-pre-wrap">{data.textContent}</p>
-          <Button variant="secondary" onClick={() => setText(data.textContent ?? "")}>जाँच के लिए नीचे भरें</Button>
+          <Button variant="secondary" onClick={() => setText(data.textContent ?? "")}>Use text for review</Button>
         </details>}
-        <Field label="पन्ने पर छपा नंबर">{(p) => <Input {...p} value={label} onChange={(event) => setLabel(event.target.value)} maxLength={32} />}</Field>
-        <Field label="वेबसाइट पर दिखने वाला पाठ" help="इस पाठ को पढ़ा और खोजा जा सकेगा। निजी जानकारी हटा दें।" error={empty && !text.trim() ? "पाठ लिखें।" : undefined}>
+        <Field label="Printed page number">{(p) => <Input {...p} value={label} onChange={(event) => setLabel(event.target.value)} maxLength={32} />}</Field>
+        <Field label="Text shown on website" help="इस पाठ को पढ़ा और खोजा जा सकेगा। निजी जानकारी हटा दें।" error={empty && !text.trim() ? "पाठ लिखें।" : undefined}>
           {(p) => <Textarea {...p} value={text} onChange={(event) => setText(event.target.value)} rows={10} maxLength={200000} />}
         </Field>
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" busy={busy}>जाँचा हुआ पाठ सहेजें</Button>
-          <Button variant="secondary" disabled={busy || label.trim() === (data.printLabel ?? "")} onClick={() => void save("label")}>छपा नंबर सहेजें</Button>
-          {data.publicText && <Button variant="danger" disabled={busy} onClick={() => void save("remove")}>पाठ हटाएँ</Button>}
+          <Button type="submit" busy={busy}>Save reviewed text</Button>
+          <Button variant="secondary" disabled={busy || label.trim() === (data.printLabel ?? "")} onClick={() => void save("label")}>Save printed page number</Button>
+          {data.publicText && <Button variant="danger" disabled={busy} onClick={() => void save("remove")}>Remove text</Button>}
         </div>
       </form>}
   </section>;

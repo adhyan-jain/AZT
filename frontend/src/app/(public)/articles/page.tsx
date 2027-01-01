@@ -1,13 +1,14 @@
+import { publicMetadata } from "@/lib/public-metadata";
+import { loadPublicationBrand } from "@/lib/site-api";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { LoadingState } from "@/components/azt/messages";
 import ArticlesClient from "./ArticlesClient";
 
-export const metadata: Metadata = {
-  title: "Latest News",
-  description: "All published news from All Zone Times.",
-  alternates: { canonical: "/articles" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { name } = await loadPublicationBrand();
+  return publicMetadata("/articles", "Latest News", `All published news from ${name}.`);
+}
 
 export default function ArticlesPage() {
   return (

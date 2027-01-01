@@ -106,16 +106,16 @@ export default function AdminUsersPage() {
   );
   const columns: Column<Person>[] = [
     {
-      label: "नाम", plain: true, cell: (person) => (
+      label: "Name", plain: true, cell: (person) => (
         <>
           <strong className="block break-words">{person.name || person.email}</strong>
           {person.name && <span className="block break-all text-meta text-muted">{person.email}</span>}
         </>
       ),
     },
-    { label: "स्थिति", cell: (person) => statuses[person.status] },
+    { label: "Status", cell: (person) => statuses[person.status] },
     {
-      label: "भूमिका", cell: (person) => (
+      label: "Role", cell: (person) => (
         <>{baseRoles[person.role]}
           {catalog && [...new Set(person.grants.filter(({ effect }) => effect === "ALLOW").map(({ roleKey }) => roleKey))]
             .filter(Boolean).map((key) => <span key={key} className="block text-meta">{roleLabel(catalog, key)}</span>)}
@@ -123,11 +123,11 @@ export default function AdminUsersPage() {
       ),
     },
     {
-      label: "खाता", plain: true, cell: (person) => (
-        <Button variant="text" aria-label={`${person.name || person.email} का खाता देखें`} onClick={() => {
+      label: "Account", plain: true, cell: (person) => (
+        <Button variant="text" aria-label={`View account for ${person.name || person.email}`} onClick={() => {
           returnedToList.current = true;
           setSelected(person.id);
-        }}>खाता देखें</Button>
+        }}>View account</Button>
       ),
     },
   ];
@@ -136,11 +136,11 @@ export default function AdminUsersPage() {
   return (
     <>
       <div tabIndex={-1} ref={listHeading}>
-        <PageHeader title="People and Access">
+        <PageHeader title="People and access">
           {catalog && !current && (
             <>
-              {catalog.roles.length > 0 && <Button onClick={(event) => openDialog("invite", event.currentTarget)}>निमंत्रण बनाएँ</Button>}
-              {canPromote && <Button variant="secondary" onClick={(event) => openDialog("promote", event.currentTarget)}>व्यवस्थापक बनाएँ</Button>}
+              {catalog.roles.length > 0 && <Button onClick={(event) => openDialog("invite", event.currentTarget)}>Create invitation</Button>}
+              {canPromote && <Button variant="secondary" onClick={(event) => openDialog("promote", event.currentTarget)}>Make admin</Button>}
             </>
           )}
         </PageHeader>
@@ -149,12 +149,12 @@ export default function AdminUsersPage() {
       {!snapshot && !error && <LoadingState />}
       {current && catalog ? (
         <div tabIndex={-1} ref={detailHeading}>
-          <Button className="mb-3" variant="link" onClick={() => setSelected(null)}>लोगों की सूची</Button>
+          <Button className="mb-3" variant="link" onClick={() => setSelected(null)}>Back to people</Button>
           <PersonDetail key={current.id} person={current} catalog={catalog} self={String(current.id) === String(me?.id)}
             manageRole={canSetRole} onRecovery={me?.role === "ADMIN" ? () => ask({
-              title: "पासवर्ड बदलने का लिंक बनाएँ",
+              title: "Create password reset link",
               text: "यह लिंक 30 मिनट में खत्म हो जाएगा। इसे खाते वाले व्यक्ति को दें।",
-              label: "लिंक बनाएँ",
+              label: "Create password reset link",
               run: async (reason) => {
                 const { data } = await api.post<{ data: { token: string; expiresAt: string } }>(
                   `/api/users/${current.id}/recovery`, { reason });
@@ -167,41 +167,41 @@ export default function AdminUsersPage() {
       ) : snapshot && catalog && (
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-3 *:first:col-span-2 sm:grid-cols-3 sm:*:first:col-span-1">
-            <Field label="नाम या ईमेल खोजें">
+            <Field label="Search by name or email">
               {(p) => <Input {...p} type="search" value={search} onChange={(event) => setSearch(event.target.value)} />}
             </Field>
-            <Field label="स्थिति">
+            <Field label="Status">
               {(p) => <Select {...p} value={status} onValueChange={setStatus}
-                options={[{ value: "all", label: "सभी स्थितियाँ" }, ...Object.entries(statuses).map(([value, label]) => ({ value, label }))]} />}
+                options={[{ value: "all", label: "All statuses" }, ...Object.entries(statuses).map(([value, label]) => ({ value, label }))]} />}
             </Field>
-            <Field label="भूमिका">
+            <Field label="Role">
               {(p) => <Select {...p} value={role} onValueChange={setRole}
-                options={[{ value: "all", label: "सभी भूमिकाएँ" }, ...Object.entries(baseRoles).map(([value, label]) => ({ value, label })),
-                  ...catalog.roles.map((option) => ({ value: option.key, label: option.labelHi }))]} />}
+                options={[{ value: "all", label: "All roles" }, ...Object.entries(baseRoles).map(([value, label]) => ({ value, label })),
+                  ...catalog.roles.map((option) => ({ value: option.key, label: option.label }))]} />}
             </Field>
           </div>
-          <DataTable caption="लोग और उनकी अनुमति" columns={columns} rows={rows} rowKey={(person) => person.id}
-            empty={{ title: snapshot.people.length ? "खोज से कोई खाता नहीं मिला" : "अभी कोई खाता नहीं है" }} />
+          <DataTable caption="People and access" columns={columns} rows={rows} rowKey={(person) => person.id}
+            empty={{ title: snapshot.people.length ? "No matching accounts" : "No accounts yet" }} />
           <section aria-labelledby="pending-invites" className="space-y-3 border-t border-border-dark pt-5">
-            <h2 id="pending-invites" className="font-heading text-section">Pending Invitations</h2>
-            {!pending.length ? <EmptyState title="अभी कोई निमंत्रण लंबित नहीं है" /> : (
+            <h2 id="pending-invites" className="font-heading text-section">Pending invitations</h2>
+            {!pending.length ? <EmptyState title="No pending invitations" /> : (
               <ul className="divide-y divide-border border-y border-border">
                 {pending.map((invitation) => (
                   <li key={invitation.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
                     <div className="min-w-0 break-words">
                       <strong className="break-all">{invitation.email}</strong>
                       <p>{roleLabel(catalog, invitation.roleKey)}, {scopeLabel(invitation)}</p>
-                      <p>अंतिम समय {dateTime(invitation.expiresAt)}</p>
+                      <p>Expires {dateTime(invitation.expiresAt)}</p>
                     </div>
-                    <Button variant="danger" aria-label={`${invitation.email} का निमंत्रण रद्द करें`} onClick={() => ask({
-                      title: "निमंत्रण रद्द करें",
+                    <Button variant="danger" aria-label={`Cancel invitation for ${invitation.email}`} onClick={() => ask({
+                      title: "Cancel invitation",
                       text: `${invitation.email} का लिंक बंद हो जाएगा।`,
-                      label: "निमंत्रण रद्द करें",
+                      label: "Cancel invitation",
                       run: async (reason) => {
                         await api.delete(`/api/users/invitations/${invitation.id}`, { reason });
                         await saved("निमंत्रण रद्द हो गया।");
                       },
-                    })}>रद्द करें</Button>
+                    })}>Cancel</Button>
                   </li>
                 ))}
               </ul>
@@ -212,7 +212,7 @@ export default function AdminUsersPage() {
 
       <Dialog open={!!dialog} onOpenChange={(open) => { if (!open && !dialogBusy) closeDialog(); }}>
         {dialog && (
-          <DialogContent title={dialog === "recovery" ? "Password Recovery" : dialog === "promote" ? "व्यवस्थापक बनाएँ" : link ? "निमंत्रण तैयार है" : "निमंत्रण बनाएँ"}
+          <DialogContent title={dialog === "recovery" ? "Password recovery" : dialog === "promote" ? "Make admin" : link ? "Invitation ready" : "Create invitation"}
             closeDisabled={dialogBusy}
             onCloseAutoFocus={(event) => { event.preventDefault(); opener.current?.focus(); }}>
             {dialog === "promote" ? (
@@ -239,7 +239,7 @@ function OneTimeLink({ link, recovery }: { link: InviteLink; recovery: boolean }
   return (
     <div className="space-y-3">
       <Notice tone="success">यह लिंक केवल इसी बार दिखेगा। लिंक खुद भेजें।</Notice>
-      <Field label={recovery ? "पासवर्ड बदलने का लिंक" : "निमंत्रण लिंक"} help={`अंतिम समय ${dateTime(link.expiresAt)}`}>
+      <Field label={recovery ? "Password reset link" : "Invitation link"} help={`Link ${dateTime(link.expiresAt)} तक चलेगा।`}>
         {(p) => <Input {...p} autoFocus readOnly value={link.url} onFocus={(event) => event.currentTarget.select()} />}
       </Field>
       <Button variant="secondary" onClick={async () => {
@@ -251,7 +251,7 @@ function OneTimeLink({ link, recovery }: { link: InviteLink; recovery: boolean }
           setFailed(true);
           setMessage("लिंक चुनकर कॉपी करें।");
         }
-      }}>लिंक कॉपी करें</Button>
+      }}>Copy link</Button>
       {message && <Notice tone={failed ? "error" : "success"}>{message}</Notice>}
     </div>
   );

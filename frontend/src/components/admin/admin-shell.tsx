@@ -14,27 +14,27 @@ import { cn } from "@/lib/cn";
 
 const items: Record<AdminMenuHref, { label: string; short?: string; icon: LucideIcon }> = {
   "/admin": { label: "Dashboard", icon: House },
-  "/admin/operations": { label: "System Jobs", icon: Settings },
-  "/admin/feed-tokens": { label: "Feed Tokens", icon: KeyRound },
-  "/admin/analytics": { label: "Reader Stats", icon: ChartNoAxesColumn },
-  "/admin/articles": { label: "All Stories", short: "Stories", icon: LayoutList },
-  "/admin/inbox": { label: "Reader Messages", icon: Inbox },
-  "/admin/articles/new": { label: "New Story", short: "New", icon: PenLine },
-  "/admin/media": { label: "Photos and Files", short: "Photos", icon: Images },
+  "/admin/operations": { label: "System jobs", icon: Settings },
+  "/admin/feed-tokens": { label: "Feed tokens", icon: KeyRound },
+  "/admin/analytics": { label: "Reader statistics", icon: ChartNoAxesColumn },
+  "/admin/articles": { label: "All stories", short: "Stories", icon: LayoutList },
+  "/admin/inbox": { label: "Reader messages", icon: Inbox },
+  "/admin/articles/new": { label: "Add story", short: "New", icon: PenLine },
+  "/admin/media": { label: "Photos and files", short: "Photos", icon: Images },
   "/admin/site": { label: "Website", icon: LayoutList },
   "/admin/pages": { label: "Pages", icon: Newspaper },
-  "/admin/collections": { label: "Topics and Tags", icon: LayoutList },
-  "/admin/galleries": { label: "Galleries and Videos", icon: Images },
-  "/admin/timeline": { label: "Achievements and Team", icon: Users },
-  "/admin/editions/new": { label: "Upload Issue", icon: FileUp },
-  "/admin/checks": { label: "Missing Details", short: "Missing", icon: ScanSearch },
-  "/admin/editions": { label: "All Issues", short: "Issues", icon: Send },
-  "/admin/changes": { label: "Change History", icon: History },
-  "/admin/directory": { label: "Printed Directories", icon: Newspaper },
-  "/admin/listings": { label: "Directory Names", icon: Users },
-  "/admin/subjects": { label: "Story Subjects", icon: LayoutList },
+  "/admin/collections": { label: "Topics and tags", icon: LayoutList },
+  "/admin/galleries": { label: "Galleries and videos", icon: Images },
+  "/admin/timeline": { label: "Achievements and team", icon: Users },
+  "/admin/editions/new": { label: "Upload issue", icon: FileUp },
+  "/admin/checks": { label: "Missing details", short: "Missing", icon: ScanSearch },
+  "/admin/editions": { label: "All issues", short: "Issues", icon: Send },
+  "/admin/changes": { label: "Change history", icon: History },
+  "/admin/directory": { label: "Printed directories", icon: Newspaper },
+  "/admin/listings": { label: "Directory names", icon: Users },
+  "/admin/subjects": { label: "Story subjects", icon: LayoutList },
   "/admin/events": { label: "Events", icon: CalendarDays },
-  "/admin/users": { label: "People and Access", icon: Users },
+  "/admin/users": { label: "People and access", icon: Users },
   "/admin/restore": { label: "Restore", icon: ArchiveRestore },
 };
 
@@ -87,11 +87,11 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[14.5rem_1fr]">
       <a href="#main" className="sr-only focus:not-sr-only focus:block focus:bg-paper focus:p-3">
-        सीधे सामग्री पर जाएँ
+        Skip to content
       </a>
 
       <div className="hidden bg-charcoal md:block">
-      <nav aria-label="Editor Desk" className="on-dark sticky top-0 h-dvh overflow-y-auto text-white">
+      <nav aria-label="Editor desk" className="on-dark sticky top-0 h-dvh overflow-y-auto text-white">
         <p className="sticky top-0 bg-charcoal px-5 py-3 font-heading text-headline-list">{site.name}</p>
         <Links path={path} />
       </nav>
@@ -99,17 +99,17 @@ export default function AdminShell({ children }: { children: ReactNode }) {
 
       <header className="on-dark sticky top-0 z-30 flex min-h-14 items-center justify-between bg-charcoal px-2 text-white md:hidden">
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger aria-label="पूरा मेन्यू" className="flex size-11 items-center justify-center">
+          <DialogTrigger aria-label="Open menu" className="flex size-11 items-center justify-center">
             <MenuIcon aria-hidden />
           </DialogTrigger>
-          <DialogContent title="Editor Desk" side="full">
+          <DialogContent title="Editor desk" side="full">
             <div className="on-dark rounded-control bg-charcoal py-2 text-white">
               <Links path={path} onPick={() => setOpen(false)} />
             </div>
           </DialogContent>
         </Dialog>
-        <p className="mr-11 flex-1 px-2 font-heading text-headline-list">Editor Desk</p>
-        <Link href="/" aria-label="वेबसाइट देखें" className="flex size-11 items-center justify-center">
+        <p className="mr-11 flex-1 px-2 font-heading text-headline-list">Editor desk</p>
+        <Link href="/" aria-label="View website" className="flex size-11 items-center justify-center">
           <Eye aria-hidden />
         </Link>
       </header>
@@ -120,7 +120,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      {shortcuts.length > 0 && <nav aria-label="मुख्य काम" className="on-dark fixed inset-x-0 bottom-0 z-30 bg-charcoal pb-[env(safe-area-inset-bottom)] text-white md:hidden">
+      {shortcuts.length > 0 && <nav aria-label="Main tasks" className="on-dark fixed inset-x-0 bottom-0 z-30 bg-charcoal pb-[env(safe-area-inset-bottom)] text-white md:hidden">
         <ul className="flex">
           {shortcuts.map(([href, { short, icon: Icon }]) => (
               <li key={href} className="min-w-0 flex-1">

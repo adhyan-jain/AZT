@@ -74,7 +74,7 @@ export default function ProofSource({ page, selected, blockId, onSelect, edit, o
       {failed && <Notice tone="error">इस पेज की तस्वीर नहीं खुली।</Notice>}
       <div ref={frame} className="relative isolate border border-border-dark bg-cream-dark" hidden={failed}>
         {/* eslint-disable-next-line @next/next/no-img-element -- authenticated page stream */}
-        <img src={getImageUrl(page.image.preview)} alt={"छपा पेज " + page.pageNumber} width={page.widthPt ?? undefined}
+        <img src={getImageUrl(page.image.preview)} alt={"Printed page " + page.pageNumber} width={page.widthPt ?? undefined}
           height={page.heightPt ?? undefined} className="block h-auto w-full" onError={() => setFailed(true)} />
         {ordered.map((part, i) => {
           const on = part.item.id === selected && part.id === blockId;
@@ -104,9 +104,9 @@ export default function ProofSource({ page, selected, blockId, onSelect, edit, o
             if (!delta || !validBox(edit.bbox)) return;
             e.preventDefault();
             onBox(adjustBox(edit.bbox, delta[0] / 100, delta[1] / 100, e.shiftKey));
-          }}>तीर से बॉक्स बदलें</Button>
+          }}>Edit box with arrow keys</Button>
           <div className="grid grid-cols-2 gap-2">
-            {["बाएँ (%)", "ऊपर (%)", "दाएँ (%)", "नीचे (%)"].map((name, i) => (
+            {["Left (%)", "Top (%)", "Right (%)", "Bottom (%)"].map((name, i) => (
               <Field key={name} label={name} error={i === 3 ? boxError || undefined : undefined}>{(props) =>
                 <Input {...props} type="number" min="0" max="100" step="0.01"
                   value={Number.isFinite(edit.bbox[i]) ? Math.round(edit.bbox[i] * 10000) / 100 : ""}
@@ -119,16 +119,16 @@ export default function ProofSource({ page, selected, blockId, onSelect, edit, o
             ))}
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" busy={busy} disabled={!!boxError}>बॉक्स सहेजें</Button>
-            <Button variant="secondary" onClick={onCancel}>रहने दें</Button>
+            <Button type="submit" busy={busy} disabled={!!boxError}>Save box</Button>
+            <Button variant="secondary" onClick={onCancel}>Cancel</Button>
           </div>
         </form>
       ) : (
         <>
-          {!failed && <a href={getImageUrl(page.image.preview)} target="_blank" rel="noreferrer" className={buttonClass("link")}>तस्वीर बड़ी खोलें</a>}
+          {!failed && <a href={getImageUrl(page.image.preview)} target="_blank" rel="noreferrer" className={buttonClass("link")}>Enlarge image</a>}
           <details>
-            <summary className="min-h-11 cursor-pointer focus-visible:outline">पेज के हिस्से</summary>
-            {!parts.length && <EmptyState title="इस पेज पर कोई हिस्सा नहीं है।" />}
+            <summary className="min-h-11 cursor-pointer focus-visible:outline">Page sections</summary>
+            {!parts.length && <EmptyState title="No parts on this page" />}
             <ul>{parts.map((part) => <li key={part.id}>
               <Button variant="text" className="h-auto whitespace-normal text-left" aria-pressed={part.item.id === selected && part.id === blockId}
                 onClick={() => select(part.item, part.id)}>{label(part)}</Button>

@@ -10,44 +10,56 @@ import { Notice } from "@/components/azt/messages";
 import { loadSite } from "@/lib/site-api";
 import { mediaUrl } from "@/lib/site-content";
 import { site } from "@/lib/nav";
+import { jsonLdText } from "@/lib/metadata";
+import { publicationBrand } from "@/lib/publication";
 
 export const viewport: Viewport = { themeColor: "#c01010" };
 
 export async function generateMetadata(): Promise<Metadata> {
+  const { seo, publication } = await loadSite();
+  const brand = publicationBrand(publication);
   const appleWebApp: Metadata["appleWebApp"] = {
     capable: true,
-    title: site.name,
+    title: brand.name,
     statusBarStyle: "default",
   };
-  const { seo } = await loadSite();
-  if (!seo) return { appleWebApp };
-  const title = seo.title || site.name;
-  const description = seo.description || site.description;
-  const images = seo.picture ? [mediaUrl(seo.picture)] : undefined;
+  const title = seo?.title || brand.name;
+  const description = seo?.description || brand.description;
+  const images = seo?.picture ? [mediaUrl(seo.picture)] : undefined;
   return {
-    title: { default: title, template: `%s | ${site.name}` }, description,
+    title: { default: title, template: `%s | ${brand.name}` }, description,
     appleWebApp,
-    openGraph: { type: "website", locale: "en_IN", siteName: site.name, title, description, images },
+    openGraph: { type: "website", locale: "en_IN", siteName: brand.name, title, description, images },
     twitter: { card: images ? "summary_large_image" : "summary", title, description, images },
   };
 }
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
-  const { menus, footer, social, notice } = await loadSite();
+  const { menus, footer, social, notice, publication } = await loadSite();
+  const brand = publicationBrand(publication);
+  const organization = {
+    "@context": "https://schema.org",
+    "@type": "NewsMediaOrganization",
+    name: brand.name,
+    url: site.url,
+    description: brand.description,
+    slogan: brand.tagline,
+  };
   return (
     <div className={`public-site public-reader flex min-h-dvh flex-col ${publicFont.variable}`}>
-      <InstallPromptProvider>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(organization) }} />
+      <InstallPromptProvider name={brand.name}>
         <a href="#main" className="sr-only focus:not-sr-only focus:block focus:bg-paper focus:p-3">
           Skip to content
         </a>
-        <PublicHeader groups={menus?.groups} fontClass={publicFont.variable} />
+        <PublicHeader groups={menus?.groups} name={brand.name} tagline={brand.tagline} fontClass={publicFont.variable} />
         {notice && <div className="page-wrap py-2"><Notice tone="info">{notice.text}</Notice></div>}
         <main id="main" className="min-w-0 flex-1" tabIndex={-1}>
           <ViewTransition default="none" update="reader-route">
             <div>{children}</div>
           </ViewTransition>
         </main>
-        <SiteFooter footer={footer} social={social?.links} />
+        <SiteFooter brand={brand} footer={footer} social={social?.links} />
       </InstallPromptProvider>
     </div>
   );

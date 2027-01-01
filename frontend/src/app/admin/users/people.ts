@@ -1,14 +1,14 @@
 import { formatDateTime } from "@/lib/issues";
 import type { Id } from "@/types/api";
 
-export const statuses = { INVITED: "निमंत्रित", ACTIVE: "सक्रिय", SUSPENDED: "निलंबित", DEACTIVATED: "निष्क्रिय" };
-export const baseRoles = { ADMIN: "व्यवस्थापक", VIEWER: "पाठक" };
-export const scopes = { GLOBAL: "सभी जगह", REGION: "क्षेत्र", COMMUNITY: "समुदाय", CATEGORY: "श्रेणी", EDITION: "अंक", CHANNEL: "माध्यम" };
-export const effects = { ALLOW: "अनुमति", DENY: "रोक" };
+export const statuses = { INVITED: "Invited", ACTIVE: "Active", SUSPENDED: "Suspended", DEACTIVATED: "Deactivated" };
+export const baseRoles = { ADMIN: "Admin", VIEWER: "Reader" };
+export const scopes = { GLOBAL: "Everywhere", REGION: "Region", COMMUNITY: "Community", CATEGORY: "Category", EDITION: "Issue", CHANNEL: "Channel" };
+export const effects = { ALLOW: "Permission", DENY: "Block" };
 export const conditions: Record<string, string> = {
-  own: "केवल अपना काम",
-  assigned: "केवल सौंपा गया काम",
-  ownReturned: "केवल अपना ड्राफ़्ट या सुधार के लिए लौटा काम",
+  own: "Own work only",
+  assigned: "Assigned work only",
+  ownReturned: "Own drafts or returned work only",
 };
 
 export type Status = keyof typeof statuses;
@@ -32,8 +32,8 @@ export type Person = {
   mfaEnrolled: boolean;
   grants: Grant[];
 };
-export type RoleInfo = { key: string; labelHi: string; grants: { permission: string; when?: string }[] };
-export type Catalog = { roles: RoleInfo[]; permissions: { key: string; labelHi: string }[] };
+export type RoleInfo = { key: string; label: string; grants: { permission: string; when?: string }[] };
+export type Catalog = { roles: RoleInfo[]; permissions: { key: string; label: string }[] };
 export type Invitation = Scope & {
   id: Id;
   email: string;
@@ -46,6 +46,6 @@ export type Invitation = Scope & {
 export const dateTime = (value: string) => formatDateTime(value);
 export const scopeLabel = ({ scopeType, scopeId }: Scope) => scopeId ? `${scopes[scopeType]}: ${scopeId}` : scopes[scopeType];
 export const roleLabel = (catalog: Catalog, key: string | null) =>
-  catalog.roles.find((role) => role.key === key)?.labelHi ?? "भूमिका";
+  catalog.roles.find((role) => role.key === key)?.label ?? "Role";
 export const permissionLabel = (catalog: Catalog, key: string | null) =>
-  catalog.permissions.find((permission) => permission.key === key)?.labelHi ?? "अनुमति";
+  catalog.permissions.find((permission) => permission.key === key)?.label ?? "Permission";

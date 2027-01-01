@@ -1,10 +1,12 @@
-import { publicMetadata } from "@/lib/metadata";
+import { publicMetadata } from "@/lib/public-metadata";
 import { ContentPage, ContentState } from "@/components/azt/site-content";
 import VideoPlayer from "@/components/azt/video-player";
 import { loadSiteList } from "@/lib/site-api";
 import type { Video } from "@/lib/site-content";
 
-export const metadata = publicMetadata("/videos", "Videos");
+export function generateMetadata() {
+  return publicMetadata("/videos", "Videos");
+}
 export default async function VideosPage() {
   const videos = await loadSiteList<Video>("/videos");
   return <ContentPage title="Videos">

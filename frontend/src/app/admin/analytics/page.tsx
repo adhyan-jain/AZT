@@ -8,21 +8,21 @@ import { Button } from "@/components/ui/button";
 
 const base = `${adminApi}/analytics`;
 const metrics: Record<string, string> = {
-  issue_open: "अंक खोले", download: "PDF डाउनलोड", page_read: "पन्ने पढ़े", story_read: "खबरें पढ़ीं", share_click: "साझा बटन पर क्लिक",
-  empty_search: "बिना नतीजे की खोज", submission: "पाठक संदेश", returning_readership: "पाठक आए", correction: "प्रकाशित सुधार",
+  issue_open: "Issue opens", download: "PDF downloads", page_read: "Page reads", story_read: "Story reads", share_click: "Share clicks",
+  empty_search: "Searches with no results", submission: "Reader messages", returning_readership: "Returning readers", correction: "Published corrections",
 };
-const subjects: Record<string, string> = { issue: "अंक", story: "खबर", issue_page: "अंक का पन्ना", kind: "संदेश का प्रकार",
-  "issue:whatsapp": "अंक, व्हाट्सऐप पर", "story:whatsapp": "खबर, व्हाट्सऐप पर", "story:native": "खबर, फ़ोन से साझा",
-  "story:copy": "खबर, लिंक कॉपी", term: "खोज का शब्द", device: "पहले भी आए" };
-const kinds: Record<string, string> = { NEWS: "खबर", CORRECTION: "सुधार", EVENT: "कार्यक्रम", LISTING: "निर्देशिका", CONTACT: "संपर्क" };
+const subjects: Record<string, string> = { issue: "Issue", story: "Story", issue_page: "Issue page", kind: "Message type",
+  "issue:whatsapp": "Issue shared on WhatsApp", "story:whatsapp": "Story shared on WhatsApp", "story:native": "Story shared from phone",
+  "story:copy": "Story link copied", term: "Search term", device: "Returning reader" };
+const kinds: Record<string, string> = { NEWS: "Story", CORRECTION: "Correction", EVENT: "Event", LISTING: "Directory", CONTACT: "Contact" };
 type Row = { date: string; metric: string; subjectType: string; subjectId: string; count: number };
 type Total = { metric: string; count: number };
 type Report = { data: Row[]; totals: Total[]; from: string; to: string; page: number; next: boolean };
 
 function Totals({ totals }: { totals: Total[] }) {
   const max = Math.max(1, ...totals.map(({ count }) => count));
-  return <Panel title="Totals for These Dates">
-    <ul className="space-y-3" aria-label="पाठक आँकड़ों का चार्ट">
+  return <Panel title="Totals for these dates">
+    <ul className="space-y-3" aria-label="Reader statistics chart">
       {totals.map(({ metric, count }) => <li key={metric} className="space-y-1">
         <p className="flex flex-wrap justify-between gap-2"><span>{metrics[metric]}</span><span className="font-bold tabular-nums">{numberText(count)}</span></p>
         <div aria-hidden="true" className="h-3 bg-cream-dark">
@@ -40,7 +40,7 @@ export default function AnalyticsPage() {
   const request = useDesk<Report>(`${base}?${query}&page=${page}`, true);
   const errors = fieldErrors(request.error);
   return <>
-    <PageHeader title="Reader Stats">
+    <PageHeader title="Reader statistics">
       {request.data && <CsvDownload key={query.toString()} href={`${base}/export.csv?${query}`} filename="azt-analytics.csv" />}
     </PageHeader>
     <form key={request.data?.from} onSubmit={(event) => {
@@ -50,21 +50,21 @@ export default function AnalyticsPage() {
       setPage(1);
     }}>
       <Toolbar className="items-end">
-        <Line type="date" name="from" label="इस तारीख से" defaultValue={range.from || request.data?.from} error={errors.from} />
-        <Line type="date" name="to" label="इस तारीख तक" defaultValue={range.to || request.data?.to} error={errors.to} />
-        <Button type="submit">आँकड़े दिखाएँ</Button>
+        <Line type="date" name="from" label="From date" defaultValue={range.from || request.data?.from} error={errors.from} />
+        <Line type="date" name="to" label="To date" defaultValue={range.to || request.data?.to} error={errors.to} />
+        <Button type="submit">Show statistics</Button>
       </Toolbar>
     </form>
     <State request={request}>{(report) => !report.totals.length
-      ? <EmptyState title="इन तारीखों में कोई आँकड़ा नहीं है" text="पाठक वेबसाइट पढ़ेंगे तो गिनती यहाँ दिखेगी।" /> : <div className="space-y-4">
+      ? <EmptyState title="No statistics for these dates" text="पाठक वेबसाइट पढ़ेंगे तो गिनती यहाँ दिखेगी।" /> : <div className="space-y-4">
       <Totals totals={report.totals} />
-      <DataTable caption="रोज़ के पाठक आँकड़े" rows={report.data} rowKey={({ date, metric, subjectType, subjectId }) =>
-        JSON.stringify([date, metric, subjectType, subjectId])} empty={{ title: "दिखाने के लिए कोई आँकड़ा नहीं है" }} columns={[
-        { label: "तारीख", cell: (row) => dateText(row.date) },
-        { label: "क्या हुआ", cell: (row) => metrics[row.metric] },
-        { label: "किस पर", cell: (row) => `${subjects[row.subjectType] ?? ""}: ${row.subjectType === "device" ? row.subjectId === "yes" ? "हाँ" : "नहीं"
-          : row.subjectType === "kind" ? kinds[row.subjectId] ?? "अन्य" : row.subjectId}` },
-        { label: "कुल", cell: (row) => numberText(row.count) },
+      <DataTable caption="Daily reader statistics" rows={report.data} rowKey={({ date, metric, subjectType, subjectId }) =>
+        JSON.stringify([date, metric, subjectType, subjectId])} empty={{ title: "No statistics for these dates" }} columns={[
+        { label: "Date", cell: (row) => dateText(row.date) },
+        { label: "Activity", cell: (row) => metrics[row.metric] },
+        { label: "Item", cell: (row) => `${subjects[row.subjectType] ?? ""}: ${row.subjectType === "device" ? row.subjectId === "yes" ? "Yes" : "No"
+          : row.subjectType === "kind" ? kinds[row.subjectId] ?? "Other" : row.subjectId}` },
+        { label: "Total", cell: (row) => numberText(row.count) },
       ]} />
       <Pager previous={page > 1 ? () => setPage(page - 1) : undefined} next={report.next ? () => setPage(page + 1) : undefined} />
     </div>}</State>

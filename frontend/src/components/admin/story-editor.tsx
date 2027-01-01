@@ -36,11 +36,11 @@ const toDraft = (r: Revision): Draft => {
 type SaveState = "saved" | "dirty" | "saving" | "failed" | "conflict";
 
 const saveText: Record<SaveState, string> = {
-  saved: "सब सहेजा हुआ है",
-  dirty: "अभी सहेजा नहीं गया",
-  saving: "सहेजा जा रहा है…",
+  saved: "Saved",
+  dirty: "Unsaved changes",
+  saving: "Saving…",
   failed: "सहेजा नहीं जा सका। दोबारा कोशिश होगी।",
-  conflict: "सहेजा नहीं गया: टकराव",
+  conflict: "Changes conflict",
 };
 
 export default function StoryEditor({ articleId }: { articleId?: string }) {
@@ -252,9 +252,9 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
   };
 
   const reason = (title: string, text: string, confirm: string, path: string, done: string) =>
-    setAsk({ title, text, confirm, field: { label: "वजह", type: "text" }, run: (r) => void act(path, () => ({ reason: r }), done) });
+    setAsk({ title, text, confirm, field: { label: "Reason", type: "text" }, run: (r) => void act(path, () => ({ reason: r }), done) });
 
-  const release = (note?: string) => act("release", (f) => ({ revisionId: f.working.id, contentHash: f.working.contentHash, correctionNote: note }), "खबर प्रकाशित हुई");
+  const release = (note?: string) => act("release", (f) => ({ revisionId: f.working.id, contentHash: f.working.contentHash, correctionNote: note }), "Story publish हो गई है।");
 
   async function publicationPrompt(prompt: Ask, withdrawal = false) {
     if (!live || !meta) return setAsk(prompt);
@@ -276,56 +276,56 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
 
   const buttons: Record<StoryAction, { label: string; main?: boolean; blocked?: boolean; run: () => void }> = {
     "publish-now": {
-      label: "अभी प्रकाशित करें",
+      label: "Publish now",
       main: true,
       blocked: true,
       run: () =>
         void publicationPrompt({
-          title: "अभी प्रकाशित करें?",
+          title: "Publish now",
           text: "खबर जाँच और मंज़ूरी के साथ तुरंत सबको दिखेगी।",
-          confirm: "प्रकाशित करें",
-          field: live ? { label: "क्या सुधारा गया", type: "text" } : undefined,
-          run: (note) => void act("publish-now", (f) => ({ expectedVersion: f.version, correctionNote: note || undefined }), "खबर प्रकाशित हुई"),
+          confirm: "Publish now",
+          field: live ? { label: "Correction note", type: "text" } : undefined,
+          run: (note) => void act("publish-now", (f) => ({ expectedVersion: f.version, correctionNote: note || undefined }), "Story publish हो गई है।"),
         }),
     },
-    submit: { label: "जाँच में भेजें", run: () => void act("submit", (f) => ({ expectedVersion: f.version }), "जाँच में भेज दी गई") },
-    approve: { label: "मंज़ूर करें", main: true, blocked: true, run: () => void act("approve", (f) => ({ expectedVersion: f.version }), "खबर मंज़ूर हुई") },
-    "request-changes": { label: "बदलाव माँगें", run: () => reason("बदलाव माँगें", "लिखने वाले को यह वजह दिखेगी।", "वापस भेजें", "request-changes", "वापस भेज दी गई") },
-    reject: { label: "अस्वीकार करें", run: () => reason("खबर अस्वीकार करें?", "यह प्रति प्रकाशित नहीं होगी।", "अस्वीकार करें", "reject", "अस्वीकार की गई") },
+    submit: { label: "Send for review", run: () => void act("submit", (f) => ({ expectedVersion: f.version }), "Story review के लिए भेज दी गई है।") },
+    approve: { label: "Approve", main: true, blocked: true, run: () => void act("approve", (f) => ({ expectedVersion: f.version }), "Story approve हो गई है।") },
+    "request-changes": { label: "Request changes", run: () => reason("Request changes", "लिखने वाले को यह वजह दिखेगी।", "Request changes", "request-changes", "बदलाव माँगने का message भेज दिया गया है।") },
+    reject: { label: "Reject", run: () => reason("Reject", "यह प्रति प्रकाशित नहीं होगी।", "Reject", "reject", "Story reject हो गई है।") },
     release: {
-      label: live ? "सुधार प्रकाशित करें" : "प्रकाशित करें",
+      label: live ? "Publish correction" : "Publish",
       main: true,
       blocked: true,
       run: () =>
         void publicationPrompt({
-          title: live ? "सुधार प्रकाशित करें?" : "खबर प्रकाशित करें?",
+          title: live ? "Publish correction" : "Publish",
           text: "खबर तुरंत सबको दिखेगी।",
-          confirm: "प्रकाशित करें",
-          field: live ? { label: "क्या सुधारा गया", type: "text" } : undefined,
+          confirm: live ? "Publish correction" : "Publish",
+          field: live ? { label: "Correction note", type: "text" } : undefined,
           run: (note) => void release(note || undefined),
         }),
     },
     schedule: {
-      label: "समय तय करें",
+      label: "Schedule",
       blocked: true,
       run: () =>
         void publicationPrompt({
-          title: "प्रकाशन का समय",
+          title: "Schedule",
           text: "भारतीय समय लिखें।",
-          confirm: "समय तय करें",
-          field: { label: "तारीख और समय", type: "datetime-local" },
-          note: live ? { label: "क्या सुधारा गया" } : undefined,
+          confirm: "Schedule",
+          field: { label: "Date and time", type: "datetime-local" },
+          note: live ? { label: "Correction note" } : undefined,
           run: (at, note) =>
-            void act("schedule", () => ({ publishAt: `${at}:00+05:30`, correctionNote: note || undefined }), "समय तय हो गया"),
+            void act("schedule", () => ({ publishAt: `${at}:00+05:30`, correctionNote: note || undefined }), "Publication schedule हो गई है।"),
         }),
     },
-    unschedule: { label: "तय समय हटाएँ", run: () => void act("unschedule", () => ({}), "तय समय हटा दिया") },
-    withdraw: { label: "वेबसाइट से हटाएँ", run: () => void publicationPrompt({
-      title: "खबर वेबसाइट से हटाएँ?",
+    unschedule: { label: "Cancel schedule", run: () => void act("unschedule", () => ({}), "Schedule cancel हो गया है।") },
+    withdraw: { label: "Withdraw", run: () => void publicationPrompt({
+      title: "Withdraw",
       text: "खबर और उसका खोज नतीजा तुरंत हटेंगे। पहले से डाउनलोड की गई प्रतियाँ लोगों के पास रहेंगी।",
-      confirm: "हटाएँ",
-      field: { label: "वजह", type: "text" },
-      run: (reason) => void act("withdraw", () => ({ reason }), "खबर हटा दी गई"),
+      confirm: "Withdraw",
+      field: { label: "Reason", type: "text" },
+      run: (reason) => void act("withdraw", () => ({ reason }), "Story withdraw हो गई है।"),
     }, true) },
   };
 
@@ -356,14 +356,14 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
 
   return (
     <>
-      <PageHeader title={meta ? "Story" : "New Story"}>
+      <PageHeader title={meta ? "Story" : "Add story"}>
         {editable && <p role="status" className="self-center text-meta font-semibold">
           {saveText[save]}
         </p>}
         <StatusChip status={chip}>{chipText}</StatusChip>
         {meta && (
           <Link href={`/admin/articles/${meta.id}/revisions`} className={buttonClass("secondary")}>
-            पुराने बदलाव
+            Revision history
           </Link>
         )}
       </PageHeader>
@@ -378,7 +378,7 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
           }
           change(copy);
           setGeneration((value) => value + 1);
-        }}>अपना लिखा वापस लें</Button>}>इस टैब में एक अधूरी प्रति है।</Notice>
+        }}>Restore my draft</Button>}>इस टैब में एक अधूरी प्रति है।</Notice>
       </div>}
       {save === "conflict" && (
         <div className="mb-4 flex flex-col gap-3">
@@ -388,10 +388,10 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
           </Notice>
           <div className="flex flex-wrap gap-3">
             <Button variant="secondary" onClick={() => fetchMeta().then(setTheirs, (err) => toast({ message: errorMessage(err, "उनकी प्रति नहीं मिली।") }))}>
-              बदलाव देखें
+              View changes
             </Button>
-            <Button variant="secondary" onClick={() => navigator.clipboard.writeText(`${draft.title}\n\n${draft.content}`).then(() => toast({ message: "आपका लिखा कॉपी हो गया" }))}>
-              मेरा लिखा कॉपी करें
+            <Button variant="secondary" onClick={() => navigator.clipboard.writeText(`${draft.title}\n\n${draft.content}`).then(() => toast({ message: "आपका लिखा copy हो गया है।" }))}>
+              Copy my text
             </Button>
             {theirs && (
               <Button
@@ -401,12 +401,12 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
                   void flush();
                 }}
               >
-                मेरी प्रति सहेजें
+                Save my version
               </Button>
             )}
           </div>
           {theirs && (
-            <section aria-label="उनकी प्रति" className="border border-border-dark bg-paper p-4">
+            <section aria-label="Their version" className="border border-border-dark bg-paper p-4">
               <p className="font-heading text-headline-story">{theirs.working.title}</p>
               <div className="article-content" dangerouslySetInnerHTML={{ __html: articleHtml(toHtml(theirs.working.content ?? "")) }} />
             </section>
@@ -415,14 +415,14 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
       )}
       {save === "failed" && (
         <div className="mb-4">
-          <Notice tone="error" action={<Button variant="secondary" onClick={() => void flush()}>दोबारा कोशिश करें</Button>}>
+          <Notice tone="error" action={<Button variant="secondary" onClick={() => void flush()}>Try again</Button>}>
             {saveError}
           </Notice>
         </div>
       )}
       {working?.reason && working.state === "CHANGES_REQUESTED" && (
         <div className="mb-4">
-          <Notice tone="warning">माँगा गया बदलाव: {working.reason}</Notice>
+          <Notice tone="warning">Requested changes {working.reason}</Notice>
         </div>
       )}
       {working?.publishAt && working.state === "SCHEDULED" && (
@@ -434,33 +434,33 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         {editable ? <div className="flex min-w-0 flex-col gap-6">
           <fieldset disabled={busy} className="flex min-w-0 flex-col gap-6">
-          <Field label="शीर्षक" help={draft.title ? `${[...draft.title].length} अक्षर` : "शीर्षक लिखते ही मसौदा अपने आप सहेजने लगेगा।"}>
+          <Field label="Title" help={draft.title ? `${[...draft.title].length} characters` : "शीर्षक लिखते ही मसौदा अपने आप सहेजने लगेगा।"}>
             {(p) => <Textarea {...p} rows={2} value={draft.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, " ") })} className="font-heading text-headline-story" />}
           </Field>
-          <RichText key={generation} label="खबर" value={draft.content} editable={!busy} canUpload={canUpload} onChange={(content) => change({ content })} />
-          <Field label="सारांश">{(p) => <Textarea {...p} rows={3} value={draft.excerpt} onChange={(e) => change({ excerpt: e.target.value })} />}</Field>
-          <Field label="लेखक">{(p) => <Input {...p} value={draft.author} onChange={(e) => change({ author: e.target.value })} />}</Field>
+          <RichText key={generation} label="Story" value={draft.content} editable={!busy} canUpload={canUpload} onChange={(content) => change({ content })} />
+          <Field label="Summary">{(p) => <Textarea {...p} rows={3} value={draft.excerpt} onChange={(e) => change({ excerpt: e.target.value })} />}</Field>
+          <Field label="Author">{(p) => <Input {...p} value={draft.author} onChange={(e) => change({ author: e.target.value })} />}</Field>
 
-          {canUpload && <Field label="मुख्य तस्वीर" help="JPEG, PNG या WebP, 15 MB तक।">
+          {canUpload && <Field label="Main photo" help="JPEG, PNG या WebP, 15 MB तक।">
             {(p) => <Input {...p} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(e) => e.target.files?.[0] && void cover(e.target.files[0])} />}
           </Field>}
           {draft.featuredImage && (
             <div className="flex flex-col gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element -- storage host is deployment config */}
               <img src={getImageUrl(draft.featuredImage)} alt={draft.imageAlt} className="max-h-60 self-start border border-border-dark" />
-              <Field label="तस्वीर का विवरण">{(p) => <Input {...p} value={draft.imageAlt} onChange={(e) => change({ imageAlt: e.target.value })} />}</Field>
-              <Field label="तस्वीर का कैप्शन">{(p) => <Input {...p} maxLength={500} value={draft.imageCaption} onChange={(e) => change({ imageCaption: e.target.value })} />}</Field>
-              <Field label="तस्वीर किसकी है">{(p) => <Input {...p} value={draft.imageCredit} onChange={(e) => change({ imageCredit: e.target.value })} />}</Field>
+              <Field label="Image description">{(p) => <Input {...p} value={draft.imageAlt} onChange={(e) => change({ imageAlt: e.target.value })} />}</Field>
+              <Field label="Photo caption">{(p) => <Input {...p} maxLength={500} value={draft.imageCaption} onChange={(e) => change({ imageCaption: e.target.value })} />}</Field>
+              <Field label="Photo credit">{(p) => <Input {...p} value={draft.imageCredit} onChange={(e) => change({ imageCredit: e.target.value })} />}</Field>
               <Button variant="text" className="self-start" onClick={() => change({ featuredImage: "", imageAlt: "", imageCredit: "", imageCaption: "" })}>
-                तस्वीर हटाएँ
+                Remove photo
               </Button>
             </div>
           )}
 
-          {tags("समाज", "communities", "communityIds")}
-          {tags("इलाका", "regions", "regionIds")}
-          {tags("विषय", "categories", "categoryIds")}
-          {options.tags.length > 0 && tags("टैग", "tags", "tagIds")}
+          {tags("Community", "communities", "communityIds")}
+          {tags("Region", "regions", "regionIds")}
+          {tags("Category", "categories", "categoryIds")}
+          {options.tags.length > 0 && tags("Tags", "tags", "tagIds")}
           <SubjectPicker key={`subjects-${generation}`} selected={draft.subjectIds} initial={meta?.subjectOptions ?? []} change={(subjectIds) => change({ subjectIds })} />
 
           </fieldset>
@@ -489,10 +489,10 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
         )}
 
         <div className="min-w-0">
-        {editable && <aside aria-label="झलक">
-          <p className="mb-1.5 font-bold">मोबाइल पर ऐसी दिखेगी</p>
-          <div tabIndex={0} role="region" aria-label="मोबाइल की झलक" className="max-h-[32rem] overflow-y-auto break-words border border-border-dark bg-paper p-4">
-            <p className="font-heading text-headline-story">{draft.title || "शीर्षक यहाँ दिखेगा"}</p>
+        {editable && <aside aria-label="Preview">
+          <p className="mb-1.5 font-bold">Mobile preview</p>
+          <div tabIndex={0} role="region" aria-label="Mobile preview" className="max-h-[32rem] overflow-y-auto break-words border border-border-dark bg-paper p-4">
+            <p className="font-heading text-headline-story">{draft.title || "Headline preview"}</p>
             <div className="article-content mt-2" dangerouslySetInnerHTML={{ __html: articleHtml(draft.content) }} />
           </div>
         </aside>}
@@ -508,7 +508,7 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
       {meta && <StoryMaintenance article={meta} disabled={busy || save !== "saved"} write={writeDesk} />}
         {!meta?.deletedAt && blockers.length > 0 && (
           <Notice tone="warning">
-            <p className="font-bold">मंज़ूरी से पहले ठीक करें:</p>
+            <p className="font-bold">Approval checks</p>
             <ul className="list-disc pl-5">
               {blockers.map((b) => (
                 <li key={b.code}>{b.messageHi || b.message}</li>
@@ -523,10 +523,10 @@ export default function StoryEditor({ articleId }: { articleId?: string }) {
             </Button>
           ))}
           {!meta?.deletedAt && blockers.length > 0 && <p className="hidden self-center text-meta lg:block">
-            पहले यह करें: {blockers[0].messageHi || blockers[0].message}{blockers.length > 1 && ` (और ${blockers.length - 1})`}
+            Publication checks {blockers[0].messageHi || blockers[0].message}{blockers.length > 1 && ` (and ${blockers.length - 1} more)`}
           </p>}
           <Button asChild variant="text" className="sm:ml-auto">
-            <Link href="/admin/articles">खबरों की सूची</Link>
+            <Link href="/admin/articles">Story list</Link>
           </Button>
         </div>
       <ActionDialog ask={ask} onClose={() => setAsk(null)} />

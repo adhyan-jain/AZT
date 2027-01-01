@@ -25,7 +25,7 @@ export default function ConfirmDialog({
       <DialogContent title={title} description={text}>
         <div className="flex flex-wrap justify-end gap-3">
           <DialogClose asChild>
-            <Button variant="secondary">रहने दें</Button>
+            <Button variant="secondary">Cancel</Button>
           </DialogClose>
           <Button busy={busy} onClick={onConfirm}>
             {confirmLabel}

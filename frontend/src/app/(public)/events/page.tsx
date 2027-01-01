@@ -1,4 +1,4 @@
-import { publicMetadata } from "@/lib/metadata";
+import { publicMetadata } from "@/lib/public-metadata";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { Breadcrumb, SectionTitle, TextLink } from "@/components/azt/heading";
@@ -9,7 +9,9 @@ import { buttonClass } from "@/components/ui/button";
 import { controlClass } from "@/components/ui/fields";
 import { eventTaxonomy, publicEvents } from "@/lib/events-api";
 
-export const metadata = publicMetadata("/events", "Events");
+export function generateMetadata() {
+  return publicMetadata("/events", "Events");
+}
 
 export default async function EventsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = await searchParams;

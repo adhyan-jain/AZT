@@ -38,7 +38,7 @@ export default function IssueStorySelection({ issueId, selected, onChange }: {
   }
 
   return <details onToggle={(event) => { if (event.currentTarget.open && !rows && !loading) void load(1); }}>
-    <summary className="flex min-h-11 cursor-pointer items-center">PDF के साथ खबरें चुनें</summary>
+    <summary className="flex min-h-11 cursor-pointer items-center">Choose stories to include with PDF</summary>
     <p role="status">{selected.length} खबरें चुनीं, ज़्यादा से ज़्यादा 25।</p>
     {loading ? <LoadingState /> : error ? <ErrorState message={error} onRetry={() => void load(page)} /> :
       rows && (rows.length ? <ul>{rows.map((row) => {
@@ -50,10 +50,10 @@ export default function IssueStorySelection({ issueId, selected, onChange }: {
             }] : selected.filter(({ id }) => id !== row.id));
           }} />
         </li>;
-      })}</ul> : <EmptyState title="इस पन्ने पर कोई मंज़ूर खबर नहीं है" />)}
+      })}</ul> : <EmptyState title="No approved stories on this page" />)}
     {!loading && !error && <div className="flex flex-wrap gap-2">
-      {page > 1 && <Button variant="secondary" onClick={() => void load(page - 1)}>पिछला पन्ना</Button>}
-      {next && <Button variant="secondary" onClick={() => void load(page + 1)}>अगला पन्ना</Button>}
+      {page > 1 && <Button variant="secondary" onClick={() => void load(page - 1)}>Previous page</Button>}
+      {next && <Button variant="secondary" onClick={() => void load(page + 1)}>Next page</Button>}
     </div>}
   </details>;
 }

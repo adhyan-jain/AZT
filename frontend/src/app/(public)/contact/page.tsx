@@ -1,4 +1,4 @@
-import { publicMetadata } from "@/lib/metadata";
+import { publicMetadata } from "@/lib/public-metadata";
 import { ArrowRight, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { Divider } from "@/components/azt/heading";
@@ -7,7 +7,9 @@ import { buttonClass } from "@/components/ui/button";
 import { advertise, correction, submitNews } from "@/lib/nav";
 import { copy } from "@/lib/submissions";
 
-export const metadata = publicMetadata("/contact", "Contact Us");
+export function generateMetadata() {
+  return publicMetadata("/contact", "Contact Us");
+}
 
 const routes = [
   { ...submitNews, text: "Event, notice or photo" },

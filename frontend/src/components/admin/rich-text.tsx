@@ -55,22 +55,22 @@ export default function RichText({ label, value, onChange, editable = true, canU
 
   const chain = () => editor!.chain().focus();
   const tools = [
-    { name: "उपशीर्षक", on: active?.h2, run: () => chain().toggleHeading({ level: 2 }).run() },
-    { name: "गाढ़ा", on: active?.bold, run: () => chain().toggleBold().run() },
-    { name: "उद्धरण", on: active?.quote, run: () => chain().toggleBlockquote().run() },
-    { name: "सूची", on: active?.list, run: () => chain().toggleBulletList().run() },
+    { name: "Subheading", on: active?.h2, run: () => chain().toggleHeading({ level: 2 }).run() },
+    { name: "Bold", on: active?.bold, run: () => chain().toggleBold().run() },
+    { name: "Quote", on: active?.quote, run: () => chain().toggleBlockquote().run() },
+    { name: "List", on: active?.list, run: () => chain().toggleBulletList().run() },
   ];
 
-  const altField = (value?: string) => ({ label: "तस्वीर में क्या है", type: "text" as const, value });
+  const altField = (value?: string) => ({ label: "Image description", type: "text" as const, value });
   const altText = "जो देख नहीं सकते, उन्हें यही पढ़कर सुनाया जाएगा।";
 
   function describe(value: string) {
     // The picture's place now; the dialog takes focus before it answers.
     const pos = editor!.state.selection.from;
     setAsk({
-      title: "तस्वीर का विवरण बदलें",
+      title: "Edit image description",
       text: altText,
-      confirm: "सहेजें",
+      confirm: "Save",
       field: altField(value),
       run: (alt) => void chain().command(({ tr }) => !!tr.setNodeAttribute(pos, "alt", alt)).run(),
     });
@@ -93,18 +93,18 @@ export default function RichText({ label, value, onChange, editable = true, canU
       <span id={id} className="text-ui font-bold">
         {label}
       </span>
-      <div role="toolbar" aria-label="लिखावट" className="flex flex-wrap gap-2">
+      <div role="toolbar" aria-label="Text formatting" className="flex flex-wrap gap-2">
         {tools.map((t) => (
           <Button key={t.name} variant={t.on ? "dark" : "secondary"} aria-pressed={!!t.on} disabled={!editor} onClick={t.run}>
             {t.name}
           </Button>
         ))}
         <Button variant="secondary" busy={busy} disabled={!editor} hidden={!canUpload} onClick={() => picker.current?.click()}>
-          तस्वीर
+          Photo
         </Button>
         {active?.alt != null && (
           <Button variant="secondary" onClick={() => describe(active.alt!)}>
-            {active.alt.trim() ? "विवरण बदलें" : "विवरण लिखें"}
+            {active.alt.trim() ? "Edit image description" : "Add image description"}
           </Button>
         )}
         <input
@@ -115,7 +115,7 @@ export default function RichText({ label, value, onChange, editable = true, canU
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
-            if (file && canUpload) setAsk({ title: "तस्वीर का विवरण", text: altText, confirm: "तस्वीर जोड़ें", field: altField(), run: (alt) => void insert(file, alt) });
+            if (file && canUpload) setAsk({ title: "Image description", text: altText, confirm: "Add photo", field: altField(), run: (alt) => void insert(file, alt) });
           }}
         />
       </div>

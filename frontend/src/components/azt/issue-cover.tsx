@@ -11,11 +11,13 @@ export default function IssueCover({
   badge,
   caption = false,
   className,
+  name = site.name,
 }: {
   edition: Edition;
   badge?: string;
   caption?: boolean;
   className?: string;
+  name?: string;
 }) {
   const range = issueRange(edition);
   const available = hasDigitalCopy(edition);
@@ -30,7 +32,7 @@ export default function IssueCover({
         </picture>
       ) : (
         <span className="flex aspect-[212/288] flex-col items-center justify-center gap-2 p-3 text-center">
-          <span className="font-heading text-section text-newspaper-red">{site.name}</span>
+          <span className="font-heading text-section text-newspaper-red">{name}</span>
           <span className="text-meta">{range}</span>
           {!available && <span className="text-meta text-muted">Digital copy not available</span>}
         </span>

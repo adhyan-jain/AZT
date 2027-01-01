@@ -41,43 +41,43 @@ export default function EventsAdmin() {
   if (errorStatus(error) === 403 || errorStatus(error) === 404) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Events and Contests">
-        <Link href="/admin/events/new" className={buttonClass()}>नया कार्यक्रम</Link>
+      <PageHeader title="Events and contests">
+        <Link href="/admin/events/new" className={buttonClass()}>Add event</Link>
       </PageHeader>
       <form onSubmit={submit}>
         <Toolbar className="items-end">
-          <Field label="नाम या स्थान">{(p) => <Input {...p} type="search" name="q" maxLength={120} />}</Field>
-          <Field label="स्थिति">{(p) => <select {...p} className={controlClass} name="state">
-            <option value="">सभी</option>{Object.entries(eventStates).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          <Field label="Name or location">{(p) => <Input {...p} type="search" name="q" maxLength={120} />}</Field>
+          <Field label="Status">{(p) => <select {...p} className={controlClass} name="state">
+            <option value="">All</option>{Object.entries(eventStates).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>}</Field>
-          <Field label="प्रकार">{(p) => <select {...p} className={controlClass} name="kind">
-            <option value="">सभी</option>{Object.entries(eventKinds).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          <Field label="Type">{(p) => <select {...p} className={controlClass} name="kind">
+            <option value="">All</option>{Object.entries(eventKinds).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>}</Field>
-          <Field label="समय">{(p) => <select {...p} className={controlClass} name="time">
-            <option value="">सभी</option><option value="upcoming">आगामी</option><option value="past">बीते</option>
+          <Field label="Time">{(p) => <select {...p} className={controlClass} name="time">
+            <option value="">All</option><option value="upcoming">Upcoming</option><option value="past">Past</option>
           </select>}</Field>
-          <Field label="सूची">{(p) => <select {...p} className={controlClass} name="deleted">
-            <option value="">मौजूदा</option><option value="true">हटाए गए</option>
+          <Field label="List">{(p) => <select {...p} className={controlClass} name="deleted">
+            <option value="">Current</option><option value="true">Removed</option>
           </select>}</Field>
-          <Button type="submit" variant="secondary" busy={pending}>लागू करें</Button>
+          <Button type="submit" variant="secondary" busy={pending}>Apply</Button>
         </Toolbar>
       </form>
       {pending ? <LoadingState /> : error ? <ErrorState message={errorMessage(error, "सूची नहीं खुल सकी।")} onRetry={() => {
         setPending(true); retry((n) => n + 1);
       }} /> : (
         <>
-          <DataTable caption="कार्यक्रम की सूची" rows={result?.data ?? []} rowKey={(row) => row.id}
-            empty={{ title: "कोई कार्यक्रम नहीं मिला" }}
+          <DataTable caption="Events" rows={result?.data ?? []} rowKey={(row) => row.id}
+            empty={{ title: "No matching events" }}
             columns={[
-              { label: "नाम", plain: true, cell: (row) => <Link className="inline-flex min-h-11 items-center font-semibold underline" href={`/admin/events/${row.id}`}>{row.title}</Link> },
-              { label: "प्रकार", cell: (row) => eventKinds[row.kind] },
-              { label: "तारीख", cell: (row) => showEventDate(row.startsAt, row.allDay) },
-              { label: "स्थिति", cell: (row) => eventStates[row.state] },
-              { label: "पंजीकरण", cell: (row) => row._count.entries },
+              { label: "Name", plain: true, cell: (row) => <Link className="inline-flex min-h-11 items-center font-semibold underline" href={`/admin/events/${row.id}`}>{row.title}</Link> },
+              { label: "Type", cell: (row) => eventKinds[row.kind] },
+              { label: "Date", cell: (row) => showEventDate(row.startsAt, row.allDay) },
+              { label: "Status", cell: (row) => eventStates[row.state] },
+              { label: "Registrations", cell: (row) => row._count.entries },
             ]} />
           <div className="mt-4 flex gap-2">
-            {page > 1 && <Button variant="secondary" onClick={() => { setPending(true); setPage(page - 1); }}>पिछला पन्ना</Button>}
-            {result && page * result.limit < result.total && <Button variant="secondary" onClick={() => { setPending(true); setPage(page + 1); }}>अगला पन्ना</Button>}
+            {page > 1 && <Button variant="secondary" onClick={() => { setPending(true); setPage(page - 1); }}>Previous page</Button>}
+            {result && page * result.limit < result.total && <Button variant="secondary" onClick={() => { setPending(true); setPage(page + 1); }}>Next page</Button>}
           </div>
         </>
       )}

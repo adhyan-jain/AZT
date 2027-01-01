@@ -10,8 +10,8 @@ export default function NewEvent() {
   const router = useRouter();
   return (
     <>
-      <PageHeader title="New Event">
-        <Link href="/admin/events" className={buttonClass("secondary")}>कार्यक्रम की सूची</Link>
+      <PageHeader title="Add event">
+        <Link href="/admin/events" className={buttonClass("secondary")}>Events</Link>
       </PageHeader>
       <DetailsForm onSave={({ id }) => router.push(`/admin/events/${id}?created=1`)} />
     </>

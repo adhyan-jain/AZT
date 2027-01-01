@@ -2,6 +2,7 @@ import { cache } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { fetchBackend } from "./backend-fetch";
 import { ApiError, errorStatus } from "./api";
+import { publicationBrand } from "./publication";
 import type { SiteContent, StaticPage } from "./site-content";
 
 export const pathPart = (value: string) => encodeURIComponent(decodeURIComponent(value));
@@ -20,6 +21,8 @@ export const loadSite = cache(async () => {
     return {};
   }
 });
+
+export const loadPublicationBrand = async () => publicationBrand((await loadSite()).publication);
 
 export async function loadSitePage(slug: string) {
   try {

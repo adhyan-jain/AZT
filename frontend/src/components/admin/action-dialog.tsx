@@ -67,7 +67,7 @@ function Body({ ask, onClose }: { ask: Ask; onClose: () => void }) {
       )}
       <div className="flex flex-wrap justify-end gap-3">
         <DialogClose asChild>
-          <Button variant="secondary">रहने दें</Button>
+          <Button variant="secondary">Cancel</Button>
         </DialogClose>
         <Button type="submit">{ask.confirm}</Button>
       </div>

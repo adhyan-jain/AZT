@@ -12,14 +12,14 @@ import { focusFirstInvalid, useUnsaved } from "@/lib/use-unsaved";
 import { AssetPicker, AssetThumb, Choice, Line, ListTabs, Move, Paragraph, SearchBox, fieldErrors, move, siteDesk, useDesk, type MediaKind } from "./site-fields";
 
 const titles = {
-  collections: "विषय", tags: "खबरों के टैग", galleries: "फोटो गैलरी",
-  videos: "वीडियो", timeline: "उपलब्धियाँ", team: "टीम",
+  collections: "Category", tags: "Story tags", galleries: "Photo gallery",
+  videos: "Video", timeline: "Achievements", team: "Team",
 };
 type Kind = keyof typeof titles;
 type Taxon = { id: number; name: string };
-const taxonomies = { categories: "श्रेणियाँ", communities: "समाज", regions: "इलाके", tags: "टैग" };
-const collections = { TOPIC: "विषय", KRANTIKARI: "क्रांतिकारी", GALLERY: "फोटो गैलरी" };
-const states = { DRAFT: "मसौदा", PUBLISHED: "प्रकाशित", HIDDEN: "छिपा हुआ" };
+const taxonomies = { categories: "Categories", communities: "Community", regions: "Regions", tags: "Tags" };
+const collections = { TOPIC: "Category", KRANTIKARI: "Krantikari collection", GALLERY: "Photo gallery" };
+const states = { DRAFT: "Draft", PUBLISHED: "Published", HIDDEN: "Hidden" };
 type Options = Record<keyof typeof taxonomies, Taxon[]> & {
   collections: { slug: string; label: string; type: string }[];
 };
@@ -41,7 +41,7 @@ const thumbs = (row: Row) => row.coverName ?? row.posterName ?? row.pictureName 
 const statusOf = (kind: Kind, row: Row) => kind === "tags" ? null
   : row.state ? <StatusChip status={row.state === "PUBLISHED" ? "published" : row.state === "DRAFT" ? "draft" : "withdrawn"}>{states[row.state]}</StatusChip>
     : dated(kind) ? <StatusChip status={row.confirmedAt ? "published" : "draft"} />
-      : row.hidden ? <StatusChip status="withdrawn">छिपा हुआ</StatusChip> : null;
+      : row.hidden ? <StatusChip status="withdrawn">Hidden</StatusChip> : null;
 
 export function RecordsDesk({ sections }: { sections: Kind[] }) {
   return <Suspense fallback={<LoadingState />}><Records sections={sections} /></Suspense>;
@@ -51,7 +51,7 @@ function Records({ sections }: { sections: Kind[] }) {
   const asked = useSearchParams().get("list");
   const kind = sections.find((value) => value === asked) ?? sections[0];
   return <>
-    <ListTabs label="सूची चुनें" param="list" current={kind} options={sections.map((value) => ({ value, label: titles[value] }))} />
+    <ListTabs label="Choose list" param="list" current={kind} options={sections.map((value) => ({ value, label: titles[value] }))} />
     <div className="space-y-4"><RecordList key={kind} kind={kind} /></div>
   </>;
 }
@@ -73,13 +73,13 @@ function RecordList({ kind }: { kind: Kind }) {
     setEditing(true);
   }
   function back() {
-    if (dirty && !window.confirm("बदलाव सहेजे बिना सूची पर जाएँ?")) return;
+    if (dirty && !window.confirm("बदलाव save किए बिना list पर जाना चाहते हैं?")) return;
     setDirty(false);
     setEditing(false);
   }
 
   if (editing && options) return <>
-    <Button variant="secondary" onClick={back}><ArrowLeft aria-hidden className="size-5" />{titles[kind]} की सूची</Button>
+    <Button variant="secondary" onClick={back}><ArrowLeft aria-hidden className="size-5" />{titles[kind]} list</Button>
     <RecordForm kind={kind} row={selected} options={options} dirty={dirty} setDirty={setDirty} onSaved={() => {
       list.reload();
       reloadOptions();
@@ -87,8 +87,8 @@ function RecordList({ kind }: { kind: Kind }) {
   </>;
   return <>
     <div className="flex flex-wrap items-end justify-between gap-3">
-      <div className="w-full sm:w-96"><SearchBox label="नाम से खोजें" onSearch={(q) => { setPage(1); setSearch(q); }} /></div>
-      <Button disabled={!options} onClick={() => pick()}><Plus aria-hidden className="size-5" />नया जोड़ें</Button>
+      <div className="w-full sm:w-96"><SearchBox label="Search by name" onSearch={(q) => { setPage(1); setSearch(q); }} /></div>
+      <Button disabled={!options} onClick={() => pick()}><Plus aria-hidden className="size-5" />Add new</Button>
     </div>
     {errorStatus(failure) === 403 ? <NoAccess /> : failure ? <ErrorState message={errorMessage(failure, "सूची नहीं खुली।")} onRetry={() => { list.reload(); reloadOptions(); }} />
       : !loaded ? <LoadingState /> : loaded.data.length ? <ul className="divide-y divide-border border border-border-dark bg-paper">
@@ -101,10 +101,10 @@ function RecordList({ kind }: { kind: Kind }) {
               <ChevronRight aria-hidden className="size-5 shrink-0 text-muted" />
             </button>
           </li>)}
-        </ul> : <EmptyState title={search ? "इस नाम से कुछ नहीं मिला" : "यहाँ अभी कुछ नहीं है"} text={search ? undefined : "“नया जोड़ें” दबाकर शुरू करें।"} />}
+        </ul> : <EmptyState title={search ? "No matching items" : "No items yet"} text={search ? undefined : "“नया जोड़ें” दबाकर शुरू करें।"} />}
     {(page > 1 || loaded?.hasMore) && <div className="flex gap-2">
-      <Button variant="secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>पिछला पेज</Button>
-      <Button variant="secondary" disabled={!loaded?.hasMore} onClick={() => setPage(page + 1)}>अगला पेज</Button>
+      <Button variant="secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous page</Button>
+      <Button variant="secondary" disabled={!loaded?.hasMore} onClick={() => setPage(page + 1)}>Next page</Button>
     </div>}
   </>;
 }
@@ -182,17 +182,17 @@ function RecordForm({ kind, row, options, onSaved, dirty, setDirty }: { kind: Ki
   </div>;
 
   return <form onSubmit={submit} onChange={() => setDirty(true)} className="max-w-3xl space-y-4">
-    <h2 className="font-heading text-headline-story">{rowName(saved ?? {}) || `${titles[kind]}: नया जोड़ें`}</h2>
+    <h2 className="font-heading text-headline-story">{rowName(saved ?? {}) || `Add new · ${titles[kind]}`}</h2>
     <fieldset disabled={busy} className="space-y-3">
-      {!dated(kind) && <Line key={saved?.slug ?? "new"} label="वेब पता (जैसे holi-2026)" name="slug" required={!saved} readOnly={!!saved} value={saved?.slug}
+      {!dated(kind) && <Line key={saved?.slug ?? "new"} label="Web address name (e.g. holi-2026)" name="slug" required={!saved} readOnly={!!saved} value={saved?.slug}
         maxLength={180} error={errors.slug} />}
       {kind === "collections" ? <>
-        <Line label="नाम" name="label" defaultValue={row?.label} required error={errors.label} />
-        <Choice label="प्रकार" name="type" defaultValue={row?.type ?? "TOPIC"} options={optionList(collections)} />
-        <Paragraph label="परिचय" name="intro" defaultValue={row?.intro} error={errors.intro} />
-        <Paragraph label="कोई खबर न हो तो यह लिखा दिखे" name="emptyText" defaultValue={row?.emptyText} error={errors.emptyText} />
-        <Line label="क्रम (छोटी संख्या पहले दिखेगी)" type="number" name="order" defaultValue={row?.order ?? 0} required error={errors.order} />
-        {check("hidden", "वेबसाइट पर न दिखाएँ", row?.hidden)}
+        <Line label="Name" name="label" defaultValue={row?.label} required error={errors.label} />
+        <Choice label="Type" name="type" defaultValue={row?.type ?? "TOPIC"} options={optionList(collections)} />
+        <Paragraph label="Introduction" name="intro" defaultValue={row?.intro} error={errors.intro} />
+        <Paragraph label="Message when there are no stories" name="emptyText" defaultValue={row?.emptyText} error={errors.emptyText} />
+        <Line label="Display order (lowest first)" type="number" name="order" defaultValue={row?.order ?? 0} required error={errors.order} />
+        {check("hidden", "Hide from website", row?.hidden)}
         <p className="text-muted">नीचे चुने हुए समाज, इलाके, श्रेणी या टैग की खबरें इस विषय में अपने आप आएँगी।</p>
         {(Object.keys(taxonomies) as (keyof typeof taxonomies)[]).filter((group) => options[group].length).map((group) => <fieldset key={group}>
           <legend className="text-ui font-bold">{taxonomies[group]}</legend>
@@ -202,60 +202,60 @@ function RecordForm({ kind, row, options, onSaved, dirty, setDirty }: { kind: Ki
             </label>)}
           </div>
         </fieldset>)}
-      </> : kind === "tags" ? <Line label="टैग" name="name" defaultValue={row?.name} required error={errors.name} />
+      </> : kind === "tags" ? <Line label="Tags" name="name" defaultValue={row?.name} required error={errors.name} />
         : kind === "galleries" || kind === "videos" ? <>
-          <Line label="शीर्षक" name="title" defaultValue={row?.title} required error={errors.title} />
-          <Choice label="स्थिति" name="state" defaultValue={row?.state ?? "DRAFT"} options={optionList(states)} error={errors.state} />
+          <Line label="Title" name="title" defaultValue={row?.title} required error={errors.title} />
+          <Choice label="Status" name="state" defaultValue={row?.state ?? "DRAFT"} options={optionList(states)} error={errors.state} />
           {kind === "galleries" ? <>
-            <Choice label="किस गैलरी समूह में" name="collectionSlug" defaultValue={row?.collectionSlug ?? ""} options={[
-              { value: "", label: "किसी में नहीं" },
+            <Choice label="Gallery group" name="collectionSlug" defaultValue={row?.collectionSlug ?? ""} options={[
+              { value: "", label: "None" },
               ...options.collections.filter((entry) => entry.type === "GALLERY").map((entry) => ({ value: entry.slug, label: entry.label })),
             ]} error={errors.collectionSlug} />
-            {file("coverName", "मुख्य तस्वीर")}
+            {file("coverName", "Main photo")}
             {items.map((item, i) => {
               const change = (patch: Partial<Item>) => {
                 setItems(items.map((entry, idx) => idx === i ? { ...entry, ...patch } : entry));
                 setDirty(true);
               };
               return <fieldset key={i} className="space-y-3 border border-border p-3">
-                <legend className="font-bold">तस्वीर {i + 1}</legend>
-                <AssetPicker label="तस्वीर" value={item.assetName} onChange={(assetName) => change({ assetName })} error={errors[`items.${i}.assetName`]} />
-                <Line label="कैप्शन" value={item.caption} onChange={(e) => change({ caption: e.target.value })} error={errors[`items.${i}.caption`]} />
+                <legend className="font-bold">Photo {i + 1}</legend>
+                <AssetPicker label="Photo" value={item.assetName} onChange={(assetName) => change({ assetName })} error={errors[`items.${i}.assetName`]} />
+                <Line label="Caption" value={item.caption} onChange={(e) => change({ caption: e.target.value })} error={errors[`items.${i}.caption`]} />
                 <div className="flex flex-wrap gap-2">
-                  <Move index={i} length={items.length} label={`तस्वीर ${i + 1}`} onMove={(to) => { setItems(move(items, i, to)); setDirty(true); }} />
-                  <Button type="button" variant="text" onClick={() => { setItems(items.filter((_, idx) => idx !== i)); setDirty(true); }}>हटाएँ</Button>
+                  <Move index={i} length={items.length} label={`Photo ${i + 1}`} onMove={(to) => { setItems(move(items, i, to)); setDirty(true); }} />
+                  <Button type="button" variant="text" onClick={() => { setItems(items.filter((_, idx) => idx !== i)); setDirty(true); }}>Remove</Button>
                 </div>
               </fieldset>;
             })}
-            <Button type="button" variant="secondary" onClick={() => { setItems([...items, { assetName: null, caption: "" }]); setDirty(true); }}>तस्वीर जोड़ें</Button>
+            <Button type="button" variant="secondary" onClick={() => { setItems([...items, { assetName: null, caption: "" }]); setDirty(true); }}>Add photo</Button>
           </> : <>
-            <Choice label="वीडियो का स्रोत" value={kindOfVideo} onChange={(e) => setVideoKind(e.target.value)}
-              options={[{ value: "youtube", label: "YouTube" }, { value: "file", label: "अपलोड किया वीडियो" }]} />
-            {kindOfVideo === "youtube" ? <Line label="YouTube लिंक" name="youtube" type="url" defaultValue={row?.youtubeId ? `https://youtu.be/${row.youtubeId}` : ""} required error={errors.youtube} />
-              : <>{file("fileName", "वीडियो फ़ाइल", "VIDEO")}{file("subtitlesName", "सबटाइटल", "SUBTITLE")}</>}
-            {file("posterName", "वीडियो शुरू होने से पहले की तस्वीर")}
+            <Choice label="Video source" value={kindOfVideo} onChange={(e) => setVideoKind(e.target.value)}
+              options={[{ value: "youtube", label: "YouTube" }, { value: "file", label: "Uploaded video" }]} />
+            {kindOfVideo === "youtube" ? <Line label="YouTube link" name="youtube" type="url" defaultValue={row?.youtubeId ? `https://youtu.be/${row.youtubeId}` : ""} required error={errors.youtube} />
+              : <>{file("fileName", "Video file", "VIDEO")}{file("subtitlesName", "Subtitles", "SUBTITLE")}</>}
+            {file("posterName", "Video cover image")}
           </>}
         </> : kind === "timeline" ? <>
-          <Line label="तारीख या साल" name="date" placeholder="2026-12-31" defaultValue={row?.date} required error={errors.date} />
-          <Line label="शीर्षक" name="title" defaultValue={row?.title} required error={errors.title} />
-          <Paragraph label="विवरण" name="text" defaultValue={row?.text} required error={errors.text} />
-          {file("pictureName", "तस्वीर")}
-          <Paragraph label="सबूत की जानकारी (सिर्फ़ स्टाफ़ को दिखेगी)" name="evidenceText" defaultValue={row?.evidenceText} error={errors.evidenceText} />
-          {file("evidenceName", "सबूत का PDF (सिर्फ़ स्टाफ़ को दिखेगा)", "EVIDENCE")}
-          {check("confirmed", "जानकारी सही है, वेबसाइट पर दिखाएँ", !!row?.confirmedAt)}
+          <Line label="Date or year" name="date" placeholder="2026-12-31" defaultValue={row?.date} required error={errors.date} />
+          <Line label="Title" name="title" defaultValue={row?.title} required error={errors.title} />
+          <Paragraph label="Description" name="text" defaultValue={row?.text} required error={errors.text} />
+          {file("pictureName", "Photo")}
+          <Paragraph label="Evidence details (staff only)" name="evidenceText" defaultValue={row?.evidenceText} error={errors.evidenceText} />
+          {file("evidenceName", "Evidence PDF (staff only)", "EVIDENCE")}
+          {check("confirmed", "Confirm and show on website", !!row?.confirmedAt)}
         </> : <>
-          <Line label="नाम" name="name" defaultValue={row?.name} required error={errors.name} />
-          <Line label="भूमिका" name="role" defaultValue={row?.role} required error={errors.role} />
-          <Line label="कब से (तारीख या साल)" name="from" defaultValue={row?.from} error={errors.from} />
-          <Line label="कब तक (तारीख या साल)" name="to" defaultValue={row?.to} error={errors.to} />
-          {file("photoName", "तस्वीर")}
-          <Paragraph label="परिचय" name="bio" defaultValue={row?.bio} error={errors.bio} />
-          <Line label="क्रम (छोटी संख्या पहले दिखेगी)" name="order" type="number" defaultValue={row?.order ?? 0} required error={errors.order} />
-          {check("confirmed", "जानकारी सही है, वेबसाइट पर दिखाएँ", !!row?.confirmedAt)}
+          <Line label="Name" name="name" defaultValue={row?.name} required error={errors.name} />
+          <Line label="Role" name="role" defaultValue={row?.role} required error={errors.role} />
+          <Line label="From (date or year)" name="from" defaultValue={row?.from} error={errors.from} />
+          <Line label="To (date or year)" name="to" defaultValue={row?.to} error={errors.to} />
+          {file("photoName", "Photo")}
+          <Paragraph label="Introduction" name="bio" defaultValue={row?.bio} error={errors.bio} />
+          <Line label="Display order (lowest first)" name="order" type="number" defaultValue={row?.order ?? 0} required error={errors.order} />
+          {check("confirmed", "Confirm and show on website", !!row?.confirmedAt)}
         </>}
-      <div><Button type="submit" disabled={busy || (!!saved && !dirty)}>सहेजें</Button></div>
+      <div><Button type="submit" disabled={busy || (!!saved && !dirty)}>Save</Button></div>
     </fieldset>
-    {busy && <p role="status">सहेज रहे हैं…</p>}
+    {busy && <p role="status">बदलाव save हो रहे हैं…</p>}
     {warning && <Notice tone="error">{warning}</Notice>}
     {ok && <Notice tone="success">बदलाव सहेजे गए।</Notice>}
   </form>;

@@ -17,14 +17,14 @@ type Dashboard = Partial<Record<"tasks" | "approvals" | "due" | "names" | "jobs"
   activity?: Block<AuditRow[]>;
   filters?: Block<{ id: number; name: string; query: Record<string, string> }[]>;
 };
-const main = { approvals: "Waiting for My Approval", tasks: "My Tasks", names: "Names to Check", jobs: "Stuck Jobs" } as const;
-const side = { due: "This Month's Issue", calendar: "This Week", rights: "Photo Permissions Ending Soon" } as const;
-const kinds: [string, string][] = [["/admin/articles", "खबर"], ["/admin/editions", "अंक"], ["/admin/inbox", "संदेश"], ["/admin/events", "कार्यक्रम"], ["/admin/imports", "छपा नाम"]];
+const main = { approvals: "Waiting for my approval", tasks: "My tasks", names: "Names to check", jobs: "Stopped jobs" } as const;
+const side = { due: "This month's issue", calendar: "This week", rights: "Photo permissions ending soon" } as const;
+const kinds: [string, string][] = [["/admin/articles", "Story"], ["/admin/editions", "Issue"], ["/admin/inbox", "Message"], ["/admin/events", "Event"], ["/admin/imports", "Printed name"]];
 const shortcuts = [
   { key: "1", label: "Stories", href: "/admin/articles" },
   { key: "2", label: "Issues", href: "/admin/editions" },
-  { key: "3", label: "Reader Messages", href: "/admin/inbox" },
-  { key: "4", label: "New Story", href: "/admin/articles/new" },
+  { key: "3", label: "Reader messages", href: "/admin/inbox" },
+  { key: "4", label: "Add story", href: "/admin/articles/new" },
 ] as const;
 
 function Rows({ rows, names }: { rows: Count["rows"]; names?: boolean }) {
@@ -32,7 +32,7 @@ function Rows({ rows, names }: { rows: Count["rows"]; names?: boolean }) {
     {rows.map((row, i) => <li key={`${row.href}-${row.id}-${i}`}>
       <Link href={row.href} className="-mx-2 flex min-h-12 items-center gap-3 rounded-control px-2 py-2 hover:bg-cream">
         <span className="min-w-0 flex-1 font-medium wrap-anywhere">{row.title}</span>
-        <span className="shrink-0 text-meta text-muted">{names ? "नाम जाँचें" : row.date ? dateText(row.date) : kinds.find(([path]) => row.href.startsWith(path))?.[1]}</span>
+        <span className="shrink-0 text-meta text-muted">{names ? "Check name" : row.date ? dateText(row.date) : kinds.find(([path]) => row.href.startsWith(path))?.[1]}</span>
       </Link>
     </li>)}
   </ul>;
@@ -48,10 +48,10 @@ function Lists({ titles, blocks }: { titles: Record<string, string>; blocks: Das
       {error && <Notice tone="error">{error}</Notice>}
       {data?.missing && <>
         <p>{dateText(data.start!)} से {dateText(new Date(+new Date(data.end!) - 1).toISOString())} का अंक अभी नहीं जोड़ा गया है।</p>
-        <Link href="/admin/editions/new" className={buttonClass("secondary")}>अंक अपलोड करें</Link>
+        <Link href="/admin/editions/new" className={buttonClass("secondary")}>Upload issue</Link>
       </>}
       {!!data?.rows.length && data.count > 0 && <Rows rows={data.rows} names={key === "names"} />}
-      {data && data.count > data.rows.length && key !== "jobs" && <p className="text-meta text-muted">और {numberText(data.count - data.rows.length)} बाकी</p>}
+      {data && data.count > data.rows.length && key !== "jobs" && <p className="text-meta text-muted">और {numberText(data.count - data.rows.length)} बाकी हैं।</p>}
     </Panel>;
   });
 }
@@ -75,8 +75,8 @@ export default function AdminHome() {
   }, [access, router, user]);
   return <>
     <PageHeader title="Dashboard">
-      {user && canOpenAdmin("/admin/articles/new", user.role, access) && <Link className={buttonClass()} href="/admin/articles/new">नई खबर लिखें</Link>}
-      {user && canOpenAdmin("/admin/editions/new", user.role, access) && <Link className={buttonClass("secondary")} href="/admin/editions/new">अंक अपलोड करें</Link>}
+      {user && canOpenAdmin("/admin/articles/new", user.role, access) && <Link className={buttonClass()} href="/admin/articles/new">Add story</Link>}
+      {user && canOpenAdmin("/admin/editions/new", user.role, access) && <Link className={buttonClass("secondary")} href="/admin/editions/new">Upload issue</Link>}
     </PageHeader>
     <State request={request}>{(blocks) => {
       const waiting = Object.keys(main).some((key) => {
@@ -85,24 +85,24 @@ export default function AdminHome() {
       });
       return <div className="grid items-start gap-4 xl:grid-cols-[3fr_2fr]">
         <div className="grid min-w-0 gap-4">
-          {!waiting && <Panel title="Nothing Waiting"><p>नया काम आएगा तो यहाँ दिखेगा।</p></Panel>}
+          {!waiting && <Panel title="No work waiting"><p>नया काम आएगा तो यहाँ दिखेगा।</p></Panel>}
           <Lists titles={main} blocks={blocks} />
         </div>
         <div className="grid min-w-0 gap-4">
           <Lists titles={side} blocks={blocks} />
-          {blocks.workload && (blocks.workload.error || !!blocks.workload.data?.length) && <Panel title="Stories per Person">
+          {blocks.workload && (blocks.workload.error || !!blocks.workload.data?.length) && <Panel title="Stories per person">
             {blocks.workload.error ? <Notice tone="error">{blocks.workload.error}</Notice> : <ul className="space-y-2">
-              {blocks.workload.data?.map((row) => <li key={row.id} className="flex justify-between gap-3"><span>{row.name || `खाता ${row.id}`}</span>
+              {blocks.workload.data?.map((row) => <li key={row.id} className="flex justify-between gap-3"><span>{row.name || `Account ${row.id}`}</span>
                 <span className="font-bold tabular-nums">{numberText(row.count)}</span></li>)}
             </ul>}
           </Panel>}
-          {blocks.filters && (blocks.filters.error || !!blocks.filters.data?.length) && <Panel title="Saved Lists">
+          {blocks.filters && (blocks.filters.error || !!blocks.filters.data?.length) && <Panel title="Saved filters">
             {blocks.filters.error ? <Notice tone="error">{blocks.filters.error}</Notice> : <ul className="divide-y divide-border">
               {blocks.filters.data?.map((row) => <li key={row.id}><Link className="flex min-h-11 items-center underline"
                 href={`/admin/articles?${new URLSearchParams(row.query)}`}>{row.name}</Link></li>)}
             </ul>}
           </Panel>}
-          {blocks.activity && <Panel title="Recent Changes">
+          {blocks.activity && <Panel title="Recent changes">
             {blocks.activity.error ? <Notice tone="error">{blocks.activity.error}</Notice> : <>
               <ul className="divide-y divide-border">
                 {blocks.activity.data?.map((row) => <li key={row.id}><Link className="-mx-2 block rounded-control px-2 py-2 hover:bg-cream" href={`/admin/changes?record=${row.id}`}>
@@ -110,14 +110,14 @@ export default function AdminHome() {
                   <span className="block text-meta text-muted">{actionLabel(row.action)}, {actorLabel(row)}, {timeText(row.occurredAt)}</span>
                 </Link></li>)}
               </ul>
-              <Link href="/admin/changes" className="inline-flex min-h-11 items-center underline">बदलाव देखें</Link>
+              <Link href="/admin/changes" className="inline-flex min-h-11 items-center underline">View changes</Link>
             </>}
           </Panel>}
         </div>
       </div>;
     }}</State>
     {available.length > 0 && <p className="mt-6 hidden text-meta text-muted md:block">
-      कीबोर्ड से खोलें: Alt + Shift के साथ {available.map(({ key, label }) => `${key} (${label})`).join(", ")}
+      Shortcut खोलने के लिए Alt + Shift के साथ ये keys दबाएँ। {available.map(({ key, label }) => `${key} (${label})`).join(", ")}
     </p>}
   </>;
 }

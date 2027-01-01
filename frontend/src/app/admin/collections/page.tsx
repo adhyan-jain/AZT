@@ -3,7 +3,7 @@ import { RecordsDesk } from "@/components/admin/site-records";
 
 export default function Page() {
   return <>
-    <PageHeader title="Topics and Tags" />
+    <PageHeader title="Topics and tags" />
     <RecordsDesk sections={["collections", "tags"]} />
   </>;
 }

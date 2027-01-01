@@ -5,7 +5,7 @@ import AdminGuard from "./AdminGuard";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Editor Desk",
+  title: "Editor desk",
   robots: { index: false, follow: false },
 };
 

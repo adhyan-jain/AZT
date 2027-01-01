@@ -5,7 +5,7 @@ import { LoadError } from "@/components/azt/retry";
 import { buttonClass } from "@/components/ui/button";
 import { errorStatus, fetchListing } from "@/lib/api";
 import { listingFields, listingKinds, type PublicListing } from "@/lib/directory";
-import { publicMetadata } from "@/lib/metadata";
+import { publicMetadata } from "@/lib/public-metadata";
 import { readHighlights } from "@/lib/search-highlight";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {

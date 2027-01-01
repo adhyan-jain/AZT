@@ -204,7 +204,7 @@ export default function FileUpload({ editionId, current, exportForId, onDone, on
 
   const choose = (
     <Field
-      label={current && ["UPLOADING", "INTERRUPTED"].includes(current.state) ? "वही फ़ाइल फिर चुनें" : exportForId ? "एक्सपोर्ट की हुई PDF" : "अख़बार की फ़ाइलें"}
+      label={current && ["UPLOADING", "INTERRUPTED"].includes(current.state) ? "Select the same file" : exportForId ? "Exported PDF" : "Newspaper files"}
       error={choiceError}
       help={current?.state === "UPLOADING" && phase === "idle" ? `"${current.name}" का अपलोड अधूरा है। वही फ़ाइल चुनें।` : exportForId ? "PDF 500 MB तक।" : "PDF और ZIP 500 MB तक। Quark 1.5 GB तक। TXT 5 MB तक।"}
     >
@@ -224,7 +224,7 @@ export default function FileUpload({ editionId, current, exportForId, onDone, on
     </Field>
   );
 
-  const label = { hashing: "फ़ाइल पढ़ी जा रही है", sending: "अपलोड हो रहा है", paused: "रुका हुआ है", stopped: "अपलोड रुक गया", checking: "पन्ने बनाए और जाँचे जा रहे हैं" }[phase as string];
+  const label = { hashing: "Reading file", sending: "Uploading", paused: "Paused", stopped: "Upload stopped", checking: "Preparing and checking pages" }[phase as string];
   const percent = phase === "checking" ? Math.round(done) : total ? Math.round((done / total) * 100) : 0;
 
   async function pause() {
@@ -240,7 +240,7 @@ export default function FileUpload({ editionId, current, exportForId, onDone, on
   }
 
   return (
-    <section aria-label="फ़ाइल अपलोड" className="flex flex-col gap-3 border border-border bg-paper p-4"
+    <section aria-label="File upload" className="flex flex-col gap-3 border border-border bg-paper p-4"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
@@ -251,7 +251,7 @@ export default function FileUpload({ editionId, current, exportForId, onDone, on
         <>
           <p role="status" className="font-bold">
             {label}
-            {phase !== "checking" && total > 0 && `: ${mb(total)} में से ${mb(done)}`}
+            {phase !== "checking" && total > 0 && `: ${mb(done)} of ${mb(total)}`}
           </p>
           <progress className="h-3 w-full accent-newspaper-red" max={100} value={percent} aria-label={label} />
         </>
@@ -261,10 +261,10 @@ export default function FileUpload({ editionId, current, exportForId, onDone, on
       {phase === "ready" && <Notice tone="success">फ़ाइल तैयार है।</Notice>}
       {scan === "NOT_SCANNED" && <p className="text-meta">मैलवेयर जाँच नहीं हुई।</p>}
       {issues.length > 0 && (
-        <ul aria-label="पन्नों की दिक्कतें" className="divide-y divide-border border-y border-border">
+        <ul aria-label="Page issues" className="divide-y divide-border border-y border-border">
           {[...grouped].map(([message, pages]) => (
             <li key={message} className="py-2">
-              <span className="font-bold">{pages.length > 6 ? `${pages.length} पृष्ठ: ` : pages.length ? `पृष्ठ ${pages.join(", ")}: ` : ""}</span>
+              <span className="font-bold">{pages.length > 6 ? `${pages.length} pages: ` : pages.length ? `Pages ${pages.join(", ")}: ` : ""}</span>
               {message}
             </li>
           ))}
@@ -276,16 +276,16 @@ export default function FileUpload({ editionId, current, exportForId, onDone, on
             variant="secondary"
             onClick={pause}
           >
-            रोकें
+            Pause
           </Button>
         )}
-        {(phase === "paused" || phase === "stopped") && batch.current.files.length > 0 && <Button onClick={run}>वहीं से आगे बढ़ाएँ</Button>}
+        {(phase === "paused" || phase === "stopped") && batch.current.files.length > 0 && <Button onClick={run}>Resume upload</Button>}
         {phase === "stopped" && fileId != null && batch.current.files.length === 0 &&
-          <Button variant="secondary" onClick={() => act("status")}>स्थिति फिर देखें</Button>}
-        {phase === "rejected" && <Button onClick={() => act("retry")}>दोबारा जाँचें</Button>}
+          <Button variant="secondary" onClick={() => act("status")}>Refresh status</Button>}
+        {phase === "rejected" && <Button onClick={() => act("retry")}>Check again</Button>}
         {fileId != null && (busy || phase === "paused" || phase === "stopped" || (phase === "idle" && current?.state === "UPLOADING")) && (
           <Button variant="text" onClick={() => act("cancel")}>
-            अपलोड रद्द करें
+            Cancel upload
           </Button>
         )}
       </div>

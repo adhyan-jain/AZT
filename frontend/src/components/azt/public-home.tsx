@@ -30,8 +30,8 @@ function HomeSection({ title, href, children }: { title: string; href?: string; 
   return <section className="page-wrap public-section"><PublicSectionTitle title={title} href={href} />{children}</section>;
 }
 
-export function PublicHome({ blocks, circles = [], data, now, groups = navGroups, editorial = false, description, reader = false, previewContainer }: {
-  blocks: HomeBlock[]; data: HomeData; now: number; groups?: NavGroup[]; editorial?: boolean; description?: string; reader?: boolean;
+export function PublicHome({ blocks, circles = [], data, now, groups = navGroups, editorial = false, name, description, reader = false, previewContainer }: {
+  blocks: HomeBlock[]; data: HomeData; now: number; groups?: NavGroup[]; editorial?: boolean; name?: string; description?: string; reader?: boolean;
   circles?: StoryCircle[]; previewContainer?: HTMLElement;
 }) {
   const resolved = resolveHomeContent(blocks, data, now, editorial);
@@ -46,7 +46,7 @@ export function PublicHome({ blocks, circles = [], data, now, groups = navGroups
   return <div className={reader ? "public-home public-home-reader" : "public-home"}>
     {viewerGroups.length > 0 && <StoriesViewer groups={viewerGroups} container={previewContainer} />}
     {data.circlesFailed && <div className="page-wrap">
-      {previewContainer ? <Notice tone="error">कुछ खबरें नहीं खुलीं। Preview फिर से खोलें।</Notice>
+      {previewContainer ? <Notice tone="error">Some stories couldn’t load. Open the preview again.</Notice>
         : <LoadError message="Some stories could not load." />}
     </div>}
     {resolved.map(({ block, stories }, index) => {
@@ -81,7 +81,7 @@ export function PublicHome({ blocks, circles = [], data, now, groups = navGroups
         case "archive":
           if (!editorial && data.archive !== null) return null;
           content = data.archive?.length ? <HomeSection title={title} href="/archive">
-            <ul className="public-issue-grid">{data.archive.slice(0, limit).map((edition) => <li key={edition.id}><IssueCover edition={edition} caption /></li>)}</ul>
+            <ul className="public-issue-grid">{data.archive.slice(0, limit).map((edition) => <li key={edition.id}><IssueCover edition={edition} name={name} caption /></li>)}</ul>
           </HomeSection> : undefined;
           break;
         case "gallery": {

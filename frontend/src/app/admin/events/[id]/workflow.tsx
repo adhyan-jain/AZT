@@ -13,8 +13,8 @@ import type { Saved, StaffEvent } from "../types";
 
 export type EventChange = (action: string, payload?: object) => Promise<Saved>;
 const labels = {
-  publish: "प्रकाशित करें", open: "पंजीकरण खोलें", close: "पंजीकरण बंद करें", postpone: "स्थगित करें",
-  cancel: "रद्द करें", complete: "पूरा चिह्नित करें", delete: "हटाएँ", restore: "वापस लाएँ",
+  publish: "Publish", open: "Open registration", close: "Close registration", postpone: "Postpone",
+  cancel: "Cancel", complete: "Mark complete", delete: "Remove", restore: "Restore",
 };
 
 export function eventCommand(event: StaffEvent, action: string, payload: object = {}) {
@@ -33,10 +33,10 @@ export function Workflow({ event, change, busy }: { event: StaffEvent; change: E
   const canReschedule = !event.deletedAt && (published || postponed);
   const actions: { action: keyof typeof labels; blocked?: string; note?: boolean }[] = event.deletedAt ? [{ action: "restore" }] : [
     ...(event.state === "DRAFT" ? [{ action: "publish" } as const] : []),
-    { action: event.registrationOpen ? "close" : "open", blocked: published ? undefined : "पहले कार्यक्रम प्रकाशित करें" },
+    { action: event.registrationOpen ? "close" : "open", blocked: published ? undefined : "पहले event publish करें।" },
     ...(published ? [{ action: "postpone", note: true }, { action: "complete" }] as const : []),
     ...(published || postponed ? [{ action: "cancel", note: true }] as const : []),
-    { action: "delete", blocked: event.entries.length ? "इस कार्यक्रम में पंजीकरण हैं" : undefined },
+    { action: "delete", blocked: event.entries.length ? "इस event में registrations हैं।" : undefined },
   ];
 
   async function run(action: string, data?: object) {
@@ -57,8 +57,8 @@ export function Workflow({ event, change, busy }: { event: StaffEvent; change: E
   }
 
   return (
-    <section aria-label="कार्यक्रम की स्थिति" className="mb-5 space-y-3 border-b border-border-dark pb-4">
-      <p className="font-semibold">{event.deletedAt ? "हटाया गया" : eventStates[event.state]}</p>
+    <section aria-label="Event status" className="mb-5 space-y-3 border-b border-border-dark pb-4">
+      <p className="font-semibold">{event.deletedAt ? "Removed" : eventStates[event.state]}</p>
       {event.publicNote && <p>{event.publicNote}</p>}
       {error && <Notice tone="error">{error}</Notice>}
       <div className="flex flex-wrap items-start gap-3">
@@ -66,23 +66,23 @@ export function Workflow({ event, change, busy }: { event: StaffEvent; change: E
           <div key={action}>
             <Button variant={action === "delete" || action === "cancel" ? "danger" : "secondary"} disabled={busy || !!blocked} onClick={() => setAsk({
               title: labels[action], text: note ? "यह संदेश वेबसाइट पर दिखाई देगा।" : event.title, confirm: labels[action],
-              note: note ? { label: "सार्वजनिक संदेश" } : undefined,
+              note: note ? { label: "Public message" } : undefined,
               run: (_, reason) => void run(action, note ? { reason } : undefined),
             })}>{labels[action]}</Button>
             {blocked && <p className="max-w-48 text-meta text-muted">{blocked}</p>}
           </div>
         ))}
         {canReschedule && <Button variant="secondary" disabled={busy} onClick={() => setMoving(!moving)} aria-expanded={moving}>
-          नई तारीख तय करें
+          Set new date
         </Button>}
       </div>
       {moving && (
         <form onSubmit={submit} className="grid max-w-2xl gap-3 border border-border p-4">
           <ScheduleFields event={event} errors={errors} />
-          <Field label="नई तारीख का सार्वजनिक संदेश" error={errors.reason}>
+          <Field label="Public message about the new date" error={errors.reason}>
             {(p) => <Textarea {...p} required maxLength={500} name="reason" rows={2} />}
           </Field>
-          <Button type="submit" busy={busy} className="justify-self-start">नई तारीख सहेजें</Button>
+          <Button type="submit" busy={busy} className="justify-self-start">Save new date</Button>
         </form>
       )}
       <ActionDialog ask={ask} onClose={() => setAsk(null)} />

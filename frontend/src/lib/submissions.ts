@@ -1,48 +1,48 @@
 export const kinds = {
-  NEWS: "समाचार",
-  EVENT: "कार्यक्रम",
-  CORRECTION: "सुधार",
-  LISTING: "निर्देशिका",
-  CONTACT: "संपर्क",
-  ADVERTISING: "विज्ञापन",
+  NEWS: "News",
+  EVENT: "Event",
+  CORRECTION: "Correction",
+  LISTING: "Directory",
+  CONTACT: "Contact",
+  ADVERTISING: "Advertising",
 };
 export type Kind = keyof typeof kinds;
 export type FormKind = Exclude<Kind, "EVENT">;
 
 export const states = {
-  RECEIVED: "मिल गया",
-  SCREENING: "शुरुआती जाँच",
-  ASSIGNED: "सौंप दिया",
-  VERIFYING: "पुष्टि चल रही है",
-  NEEDS_DETAILS: "और जानकारी चाहिए",
-  CONVERTED: "मसौदा बन गया",
-  RESOLVED: "निपट गया",
-  DUPLICATE: "दोबारा भेजा गया",
-  SPAM: "स्पैम",
-  REJECTED: "नामंज़ूर",
-  WITHDRAWN: "वापस लिया",
+  RECEIVED: "Received",
+  SCREENING: "Screening",
+  ASSIGNED: "Assigned",
+  VERIFYING: "Verifying",
+  NEEDS_DETAILS: "Needs details",
+  CONVERTED: "Draft created",
+  RESOLVED: "Resolved",
+  DUPLICATE: "Duplicate",
+  SPAM: "Spam",
+  REJECTED: "Rejected",
+  WITHDRAWN: "Withdrawn",
 };
 export type State = keyof typeof states;
 
 export const actions = {
-  assign: "सौंपें",
-  "request-details": "और जानकारी माँगें",
-  note: "निजी टिप्पणी जोड़ें",
-  duplicate: "मूल संदेश से जोड़ें",
-  convert: "खबर का मसौदा बनाएँ",
-  reopen: "फिर खोलें",
-  redact: "निजी जानकारी हटाएँ",
+  assign: "Assign",
+  "request-details": "Request details",
+  note: "Add private note",
+  duplicate: "Link to original message",
+  convert: "Create story draft",
+  reopen: "Reopen",
+  redact: "Remove private details",
 };
 export type Action = keyof typeof actions;
 export type Transition = "SCREENING" | "VERIFYING" | "RESOLVED" | "SPAM" | "REJECTED" | "ASSIGNED" | "NEEDS_DETAILS";
 export const transitionLabels: Record<Transition, string> = {
-  SCREENING: "शुरुआती जाँच करें",
-  VERIFYING: "पुष्टि शुरू करें",
-  RESOLVED: "निपटाएँ",
-  SPAM: "स्पैम मानें",
-  REJECTED: "नामंज़ूर करें",
-  ASSIGNED: "सौंपें",
-  NEEDS_DETAILS: "और जानकारी माँगें",
+  SCREENING: "Start screening",
+  VERIFYING: "Start verification",
+  RESOLVED: "Resolve",
+  SPAM: "Mark as spam",
+  REJECTED: "Reject",
+  ASSIGNED: "Assign",
+  NEEDS_DETAILS: "Request details",
 };
 
 export type Message = { direction: "FROM_SENDER" | "TO_SENDER" | "INTERNAL"; text: string; createdAt: string };

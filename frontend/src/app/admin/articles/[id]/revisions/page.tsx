@@ -16,7 +16,7 @@ import { allows } from "@/lib/workflow";
 import type { AdminArticle, Draft, Revision } from "@/types/api";
 
 const when = (r: Revision) => r.createdAt ? formatDateTime(r.createdAt) : "";
-const label = (r: Revision) => `प्रति ${r.number ?? r.id}, ${when(r)}${r.actor?.name ? `, ${r.actor.name}` : ""}`;
+const label = (r: Revision) => `Revision ${r.number ?? r.id}, ${when(r)}${r.actor?.name ? `, ${r.actor.name}` : ""}`;
 const value = (r: Revision, key: keyof Draft) => {
   const field = r[key];
   return Array.isArray(field) ? field.join(", ") : field ?? "";
@@ -84,23 +84,23 @@ function Revisions({ id }: { id: string }) {
   }
 
   return <>
-    <PageHeader title="Story History" text={article.working.title}>
-      <Link href={`/admin/articles/${id}`} className={buttonClass("secondary")}>खबर पर लौटें</Link>
+    <PageHeader title="Story history" text={article.working.title}>
+      <Link href={`/admin/articles/${id}`} className={buttonClass("secondary")}>Back to story</Link>
     </PageHeader>
-    {!first ? <EmptyState title="अभी कोई पुरानी प्रति नहीं है" /> : <>
+    {!first ? <EmptyState title="No previous revisions" /> : <>
       <div className="mb-4 grid gap-3 sm:grid-cols-2">
-        <Field label="पहली प्रति">{(p) => <Select {...p} options={options} value={String(first.id)} onValueChange={setFrom} />}</Field>
-        <Field label="दूसरी प्रति">{(p) => <Select {...p} options={options} value={String(second.id)} onValueChange={setTo} />}</Field>
+        <Field label="First revision">{(p) => <Select {...p} options={options} value={String(first.id)} onValueChange={setFrom} />}</Field>
+        <Field label="Second revision">{(p) => <Select {...p} options={options} value={String(second.id)} onValueChange={setTo} />}</Field>
       </div>
-      {first.id === second.id ? <EmptyState title="तुलना के लिए दो अलग प्रतियाँ चुनें" /> :
-        <section aria-label="प्रति की तुलना" className="space-y-4 border border-border bg-paper p-5">
+      {first.id === second.id ? <EmptyState title="Select two different revisions" /> :
+        <section aria-label="Revision comparison" className="space-y-4 border border-border bg-paper p-5">
           <p className="text-meta">रेखा वाला हरा पाठ जुड़ा है। कटा हुआ लाल पाठ हटाया गया है।</p>
           {Object.entries(revisionFields).map(([field, name]) => {
             const before = value(first, field as keyof Draft);
             const after = value(second, field as keyof Draft);
             return <section key={field} className="border-t border-border pt-2">
               <h2 className="font-bold">{name}</h2>
-              {before === after ? <p className="text-meta text-muted">वही है</p> : (
+              {before === after ? <p className="text-meta text-muted">इस field में कोई बदलाव नहीं है।</p> : (
                 <p className="whitespace-pre-wrap break-words leading-relaxed">
                   {diffWords(before, after, { intlSegmenter: segmenter }).map((part, i) =>
                     part.added ? <ins key={i} className="bg-success-tint text-success-ink">{part.value}</ins> :
@@ -111,13 +111,13 @@ function Revisions({ id }: { id: string }) {
           })}
         </section>}
       {!article.deletedAt && allows(article.allowedActions, "draft.edit") && <div className="my-4 flex flex-wrap gap-2">
-        {first.id !== article.working.id && <Button onClick={() => setConfirm(first)}>पहली प्रति से मसौदा बनाएँ</Button>}
-        {second.id !== first.id && second.id !== article.working.id && <Button variant="secondary" onClick={() => setConfirm(second)}>दूसरी प्रति से मसौदा बनाएँ</Button>}
+        {first.id !== article.working.id && <Button onClick={() => setConfirm(first)}>Make draft from first revision</Button>}
+        {second.id !== first.id && second.id !== article.working.id && <Button variant="secondary" onClick={() => setConfirm(second)}>Make draft from second revision</Button>}
       </div>}
     </>}
-    <ConfirmDialog open={!!confirm} title="इस प्रति से नया मसौदा बनाएँ?"
+    <ConfirmDialog open={!!confirm} title="Make draft from revision"
       text="अभी की प्रति इतिहास में रहेगी। वेबसाइट पर प्रकाशित खबर अपने आप नहीं बदलेगी।"
-      confirmLabel="मसौदा बनाएँ" busy={busy} onConfirm={() => { if (confirm) void restore(confirm); }}
+      confirmLabel="Make draft from revision" busy={busy} onConfirm={() => { if (confirm) void restore(confirm); }}
       onClose={() => { if (!busy) setConfirm(null); }} />
   </>;
 }

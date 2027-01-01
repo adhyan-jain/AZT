@@ -13,7 +13,7 @@ export type SiteContent = {
   social?: { links: { label: string; href: string }[] };
   notice?: { text: string; start: string | null; end: string | null } | null;
   seo?: Seo;
-  publication?: { title: string; description: string; details: string };
+  publication?: { title: string; description: string; details: string; tagline?: string };
 };
 export type StaticPage = { slug: string; title: string; body: string; seo: Seo };
 export type Taxonomy = { id: string | number; name: string; slug: string };

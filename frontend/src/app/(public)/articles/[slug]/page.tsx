@@ -13,11 +13,13 @@ import { StoryCard, StoryGrid, storyKicker } from "@/components/azt/story-item";
 import TextSizer from "@/components/azt/text-sizer";
 import { buttonClass } from "@/components/ui/button";
 import { errorStatus, fetchArticle, getImageUrl } from "@/lib/api";
-import { canonicalUrl, jsonLdText, publicMetadata, storyPath } from "@/lib/metadata";
+import { canonicalUrl, jsonLdText, storyPath } from "@/lib/metadata";
+import { publicMetadata } from "@/lib/public-metadata";
 import { loadArticles } from "@/lib/content";
 import { formatDate, issueRange } from "@/lib/issues";
-import { correction, site } from "@/lib/nav";
+import { correction } from "@/lib/nav";
 import { loadSite } from "@/lib/site-api";
+import { publicationBrand } from "@/lib/publication";
 import { mediaUrl } from "@/lib/site-content";
 import { articleHtml } from "@/lib/sanitize";
 import { articleFollowups, readingMinutes } from "@/lib/reader-stories";
@@ -49,7 +51,7 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
   if (typeof article === "string") return { title: "Story not found", robots: { index: false } };
 
   const picture = article.shareImage ?? (seo?.picture ? mediaUrl(seo.picture) : undefined);
-  const metadata = publicMetadata(storyPath(article.slug), article.title, article.excerpt, picture);
+  const metadata = await publicMetadata(storyPath(article.slug), article.title, article.excerpt, picture);
   return {
     ...metadata,
     openGraph: {
@@ -61,14 +63,14 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
       card: picture ? "summary_large_image" : "summary",
       images: picture ? [picture] : undefined,
       title: article.title,
-      description: article.excerpt,
+      description: metadata.description,
     },
   };
 }
 
 export default async function ArticlePage({ params, searchParams }: ArticlePageProps) {
   const { slug } = await params;
-  const [article, { seo }] = await Promise.all([loadArticle(slug), loadSite()]);
+  const [article, { seo, publication }] = await Promise.all([loadArticle(slug), loadSite()]);
 
   if (article === "missing") notFound();
   if (article === "failed") {
@@ -120,7 +122,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
     dateModified: article.releasedAt ?? undefined,
     author: article.author ? { name: article.author } : undefined,
     image: article.shareImage ? canonicalUrl(article.shareImage) : undefined,
-    publisher: { "@type": "Organization", name: site.name },
+    publisher: { "@type": "Organization", name: publicationBrand(publication).name },
     inLanguage: "hi",
   };
 

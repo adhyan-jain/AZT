@@ -96,7 +96,9 @@
 .public-header[data-scrolled=true] { box-shadow: 0 1px 0 var(--public-line); }
 .public-header-inner { display: flex; align-items: center; gap: clamp(4px, 1vw, 16px); min-height: 80px; }
 .public-brand {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   min-height: 44px;

@@ -3,7 +3,7 @@ import { ContentPage, ContentState, GalleryCards } from "@/components/azt/site-c
 import { PhotoGrid } from "@/components/azt/photo-grid";
 import { errorStatus } from "@/lib/api";
 import { pathPart, readSite } from "@/lib/site-api";
-import { publicMetadata } from "@/lib/metadata";
+import { publicMetadata } from "@/lib/public-metadata";
 import type { Collection, Gallery, GalleryCard } from "@/lib/site-content";
 
 async function get<T>(path: string) {

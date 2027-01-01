@@ -70,16 +70,16 @@ export default function ExtractionRuns({ fileId, actions, reasons, onSettled }: 
     if (state && !isActive(state) && state !== "PREFLIGHT") onSettled?.();
   }, [runId, state, onSettled]);
   const checking = latest && ["REVIEW_READY", "PARTIAL", "COMPLETED"].includes(latest.state);
-  const step = checking ? "जाँच" : "खबरें निकालना";
-  const next = latest?.stories ? latest.stories + " खबरें जाँचें" : "प्रूफ़ डेस्क खोलें";
+  const step = checking ? "Review" : "Read stories from PDF";
+  const next = latest?.stories ? latest.stories + "Review stories" : "Open proof desk";
   return (
-    <section aria-label="खबरें निकालना" className="flex flex-col gap-2">
+    <section aria-label="Read stories from PDF" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2" aria-live="polite">
         <p className="font-bold">{step}</p>
-        {latest && isActive(latest.state) && <span>{latest.pageCount} में से {latest.pagesDone} पेज पढ़े गए।</span>}
+        {latest && isActive(latest.state) && <span>{latest.pageCount} of {latest.pagesDone} पेज पढ़े गए।</span>}
         {checking && prover && <Link href={"/admin/imports/" + latest.id} className={buttonClass()}>{next}</Link>}
-        {latest?.state === "PAUSED" && runner && <Button busy={busy} onClick={() => act("/api/imports/" + latest.id + "/resume", "काम फिर कतार में है।")}>आगे बढ़ाएँ</Button>}
-        {latest?.state === "FAILED" && runner && <Button busy={busy} onClick={() => act("/api/imports/" + latest.id + "/retry", "पेज फिर कतार में हैं।")}>पेज फिर पढ़ें</Button>}
+        {latest?.state === "PAUSED" && runner && <Button busy={busy} onClick={() => act("/api/imports/" + latest.id + "/resume", "काम फिर कतार में है।")}>Resume</Button>}
+        {latest?.state === "FAILED" && runner && <Button busy={busy} onClick={() => act("/api/imports/" + latest.id + "/retry", "पेज फिर कतार में हैं।")}>Read page again</Button>}
         {latest?.state === "BLOCKED" && <span>काम अटका है।</span>}
         {runs?.length === 0 && <span>अभी खबरें निकालने का काम नहीं मिला।</span>}
         {!prover && checking && <span>{reasons?.["proof.work"] || "प्रूफ़ डेस्क की अनुमति नहीं है।"}</span>}
@@ -87,7 +87,7 @@ export default function ExtractionRuns({ fileId, actions, reasons, onSettled }: 
       {error && <Notice tone="error">{error}</Notice>}
       {visible && !runs && !error && <LoadingState rows={2} />}
       {visible && runs && <details>
-        <summary className="min-h-11 cursor-pointer focus-visible:outline">और विकल्प</summary>
+        <summary className="min-h-11 cursor-pointer focus-visible:outline">More options</summary>
       <ul className="flex flex-col gap-3">
         {runs?.map((r) => {
           const [chip, label] = runStates[r.state];
@@ -101,54 +101,54 @@ export default function ExtractionRuns({ fileId, actions, reasons, onSettled }: 
                 <span className="text-meta text-muted">{formatDateTime(r.createdAt)}</span>
               </div>
               <p>
-                पन्ने: {r.pagesDone}/{r.pageCount} पढ़े गए
-                {r.failedPages.length > 0 && <strong> · विफल पन्ने: {r.failedPages.join(", ")}</strong>}
+                Pages {r.pagesDone}/{r.pageCount} Read
+                {r.failedPages.length > 0 && <strong> · Failed pages {r.failedPages.join(", ")}</strong>}
               </p>
               <p className="text-meta">
-                कुल {r.counts.total} · जाँच बाकी {r.counts.needsReview} · सत्यापित {r.counts.verified} · हटाए {r.counts.excluded} · ड्राफ़्ट{" "}
-                {r.counts.drafted} · विज्ञापन {r.counts.ads} · तय नहीं {r.counts.unresolved}
+                Total {r.counts.total} · Needs review {r.counts.needsReview} · Verified {r.counts.verified} · Removed {r.counts.excluded} · Drafts{" "}
+                {r.counts.drafted} · Ads {r.counts.ads} · Uncertain {r.counts.unresolved}
               </p>
               <div className="flex flex-wrap gap-2">
                 {prover && r.pageCount > 0 && (
                   <Link href={`/admin/imports/${r.id}`} className={buttonClass()}>
-                    प्रूफ़ डेस्क खोलें<span className="sr-only"> (काम {r.id})</span>
+                    Open proof desk<span className="sr-only"> (job {r.id})</span>
                   </Link>
                 )}
                 {runner && (r.state === "PARTIAL" || r.state === "FAILED") && (
-                  <Button variant="secondary" disabled={busy} onClick={() => act(`/api/imports/${r.id}/retry`, "विफल पन्ने दोबारा कतार में हैं")}>
-                    विफल पन्ने दोबारा पढ़ें
+                  <Button variant="secondary" disabled={busy} onClick={() => act(`/api/imports/${r.id}/retry`, "विफल pages फिर से queue में हैं।")}>
+                    Read failed pages again
                   </Button>
                 )}
                 {runner && r.state === "PAUSED" && (
                   <Button variant="secondary" disabled={busy} onClick={() => act(`/api/imports/${r.id}/resume`, "पेज पढ़ने का काम फिर कतार में है।")}>
-                    आगे बढ़ाएँ
+                    Resume
                   </Button>
                 )}
               </div>
               {runner && canCancel && (
                 <details>
-                  <summary className="min-h-11 cursor-pointer focus-visible:outline">और विकल्प</summary>
+                  <summary className="min-h-11 cursor-pointer focus-visible:outline">More options</summary>
                   <div className="flex flex-wrap gap-2">
                     {canPause && (
                       <Button variant="secondary" disabled={busy} onClick={() => act(`/api/imports/${r.id}/pause`, "पेज पढ़ने का काम रोक दिया।")}>
-                        रोकें
+                        Pause
                       </Button>
                     )}
                     {canFinish && (
                       <Button variant="secondary" disabled={busy} onClick={() => setAsk({
-                        title: "मिले हुए हिस्सों की जाँच करें",
+                        title: "Finish manually",
                         text: "बचे पेज से खबरें हाथ से जोड़ सकते हैं।",
-                        confirm: "जाँच के लिए भेजें",
-                        field: { label: "कारण", type: "text" },
+                        confirm: "Finish manually",
+                        field: { label: "Reason", type: "text" },
                         run: (reason) => act(`/api/imports/${r.id}/manual`, "काम जाँच के लिए भेज दिया।", { reason }),
-                      })}>हाथ से पूरा करें</Button>
+                      })}>Finish manually</Button>
                     )}
                     <Button variant="danger" disabled={busy} onClick={() => setAsk({
-                      title: "पेज पढ़ने का काम रद्द करें?",
+                      title: "Cancel page reading",
                       text: "रद्द करने के बाद इसके हिस्से बदले नहीं जा सकेंगे।",
-                      confirm: "रद्द करें",
+                      confirm: "Cancel",
                       run: () => act(`/api/imports/${r.id}/cancel`, "काम रद्द हो गया।"),
-                    })}>रद्द करें</Button>
+                    })}>Cancel</Button>
                   </div>
                 </details>
               )}
@@ -158,7 +158,7 @@ export default function ExtractionRuns({ fileId, actions, reasons, onSettled }: 
       </ul>
       {runner && runs && !open && (
         <Button className="self-start" variant="secondary" busy={busy} onClick={() => act(`/api/edition-files/${fileId}/imports`, "पेज पढ़ने का काम कतार में है।")}>
-          फिर से निकालें
+          Read stories again
         </Button>
       )}
       </details>}

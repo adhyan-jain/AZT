@@ -17,11 +17,11 @@ import "@/app/(public)/reader.css";
 export default function SitePreview({ section, value, data, now }: { section: Section; value: Payload; data?: HomeData; now: number }) {
   const [width, setWidth] = useState("phone");
   const [body, setBody] = useState<HTMLElement>();
-  return <section aria-label="झलक" className="space-y-3 border border-border p-3">
-    <Choice label="झलक का आकार" value={width} onChange={(event) => setWidth(event.target.value)}
-      options={[{ value: "phone", label: "फ़ोन" }, { value: "desktop", label: "डेस्कटॉप" }]} />
+  return <section aria-label="Preview" className="space-y-3 border border-border p-3">
+    <Choice label="Preview size" value={width} onChange={(event) => setWidth(event.target.value)}
+      options={[{ value: "phone", label: "Phone" }, { value: "desktop", label: "Desktop" }]} />
     <div className="overflow-x-auto">
-      <iframe title="झलक" className="mx-auto block h-[36rem] border border-border"
+      <iframe title="Preview" className="mx-auto block h-[36rem] border border-border"
         style={{ width: width === "phone" ? "360px" : "1100px", maxWidth: width === "phone" ? "100%" : undefined }}
         srcDoc='<!doctype html><html lang="hi"><head><meta charset="utf-8"></head><body></body></html>'
         onLoad={(event) => {
@@ -39,6 +39,7 @@ export default function SitePreview({ section, value, data, now }: { section: Se
           : section === "home" && data ? <PublicHome blocks={value.blocks ?? []} circles={value.stories} data={data} now={now} editorial previewContainer={body} />
           : <div className="page-wrap public-page space-y-3">
             {value.title && <h1>{value.title}</h1>}
+            {section === "publication" && value.tagline && <p>{value.tagline}</p>}
             {value.description && <p>{value.description}</p>}
             {value.text && <Notice tone="info">{value.text}</Notice>}
             {value.shareText && <p>{value.shareText}</p>}

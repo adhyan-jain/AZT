@@ -9,6 +9,7 @@ import { controlClass } from "@/components/ui/fields";
 import { filterArchive, issueDay, type ArchiveFilters } from "@/lib/archive";
 import { loadEditions } from "@/lib/content";
 import { currentIssue, formatDate } from "@/lib/issues";
+import { loadPublicationBrand } from "@/lib/site-api";
 import { issueLinks } from "@/lib/nav";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +21,7 @@ export default async function ArchivePage({ searchParams }: { searchParams: Prom
   const query = await searchParams;
   const filters: ArchiveFilters = Object.fromEntries(Object.entries(query).filter(([key, value]) =>
     ["year", "month", "from", "to", "type", "view"].includes(key) && typeof value === "string" && value));
-  const editions = await loadEditions();
+  const [editions, { name }] = await Promise.all([loadEditions(), loadPublicationBrand()]);
   const newest = editions && currentIssue(editions)?.edition.id;
   const years = [...new Set((editions ?? []).map((issue) => issueDay(issue.startDate).slice(0, 4)).filter(Boolean))].sort().reverse();
   const filtered = filterArchive(editions ?? [], filters);
@@ -67,7 +68,7 @@ export default async function ArchivePage({ searchParams }: { searchParams: Prom
       {filtered.map((edition) => <li key={edition.id} className={list ? "py-2" : undefined}>
         {list ? <Link className={buttonClass("link")} href={`/digital-paper/${encodeURIComponent(edition.slug)}`}>
           {edition.title}{edition.startDate ? ` · ${formatDate(edition.startDate)}` : ""}
-        </Link> : <IssueCover edition={edition} badge={edition.id === newest ? "Latest" : undefined} caption />}
+        </Link> : <IssueCover edition={edition} name={name} badge={edition.id === newest ? "Latest" : undefined} caption />}
       </li>)}
     </ul>}
   </div>;

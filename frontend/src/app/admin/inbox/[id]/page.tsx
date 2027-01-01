@@ -25,7 +25,7 @@ type Item = InboxRow & {
 };
 type Choice = Action | Transition;
 const reasons: Choice[] = ["duplicate", "reopen", "redact", "RESOLVED", "SPAM", "REJECTED"];
-const threadLabel = { FROM_SENDER: "पाठक का जवाब", TO_SENDER: "पाठक से पूछा", INTERNAL: "निजी टिप्पणी" };
+const threadLabel = { FROM_SENDER: "Reader reply", TO_SENDER: "Question for reader", INTERNAL: "Private note" };
 
 const label = (choice: Choice) => actions[choice as Action] ?? transitionLabels[choice as Transition];
 function nextAction(item: Item): Choice | undefined {
@@ -116,8 +116,8 @@ export default function InboxDetailPage() {
   }
 
   if (errorStatus(loadFailure) === 403 || errorStatus(loadFailure) === 401) return <NoAccess />;
-  if (errorStatus(loadFailure) === 404) return <EmptyState title="संदेश नहीं मिला" text={success || undefined}>
-    <Link href="/admin/inbox" className={buttonClass("secondary")}>संदेशों की कतार</Link>
+  if (errorStatus(loadFailure) === 404) return <EmptyState title="Message unavailable" text={success || undefined}>
+    <Link href="/admin/inbox" className={buttonClass("secondary")}>Message queue</Link>
   </EmptyState>;
   if (loadFailure) return <ErrorState message={errorMessage(loadFailure, "संदेश लोड नहीं हो सका।")} onRetry={reload} />;
   if (!item) return <LoadingState />;
@@ -126,68 +126,68 @@ export default function InboxDetailPage() {
   const other = [...item.transitions, ...item.actions.filter((action) => action !== "transition")]
     .filter((action) => action !== next) as Choice[];
   const voice = (type: string) => type.startsWith("audio/");
-  const fileLabel = (file: Item["attachments"][number], index: number) => file.contentType.startsWith("image/") ? `तस्वीर ${index + 1}` : voice(file.contentType) ? "आवाज़ की फ़ाइल" : "वीडियो";
+  const fileLabel = (file: Item["attachments"][number], index: number) => file.contentType.startsWith("image/") ? `Photo ${index + 1}` : voice(file.contentType) ? "Audio file" : "Video";
   const fieldError = (value: string) => invalid && !value.trim() ? "यह भरना ज़रूरी है।" : undefined;
   const values = [
-    ["संदर्भ", item.reference], ["प्रकार", kinds[item.kind]], ["किसके पास", rowAssignee(item)],
-    ["मिला", formatDateTime(item.createdAt)], ["इलाका", item.locality], ["तारीख", item.eventDate && formatDate(item.eventDate)],
-    ["पृष्ठ", item.page], ["निर्देशिका का संदर्भ", item.listingReference],
+    ["Reference", item.reference], ["Type", kinds[item.kind]], ["Assigned to", rowAssignee(item)],
+    ["Received", formatDateTime(item.createdAt)], ["Region", item.locality], ["Date", item.eventDate && formatDate(item.eventDate)],
+    ["Page", item.page], ["Directory reference", item.listingReference],
   ];
 
   return <div className="grid gap-5">
-    <Link className="inline-flex min-h-11 items-center justify-self-start text-newspaper-red underline underline-offset-4" href="/admin/inbox">पाठक संदेश</Link>
+    <Link className="inline-flex min-h-11 items-center justify-self-start text-newspaper-red underline underline-offset-4" href="/admin/inbox">Reader messages</Link>
     <PageHeader title={item.title}><InboxState state={item.state} /></PageHeader>
     {success && <Notice tone="success">{success}</Notice>}
-    {error && <Notice tone="error" action={conflict ? <Button variant="secondary" onClick={reload}>नई जानकारी देखें</Button> : undefined}>{error}</Notice>}
+    {error && <Notice tone="error" action={conflict ? <Button variant="secondary" onClick={reload}>Refresh</Button> : undefined}>{error}</Notice>}
     <section className="grid gap-3 border-b border-border-dark pb-5">
-      <h2 className="font-heading text-section">Next Step</h2>
+      <h2 className="font-heading text-section">Next step</h2>
       <div className="flex flex-wrap gap-2">
         {next && <Button disabled={busy || conflict} onClick={() => choose(next)}>{label(next)}</Button>}
-        {item.convertedArticle && <Link href={`/admin/articles/${item.convertedArticle.id}`} className={buttonClass("secondary")}>मसौदा खोलें</Link>}
+        {item.convertedArticle && <Link href={`/admin/articles/${item.convertedArticle.id}`} className={buttonClass("secondary")}>Open draft</Link>}
       </div>
-      {item.conversionWhy && !item.convertedArticle && <p className="text-muted">मसौदा रुका है: {item.conversionWhy}</p>}
+      {item.conversionWhy && !item.convertedArticle && <p className="text-muted">Draft blockers {item.conversionWhy}</p>}
       {other.length > 0 && <div className="flex flex-wrap gap-2">{other.map((action) => <Button key={action}
         variant={action === "redact" ? "danger" : "secondary"} disabled={busy || conflict} onClick={() => choose(action)}>{label(action)}</Button>)}</div>}
       {choice && <form ref={actionForm} tabIndex={-1} onSubmit={run} noValidate className="grid max-w-xl gap-3 border border-border-dark bg-paper p-4">
         <h3 className="font-bold">{label(choice)}</h3>
         {choice === "redact" && <p>नाम, मोबाइल, ईमेल और निजी फ़ाइलें हट जाएँगी। यह बदलाव वापस नहीं लिया जा सकता।</p>}
         {choice === "request-details" && <p>पाठक अपना संदर्भ और निजी कोड डालकर यह सवाल देख सकते हैं।</p>}
-        {choice === "duplicate" && <Field label="मूल संदेश की संदर्भ संख्या" error={fieldError(fields.reference)}>
+        {choice === "duplicate" && <Field label="Original message reference" error={fieldError(fields.reference)}>
           {(p) => <Input {...p} value={fields.reference} maxLength={40} onChange={(e) => setFields({ ...fields, reference: e.target.value })} />}
         </Field>}
-        {choice === "assign" && <Field label="किसे सौंपें" error={fieldError(fields.assignee)}>
+        {choice === "assign" && <Field label="Assign to" error={fieldError(fields.assignee)}>
           {(p) => <Select {...p} value={fields.assignee} options={item.assignees.map((user) => ({ value: String(user.id), label: staffName(user) }))}
             onValueChange={(assignee) => setFields({ ...fields, assignee })} />}
         </Field>}
-        {reasons.includes(choice) && <Field label="कारण" error={fieldError(fields.reason)}>
+        {reasons.includes(choice) && <Field label="Reason" error={fieldError(fields.reason)}>
           {(p) => <Textarea {...p} rows={3} maxLength={2000} value={fields.reason} onChange={(e) => setFields({ ...fields, reason: e.target.value })} />}
         </Field>}
-        {(choice === "request-details" || choice === "note") && <Field label={choice === "note" ? "निजी टिप्पणी" : "क्या जानकारी चाहिए"} error={fieldError(fields.text)}>
+        {(choice === "request-details" || choice === "note") && <Field label={choice === "note" ? "Private note" : "Details needed"} error={fieldError(fields.text)}>
           {(p) => <Textarea {...p} rows={4} maxLength={4000} value={fields.text} onChange={(e) => setFields({ ...fields, text: e.target.value })} />}
         </Field>}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" busy={busy} disabled={busy || conflict}>पुष्टि करें</Button>
-          <Button variant="secondary" disabled={busy} onClick={() => setChoice(undefined)}>रहने दें</Button>
+          <Button type="submit" busy={busy} disabled={busy || conflict}>Confirm</Button>
+          <Button variant="secondary" disabled={busy} onClick={() => setChoice(undefined)}>Cancel</Button>
         </div>
       </form>}
     </section>
     <section className="grid gap-3">
-      <h2 className="font-heading text-section">What Was Sent</h2>
+      <h2 className="font-heading text-section">What was sent</h2>
       <dl className="grid gap-3 sm:grid-cols-2">
         {values.filter(([, value]) => value !== null).map(([key, value]) => <div key={key}><dt className="text-meta text-muted">{key}</dt><dd>{value}</dd></div>)}
       </dl>
-      {item.article && <Link href={`/articles/${encodeURIComponent(item.article.slug)}`} className="inline-flex min-h-11 items-center text-newspaper-red underline">जिस खबर में सुधार बताया</Link>}
-      {item.duplicateOfId && <Link href={`/admin/inbox/${item.duplicateOfId}`} className="inline-flex min-h-11 items-center text-newspaper-red underline">मूल संदेश देखें</Link>}
+      {item.article && <Link href={`/articles/${encodeURIComponent(item.article.slug)}`} className="inline-flex min-h-11 items-center text-newspaper-red underline">View story for correction</Link>}
+      {item.duplicateOfId && <Link href={`/admin/inbox/${item.duplicateOfId}`} className="inline-flex min-h-11 items-center text-newspaper-red underline">View original message</Link>}
       <p className="whitespace-pre-wrap break-words border border-border-dark bg-paper p-4">{item.body}</p>
     </section>
     <section className="grid gap-3">
-      <h2 className="font-heading text-section">Private Contact</h2>
+      <h2 className="font-heading text-section">Private contact</h2>
       {item.redactedAt ? <p>निजी जानकारी हटा दी गई है।</p> : <div className="space-y-2">
         <p>{item.name}</p>
-        {item.phone && <p>मोबाइल: <span dir="ltr">{item.phone}</span></p>}
-        {item.email && <p className="break-all">ईमेल: <span dir="ltr">{item.email}</span></p>}
+        {item.phone && <p>Mobile: <span dir="ltr">{item.phone}</span></p>}
+        {item.email && <p className="break-all">Email: <span dir="ltr">{item.email}</span></p>}
         <p>{item.contactPermission ? "संपर्क की अनुमति है।" : "संपर्क की अनुमति नहीं है।"}{item.whatsappOk ? " WhatsApp की अनुमति है।" : ""}</p>
-        <p className="text-meta text-muted">फ़ॉर्म की सहमति: {formatDateTime(item.consentAt)}</p>
+        <p className="text-meta text-muted">Form consent: {formatDateTime(item.consentAt)}</p>
       </div>}
     </section>
     <section className="grid gap-3">
@@ -199,13 +199,13 @@ export default function InboxDetailPage() {
           return <li key={file.id} className="grid gap-2 border border-border-dark bg-paper p-3">
             {file.contentType.startsWith("image/") && <Image src={path} alt={name} unoptimized width={400} height={250} className="h-auto max-h-72 w-auto object-contain" />}
             {voice(file.contentType) && <audio controls preload="none" src={path} aria-label={name} className="w-full" />}
-            <a href={path} download className="inline-flex min-h-11 items-center text-newspaper-red underline">{name} डाउनलोड करें</a>
+            <a href={path} download className="inline-flex min-h-11 items-center text-newspaper-red underline">{name} Download</a>
           </li>;
         })}
       </ul> : <p className="text-muted">कोई फ़ाइल नहीं है।</p>}
     </section>
     <section className="grid gap-3">
-      <h2 className="font-heading text-section">Conversation and Notes</h2>
+      <h2 className="font-heading text-section">Conversation and notes</h2>
       {item.messages.length ? <ol className="grid gap-3">{item.messages.map((message) => <li key={message.id}
         className={`border border-border-dark p-4 ${message.direction === "INTERNAL" ? "bg-cream-dark" : "bg-paper"}`}>
         <p className="text-meta font-semibold">{threadLabel[message.direction]}, {formatDateTime(message.createdAt)}</p>

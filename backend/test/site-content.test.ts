@@ -148,6 +148,26 @@ it("keeps drafts private, previews sanitised content, activates, expires and rol
   expect(await prisma.auditEvent.count({ where: { action: "site.rollback", actorId: boss.user.id } })).toBe(1);
 });
 
+it("keeps legacy publication payloads readable and exposes a new tagline only after activation", async () => {
+  const boss = await admin();
+  const path = `${desk}/publication`;
+  const legacy = { title: "नगर पत्र", description: "News from the neighbourhood", details: "" };
+  expect((await draft(boss, path, { ...legacy, tagline: "a".repeat(301) })).status).toBe(400);
+  const first = await draft(boss, path, legacy);
+  expect(first.status).toBe(200);
+  expect((await app().get(anon)).body.data.publication).toBeUndefined();
+  const live = await publish(boss, path, first.body.data.revision);
+  expect(live.status).toBe(200);
+  expect((await app().get(anon)).body.data.publication).toEqual(legacy);
+
+  const changed = { ...legacy, title: "नगर समाचार", description: "Local news and events", tagline: "Your local paper" };
+  const second = await draft(boss, path, { ...changed, tagline: `  ${changed.tagline}  ` }, live.body.data.version);
+  expect(second.status).toBe(200);
+  expect((await app().get(anon)).body.data.publication).toEqual(legacy);
+  expect((await publish(boss, path, second.body.data.revision)).status).toBe(200);
+  expect((await app().get(anon)).body.data.publication).toEqual(changed);
+});
+
 it("uses the new live document on the next read even if the previous payload was cached", async () => {
   const boss = await admin();
   const path = `${desk}/notice`;

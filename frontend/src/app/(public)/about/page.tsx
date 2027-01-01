@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { AboutTabs, PublicSectionTitle, TimelineCards } from "@/components/azt/public-sections";
 import { ContentBody, ContentState } from "@/components/azt/site-content";
-import { loadSite, loadSiteList, loadSitePage } from "@/lib/site-api";
-import { publicMetadata } from "@/lib/metadata";
+import { loadPublicationBrand, loadSiteList, loadSitePage } from "@/lib/site-api";
+import { publicMetadata } from "@/lib/public-metadata";
 import { mediaUrl, type Team, type Timeline } from "@/lib/site-content";
 import { generateMetadata as pageMetadata } from "../pages/[slug]/page";
-import { issueLinks, site } from "@/lib/nav";
+import { issueLinks } from "@/lib/nav";
 import { TeamCards } from "@/components/azt/team-cards";
 
 export async function generateMetadata() {
@@ -14,8 +14,8 @@ export async function generateMetadata() {
 }
 
 export default async function AboutPage() {
-  const [page, { publication }, entries, members] = await Promise.all([
-    loadSitePage("about"), loadSite(), loadSiteList<Timeline>("/timeline?limit=3"), loadSiteList<Team>("/team"),
+  const [page, brand, entries, members] = await Promise.all([
+    loadSitePage("about"), loadPublicationBrand(), loadSiteList<Timeline>("/timeline?limit=3"), loadSiteList<Team>("/team"),
   ]);
   return <div className="public-page">
     <div className="page-wrap">
@@ -28,7 +28,7 @@ export default async function AboutPage() {
     </div>}
     <div className="page-wrap py-6">
       {page?.body ? <ContentBody body={page.body} /> : page === null ? <ContentState failed />
-        : <p className="public-intro">{publication?.description || site.description}</p>}
+        : <p className="public-intro">{brand.description}</p>}
       <div className="mt-5 flex flex-wrap gap-3">
         <Link href={issueLinks.current.href} className="public-button">Read the Paper</Link>
         <Link href="/contact" className="public-button public-button-outline">Contact</Link>

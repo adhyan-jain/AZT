@@ -7,15 +7,15 @@ import { errorMessage, errorStatus, toError } from "@/lib/api";
 import { formatDateTime } from "@/lib/issues";
 
 export const adminApi = "/api/admin";
-export const dateText = (date: string) => new Intl.DateTimeFormat("hi-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium" }).format(new Date(date));
+export const dateText = (date: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium" }).format(new Date(date));
 export const timeText = (date: string) => formatDateTime(date);
-export const numberText = (n: number) => new Intl.NumberFormat("hi-IN").format(n);
+export const numberText = (n: number) => new Intl.NumberFormat("en-IN").format(n);
 
 export function State<T>({ request, children }: {
   request: { data?: T; error?: unknown; reload: () => void }; children: (data: T) => ReactNode;
 }) {
   if (errorStatus(request.error) === 403) return <NoAccess />;
-  if (errorStatus(request.error) === 404) return <EmptyState title="रिकॉर्ड नहीं मिला" />;
+  if (errorStatus(request.error) === 404) return <EmptyState title="Record unavailable" />;
   if (request.error) return <ErrorState message={errorMessage(request.error, "जानकारी नहीं खुली।")} onRetry={request.reload} />;
   if (request.data === undefined) return <LoadingState />;
   return children(request.data);
@@ -33,7 +33,7 @@ export function Panel({ title, count, children }: { title: string; count?: numbe
 export function Choices<T extends string>({ options, selected, onChange }: {
   options: readonly { value: T; label: string }[]; selected: T; onChange: (key: T) => void;
 }) {
-  return <div role="group" aria-label="सूची चुनें" className="mb-4 flex flex-wrap gap-2">
+  return <div role="group" aria-label="Choose list" className="mb-4 flex flex-wrap gap-2">
     {options.map(({ value, label }) => <Button key={value} aria-pressed={selected === value} variant={selected === value ? "primary" : "secondary"}
       onClick={() => onChange(value)}>{label}</Button>)}
   </div>;
@@ -41,20 +41,20 @@ export function Choices<T extends string>({ options, selected, onChange }: {
 
 export function Pager({ previous, next }: { previous?: () => void; next?: () => void }) {
   if (!previous && !next) return null;
-  return <nav aria-label="सूची के पेज" className="mt-3 flex flex-wrap gap-2">
-    <Button variant="secondary" disabled={!previous} onClick={previous}>पिछला पेज</Button>
-    <Button variant="secondary" disabled={!next} onClick={next}>अगला पेज</Button>
+  return <nav aria-label="List pages" className="mt-3 flex flex-wrap gap-2">
+    <Button variant="secondary" disabled={!previous} onClick={previous}>Previous page</Button>
+    <Button variant="secondary" disabled={!next} onClick={next}>Next page</Button>
   </nav>;
 }
 
 const resources: Record<string, string> = {
-  Article: "खबर", Edition: "अंक", EditionFile: "अंक की फ़ाइल", Event: "कार्यक्रम", EventEntry: "पंजीकरण",
-  User: "खाता", Session: "लॉगिन", Invitation: "न्योता", Media: "फ़ोटो या फ़ाइल", Submission: "पाठक संदेश", Job: "सिस्टम का काम",
-  SiteRevision: "वेबसाइट", AuditEvent: "बदलाव की सूची", AnalyticsDaily: "पाठक आँकड़े", OperationsSettings: "सेटिंग",
-  ImportRun: "अंक के पन्ने", Candidate: "छपी खबर", SiteLinkCheck: "लिंक की जाँच", StoryFilter: "सहेजी हुई सूची",
-  tags: "टैग", collections: "विषय", galleries: "गैलरी", videos: "वीडियो", timeline: "उपलब्धि", team: "टीम",
+  Article: "Story", Edition: "Issue", EditionFile: "Issue file", Event: "Event", EventEntry: "Registration",
+  User: "Account", Session: "Session", Invitation: "Invitation", Media: "Photo or file", Submission: "Reader messages", Job: "System job",
+  SiteRevision: "Website revision", AuditEvent: "Change history", AnalyticsDaily: "Reader statistics", OperationsSettings: "Settings",
+  ImportRun: "Issue pages", Candidate: "Printed story", SiteLinkCheck: "Link check", StoryFilter: "Saved story list",
+  tags: "Tags", collections: "Category", galleries: "Gallery", videos: "Video", timeline: "Achievement", team: "Team",
 };
-export const resourceLabel = (kind: string) => resources[kind] ?? "वेबसाइट";
+export const resourceLabel = (kind: string) => resources[kind] ?? "Website";
 export function resourceLink(kind: string, id: number | string) {
   if (kind === "Article") return `/admin/articles/${id}`;
   if (kind === "Submission") return `/admin/inbox/${id}`;
@@ -66,35 +66,35 @@ export function resourceLink(kind: string, id: number | string) {
 }
 
 const actions: Record<string, string> = {
-  "editionFile.part": "फ़ाइल का हिस्सा चढ़ा", "auth.login": "लॉगिन किया", "auth.reauth": "पासवर्ड फिर डाला",
-  "auth.invitation.accept": "न्योता माना", "auth.session.revoke": "लॉगिन बंद किया", "import.run.create": "पन्ने पढ़ना शुरू किया",
-  "import.drafts": "खबरें बनाईं", "article.pages": "छपे पन्ने जोड़े", "event.asset.upload": "फ़ाइल जोड़ी", "event.open": "पंजीकरण खोला",
-  "event.close": "पंजीकरण बंद किया", "event.photo.add": "फ़ोटो जोड़ी", "event.photo.remove": "फ़ोटो हटाई", "event.photo.update": "फ़ोटो बदली",
-  "event.approve-results": "नतीजे मंज़ूर किए", "event.approve-gallery": "फ़ोटो मंज़ूर कीं", "event.complete": "पूरा किया",
-  "event.postpone": "आगे बढ़ाया", "event.reschedule": "नया समय दिया", "event.entry.result": "नतीजा लिखा", "event.entry.attend": "हाज़िरी लगाई",
-  "event.entry.self-withdraw": "अपना नाम वापस लिया", "event.entry.withdraw": "नाम वापस लिया", "site.activate": "वेबसाइट पर लगाया",
-  "submission.staff.transition": "आगे बढ़ाया", "submission.staff.convert": "खबर बनाई",
-  "submission.staff.request-details": "और जानकारी माँगी", "submission.staff.reopen": "फिर खोला", "submission.staff.note": "नोट लिखा",
-  "site.links.queue": "जाँच शुरू की", "site.links.complete": "जाँच पूरी हुई", "user.status.set": "खाता चालू या बंद किया",
-  "user.role.set": "भूमिका बदली", "user.grant.add": "अनुमति दी", "user.grant.revoke": "अनुमति हटाई", "user.invitation.create": "न्योता भेजा",
-  "user.invitation.revoke": "न्योता रद्द किया", "operations.settings": "सेटिंग बदली",
+  "editionFile.part": "Uploaded file part", "auth.login": "Signed in", "auth.reauth": "Verified identity again",
+  "auth.invitation.accept": "Accepted invitation", "auth.session.revoke": "Ended session", "import.run.create": "Started reading pages",
+  "import.drafts": "Created drafts", "article.pages": "Linked printed pages", "event.asset.upload": "Added file", "event.open": "Opened registration",
+  "event.close": "Closed registration", "event.photo.add": "Added photo", "event.photo.remove": "Removed photo", "event.photo.update": "Updated photo",
+  "event.approve-results": "Approved results", "event.approve-gallery": "Approved gallery", "event.complete": "Marked complete",
+  "event.postpone": "Postponed", "event.reschedule": "Rescheduled", "event.entry.result": "Saved result", "event.entry.attend": "Marked attendance",
+  "event.entry.self-withdraw": "Withdrew registration", "event.entry.withdraw": "Withdrew registration", "site.activate": "Published website changes",
+  "submission.staff.transition": "Changed message status", "submission.staff.convert": "Created story",
+  "submission.staff.request-details": "Requested details", "submission.staff.reopen": "Reopened", "submission.staff.note": "Added note",
+  "site.links.queue": "Started link check", "site.links.complete": "Finished link check", "user.status.set": "Changed account status",
+  "user.role.set": "Changed role", "user.grant.add": "Granted permission", "user.grant.revoke": "Removed permission", "user.invitation.create": "Created invitation",
+  "user.invitation.revoke": "Cancelled invitation", "operations.settings": "Changed settings",
 };
 const verbs: Record<string, string> = {
-  create: "बनाया", update: "बदला", save: "सहेजा", edit: "बदला", assign: "काम सौंपा", unassign: "काम वापस लिया", transfer: "दूसरे को सौंपा",
-  approve: "मंज़ूरी दी", release: "प्रकाशित किया", republish: "फिर प्रकाशित किया", publish: "प्रकाशित किया", publishNow: "प्रकाशित किया",
-  archive: "छिपाया", restore: "वापस लाया", rollback: "पुराना रूप वापस लाया", delete: "हटाया", retry: "फिर चलाया", cancel: "रद्द किया",
-  dead: "काम रुक गया", export: "सूची डाउनलोड की", withdraw: "वेबसाइट से हटाया", requestChanges: "सुधार माँगा", reject: "अस्वीकार किया",
-  submit: "जाँच के लिए भेजा", schedule: "समय तय किया", unschedule: "तय समय हटाया", blocked: "काम रोका गया", upload: "अपलोड किया",
-  receive: "मिला", register: "नाम लिखाया", accept: "मंज़ूर किया", decline: "मना किया", purge: "हमेशा के लिए मिटाया", redact: "निजी जानकारी मिटाई",
-  duplicate: "दोहराव बताया", revoke: "इस्तेमाल रोका", replace: "नई फ़ाइल लगाई", complete: "अपलोड पूरा किया", verify: "जाँच पूरी की",
-  retention: "पुराने आँकड़े हटाए", queue: "काम शुरू किया", prune: "सफ़ाई की",
+  create: "Created", update: "Edited", save: "Saved", edit: "Edited", assign: "Assigned", unassign: "Removed assignment", transfer: "Transferred work",
+  approve: "Approved", release: "Published", republish: "Republished", publish: "Published", publishNow: "Published",
+  archive: "Archived", restore: "Restored", rollback: "Restored previous revision", delete: "Removed", retry: "Retried", cancel: "Cancelled",
+  dead: "Job stopped", export: "Downloaded list", withdraw: "Withdrew", requestChanges: "Requested changes", reject: "Rejected",
+  submit: "Sent for review", schedule: "Scheduled", unschedule: "Cancelled schedule", blocked: "Blocked", upload: "Uploaded",
+  receive: "Received", register: "Registered", accept: "Accepted", decline: "Declined", purge: "Deleted permanently", redact: "Deleted private details",
+  duplicate: "Marked duplicate", revoke: "Revoked", replace: "Replaced file", complete: "Completed upload", verify: "Verified",
+  retention: "Deleted old statistics", queue: "Queued", prune: "Cleaned up",
 };
-export const actionLabel = (action: string) => actions[action] ?? verbs[action.split(".").at(-1) ?? ""] ?? "बदला";
+export const actionLabel = (action: string) => actions[action] ?? verbs[action.split(".").at(-1) ?? ""] ?? "Changed";
 export type AuditRow = {
   id: number; actorId: number | null; actorName: string | null; occurredAt: string; action: string; resourceType: string;
   resourceId: string | null; title: string | null; diff: Record<string, unknown> | null;
 };
-export const actorLabel = ({ actorId, actorName }: AuditRow) => actorName || (actorId ? "बिना नाम का खाता" : "अपने आप");
+export const actorLabel = ({ actorId, actorName }: AuditRow) => actorName || (actorId ? "Unnamed account" : "Automatic");
 
 export function CsvDownload({ href, filename }: { href: string; filename: string }) {
   const [state, setState] = useState<{ busy?: boolean; done?: boolean; error?: string }>({});
@@ -115,7 +115,7 @@ export function CsvDownload({ href, filename }: { href: string; filename: string
     }
   }
   return <div className="space-y-2">
-    <Button variant="secondary" busy={state.busy} onClick={() => void download()}>सूची डाउनलोड करें</Button>
+    <Button variant="secondary" busy={state.busy} onClick={() => void download()}>Download list</Button>
     {state.error && <Notice tone="error">{state.error}</Notice>}
     {state.done && <p role="status">फ़ाइल डाउनलोड के लिए तैयार है।</p>}
   </div>;

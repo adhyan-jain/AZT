@@ -12,7 +12,6 @@ import {
   isIosSafari,
   type InstallMode,
 } from "@/lib/install-prompt";
-import { site } from "@/lib/nav";
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -59,7 +58,7 @@ function checkStandalone(): boolean {
   return displayMode || iosStandalone;
 }
 
-export function InstallPromptProvider({ children }: { children: ReactNode }) {
+export function InstallPromptProvider({ children, name }: { children: ReactNode; name: string }) {
   const path = usePathname();
   const isAdmin = path === "/admin" || path.startsWith("/admin/");
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
@@ -143,27 +142,29 @@ export function InstallPromptProvider({ children }: { children: ReactNode }) {
   return (
     <InstallPromptContext.Provider value={{ canInstallInMenu, hasBeforeInstallPrompt, isIos: ios, promptInstall }}>
       {children}
-      {ready && mode !== "none" && <InstallCard mode={mode} onInstall={promptInstall} onDismiss={dismiss} />}
+      {ready && mode !== "none" && <InstallCard name={name} mode={mode} onInstall={promptInstall} onDismiss={dismiss} />}
     </InstallPromptContext.Provider>
   );
 }
 
 function InstallCard({
+  name,
   mode,
   onInstall,
   onDismiss,
 }: {
+  name: string;
   mode: Exclude<InstallMode, "none">;
   onInstall: () => Promise<void>;
   onDismiss: () => void;
 }) {
   return (
     <aside
-      aria-label={`Download ${site.name} app`}
+      aria-label={`Download ${name} app`}
       className="public-install-card"
     >
       <div className="public-install-card-body">
-        <p className="public-install-card-title">Read {site.name} in the app</p>
+        <p className="public-install-card-title">Read {name} in the app</p>
         {mode === "android" ? (
           <button
             type="button"

@@ -12,7 +12,7 @@ import { topicStories } from "@/lib/sections";
 import { buttonClass } from "@/components/ui/button";
 import { issueLinks, topics } from "@/lib/nav";
 import Link from "next/link";
-import { publicMetadata } from "@/lib/metadata";
+import { publicMetadata } from "@/lib/public-metadata";
 
 type Props = { params: Promise<{ slug: string }> };
 

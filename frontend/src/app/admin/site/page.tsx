@@ -18,14 +18,14 @@ function LinkChecks() {
   if (error) return <ErrorState message={errorMessage(error, "लिंक की जाँच नहीं खुली।")} onRetry={reload} />;
   if (!data) return <LoadingState />;
   return <section className="space-y-3">
-    <h2 className="font-heading text-headline-story">Broken Links</h2>
+    <h2 className="font-heading text-headline-story">Broken links</h2>
     <div className="flex flex-wrap gap-2">
       <Button disabled={busy || pending} onClick={() => {
         setBusy(true);
         setWarning("");
         void api.post(`${siteDesk}/links`, {}).then(reload, (err) => setWarning(errorMessage(err, "जाँच शुरू नहीं हुई।"))).finally(() => setBusy(false));
-      }}>जाँच शुरू करें</Button>
-      <Button variant="secondary" onClick={reload}>स्थिति देखें</Button>
+      }}>Start check</Button>
+      <Button variant="secondary" onClick={reload}>Check status</Button>
     </div>
     {pending && <Notice tone="info">जाँच बाकी है।</Notice>}
     {(warning || data.status === "DEAD") && <Notice tone="error">{warning || "जाँच पूरी नहीं हुई।"}</Notice>}
@@ -34,17 +34,17 @@ function LinkChecks() {
       {data.result.broken.length ? <ul className="list-disc space-y-2 pl-5">{data.result.broken.map(({ source, href }) =>
         <li key={JSON.stringify([source, href])} className="break-all"><strong>{documents[source as keyof typeof documents] ?? source}</strong>: {href}</li>)}</ul>
         : <Notice tone="success">कोई टूटा लिंक नहीं मिला।</Notice>}
-    </> : <EmptyState title="अभी कोई जाँच पूरी नहीं हुई" />}
+    </> : <EmptyState title="No completed checks" />}
   </section>;
 }
 
-const sections = [...Object.entries(documents).map(([value, label]) => ({ value, label })), { value: "links", label: "टूटे लिंक" }];
+const sections = [...Object.entries(documents).map(([value, label]) => ({ value, label })), { value: "links", label: "Broken links" }];
 
 function Sections() {
   const asked = useSearchParams().get("section");
   const section = (sections.some((row) => row.value === asked) ? asked : "home") as keyof typeof documents | "links";
   return <>
-    <ListTabs label="वेबसाइट का हिस्सा" param="section" current={section} options={sections} />
+    <ListTabs label="Website section" param="section" current={section} options={sections} />
     {section === "links" ? <LinkChecks /> : <RevisionDesk key={section} section={section} slug={section} />}
   </>;
 }

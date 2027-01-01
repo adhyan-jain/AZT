@@ -43,16 +43,16 @@ export default function AdminEditionsPage() {
 
   const upload = (
     <Link href="/admin/editions/new" className={buttonClass()}>
-      अंक अपलोड करें
+      Upload issue
     </Link>
   );
   const columns: Column<Edition>[] = [
     {
-      label: "अंक",
+      label: "Issue",
       plain: true,
       className: "lg:w-full",
       cell: (e) => {
-        const range = e.startDate && e.endDate ? issueRange(e) : "तारीख तय नहीं";
+        const range = e.startDate && e.endDate ? issueRange(e) : "Date not set";
         return <>
           <Link href={`/admin/editions/${e.id}`} className="inline-flex min-h-11 items-center font-heading text-headline-list hover:text-newspaper-red">{e.title}</Link>
           {range !== e.title && <p className="text-meta text-muted">{range}</p>}
@@ -60,27 +60,27 @@ export default function AdminEditionsPage() {
       },
     },
     {
-      label: "स्थिति",
+      label: "Status",
       plain: true,
       inline: true,
       cell: (e) =>
-        e.publication === "LIVE" ? <StatusChip status="published" /> : e.publication === "WITHDRAWN" ? <StatusChip status="withdrawn" /> : <StatusChip status="draft">अप्रकाशित</StatusChip>,
+        e.publication === "LIVE" ? <StatusChip status="published" /> : e.publication === "WITHDRAWN" ? <StatusChip status="withdrawn" /> : <StatusChip status="draft">Unpublished</StatusChip>,
     },
   ];
 
   return (
     <>
-      <PageHeader title="All Issues">{upload}</PageHeader>
+      <PageHeader title="All issues">{upload}</PageHeader>
       {error ? (
         <ErrorState message={error} onRetry={load} />
       ) : (
         <DataTable
-          caption="अपलोड किए गए अंक"
+          caption="Uploaded issues"
           columns={columns}
           rows={editions}
           rowKey={(e) => e.id}
           state={state}
-          empty={{ title: "अभी कोई अंक नहीं है", text: "पहला अंक अपलोड करें।", action: upload }}
+          empty={{ title: "No issues yet", text: "पहला अंक अपलोड करें।", action: upload }}
         />
       )}
     </>

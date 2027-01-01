@@ -29,11 +29,11 @@ export default function SubjectPicker({ selected, initial, change }: {
   const shown = new Map([...initial, ...remembered].filter(({ id }) => picked.has(id)).map((item) => [item.id, item]));
   if (q.trim()) for (const item of available) shown.set(item.id, item);
   return <details open={selected.length ? true : undefined}>
-    <summary className="flex min-h-11 cursor-pointer items-center font-semibold">खबर से जुड़े लोग, संस्थाएँ और जगहें</summary>
-    <Field label="नाम खोजें">{(p) => <Input {...p} type="search" maxLength={150} value={q} onChange={(event) => setQ(event.target.value)} />}</Field>
+    <summary className="flex min-h-11 cursor-pointer items-center font-semibold">People, organisations and places in this story</summary>
+    <Field label="Search names">{(p) => <Input {...p} type="search" maxLength={150} value={q} onChange={(event) => setQ(event.target.value)} />}</Field>
     {error && <Notice tone="error">{error}</Notice>}
     {q.trim() && !available.length && !error && <p>कोई नाम नहीं मिला।</p>}
-    {!!shown.size && <TagPicker label="खबर से जुड़े नाम" options={[...shown.values()].map((item) => ({ ...item, name: `${item.name} (${subjectKinds[item.kind].label})` }))}
+    {!!shown.size && <TagPicker label="Names linked to story" options={[...shown.values()].map((item) => ({ ...item, name: `${item.name} (${subjectKinds[item.kind].label})` }))}
       selectedIds={selected.map(String)} onOptionsChange={() => {}} onSelectedChange={(values) => {
         const ids = values.map(Number);
         setRemembered([...shown.values()].filter((item) => ids.includes(item.id)));

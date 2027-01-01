@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-const QUESTION = "You have unsaved changes. Leave this page?";
+const QUESTION = "बदलाव अभी save नहीं हुए हैं। क्या आप यह page छोड़ना चाहते हैं?";
 
 type BrowserNavigation = EventTarget & {
   currentEntry: { index: number } | null;

@@ -80,7 +80,7 @@ export default function DeskItem({ candidate, latest, canWork, pageNumber, onSel
   const save = () =>
     send(
       () => api.patch<{ data: Candidate }>(`/api/candidates/${base.id}`, { expectedVersion: current.version, ...patch }),
-      "सहेज लिया",
+      "बदलाव save हो गए हैं।",
       (c) => {
         adopt(c);
         onSaved(c);
@@ -100,21 +100,21 @@ export default function DeskItem({ candidate, latest, canWork, pageNumber, onSel
     );
 
   const withReason = (action: "exclude" | "reopen", title: string, text: string, done: string) =>
-    setAsk({ title, text, confirm: title, field: { label: "वजह", type: "text" }, run: (reason) => void move_(action, done, reason.slice(0, 1000)) });
+    setAsk({ title, text, confirm: title, field: { label: "Reason", type: "text" }, run: (reason) => void move_(action, done, reason.slice(0, 1000)) });
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <StatusChip status={chip}>{stateText}</StatusChip>
-        {base.pages.length > 1 && <span className="text-meta">पन्ने {base.pages.join(", ")} पर</span>}
-        {unsure(base.confidence) && <strong className="text-meta text-gold-ink">कम भरोसा: तस्वीर से मिलाएँ</strong>}
+        {base.pages.length > 1 && <span className="text-meta">Pages {base.pages.join(", ")} </span>}
+        {unsure(base.confidence) && <strong className="text-meta text-gold-ink">Confidence कम है। Photo से मिलाकर देखें।</strong>}
       </div>
 
       {gone && dirty && (
         <Notice tone="error">
           <p>यह हिस्सा किसी ने बाँट या जोड़ दिया है, इसलिए आपका लिखा सहेजा नहीं जा सकता। ज़रूरत हो तो नीचे से कॉपी कर लें।</p>
           <Button variant="secondary" onClick={() => adopt(base)}>
-            मेरा लिखा हटाएँ
+            Discard my changes
           </Button>
         </Notice>
       )}
@@ -122,10 +122,10 @@ export default function DeskItem({ candidate, latest, canWork, pageNumber, onSel
         <Notice tone="error">
           <p className="font-bold">किसी और ने इस हिस्से को बदल दिया है। आपका लिखा नीचे वैसा ही है।</p>
           <details className="my-2" open>
-            <summary className="min-h-11 cursor-pointer py-2">सर्वर पर अभी यह है ({itemStates[newer.state][1]})</summary>
+            <summary className="min-h-11 cursor-pointer py-2">Current version ({itemStates[newer.state][1]})</summary>
             <div className="max-h-60 overflow-y-auto border border-border-dark bg-paper p-2 text-charcoal">
               <p>
-                <b>{newer.title || "बिना शीर्षक"}</b> · {kinds[newer.kind]} · {newer.byline || "लेखक नहीं"}
+                <b>{newer.title || "Untitled"}</b> · {kinds[newer.kind]} · {newer.byline || "No author"}
               </p>
               {newer.blocks.map((b) => (
                 <p key={b.id} className="mt-1 whitespace-pre-wrap">
@@ -138,30 +138,30 @@ export default function DeskItem({ candidate, latest, canWork, pageNumber, onSel
           {newer.state !== "NEEDS_REVIEW" && <p>अपना लिखा सहेजने के लिए पहले इसे दोबारा खोलें।</p>}
           <div className="flex flex-wrap gap-2">
             <Button disabled={!editable} busy={busy} onClick={save}>
-              मेरे बदलाव सहेजें
+              Save my changes
             </Button>
             <Button variant="secondary" onClick={() => adopt(newer)}>
-              मेरा लिखा हटाकर नया रूप लें
+              Discard my changes and reload
             </Button>
           </div>
         </Notice>
       )}
 
       <fieldset disabled={busy} className="flex min-w-0 flex-col gap-4">
-        <legend className="sr-only">हिस्से का पाठ</legend>
-        <Field label="शीर्षक">
+        <legend className="sr-only">Section text</legend>
+        <Field label="Title">
           {(p) => <Input {...p} maxLength={300} readOnly={!editable && !dirty} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />}
         </Field>
-        <Field label="लेखक">
+        <Field label="Author">
           {(p) => <Input {...p} maxLength={200} readOnly={!editable && !dirty} value={draft.byline} onChange={(e) => setDraft({ ...draft, byline: e.target.value })} />}
         </Field>
-        <Field label="प्रकार">
+        <Field label="Type">
           {(p) => (
             <Select {...p} disabled={!editable} options={options(kinds)} value={draft.kind} onValueChange={(v) => setDraft({ ...draft, kind: v as CandidateKind })} />
           )}
         </Field>
 
-        <h3 className="font-heading text-ui font-bold">Blocks (in Reading Order)</h3>
+        <h3 className="font-heading text-ui font-bold">Parts in reading order</h3>
         <ol className="flex flex-col gap-4">
           {draft.blocks.map((block, i) => {
             const read = base.blocks.find((b) => b.id === block.id)!;
@@ -172,17 +172,17 @@ export default function DeskItem({ candidate, latest, canWork, pageNumber, onSel
               <li id={"proof-text-" + block.id} key={block.id} className={`flex flex-col gap-2 border bg-paper p-3 ${doubt ? "border-2 border-dashed border-gold-ink" : "border-border-dark"}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <Button variant="secondary" aria-pressed={blockId === block.id} onClick={() => onSelectBlock(block.id, read.pageNumber, true)}>
-                    हिस्सा {n}{read.pageNumber !== pageNumber && " · पेज " + read.pageNumber}
+                    Part {n}{read.pageNumber !== pageNumber && " · Page " + read.pageNumber}
                   </Button>
                   {read.detached && <span className="text-meta">फोटो अलग है।</span>}
-                  {read.source === "OCR" && <StatusChip status="check">तस्वीर से पढ़ा (OCR)</StatusChip>}
-                  {read.source !== "MANUAL" && unsure(read.confidence) && <StatusChip status="check">कम भरोसा</StatusChip>}
+                  {read.source === "OCR" && <StatusChip status="check">Read from image (OCR)</StatusChip>}
+                  {read.source !== "MANUAL" && unsure(read.confidence) && <StatusChip status="check">Low confidence</StatusChip>}
                   <span className="ml-auto flex gap-1">
                     <Button
                       variant="secondary"
                       className="min-w-11 px-2"
                       disabled={!editable || i === 0}
-                      aria-label={`खंड ${n} ऊपर ले जाएँ`}
+                      aria-label={`Move part ${n} up`}
                       onClick={() => setDraft({ ...draft, blocks: move(draft.blocks, i, -1) })}
                     >
                       <ArrowUp aria-hidden className="size-5" />
@@ -191,17 +191,17 @@ export default function DeskItem({ candidate, latest, canWork, pageNumber, onSel
                       variant="secondary"
                       className="min-w-11 px-2"
                       disabled={!editable || n === draft.blocks.length}
-                      aria-label={`खंड ${n} नीचे ले जाएँ`}
+                      aria-label={`Move part ${n} down`}
                       onClick={() => setDraft({ ...draft, blocks: move(draft.blocks, i, 1) })}
                     >
                       <ArrowDown aria-hidden className="size-5" />
                     </Button>
                   </span>
                 </div>
-                <Field label={`खंड ${n} की भूमिका`}>
+                <Field label={`Part ${n} role`}>
                   {(p) => <Select {...p} disabled={!editable} options={options(roles)} value={block.role} onValueChange={(v) => set({ role: v as BlockRole })} />}
                 </Field>
-                <Field label={`खंड ${n} का पाठ`}>
+                <Field label={`Part ${n} text`}>
                   {(p) => (
                     <Textarea
                       {...p}
@@ -215,12 +215,12 @@ export default function DeskItem({ candidate, latest, canWork, pageNumber, onSel
                   )}
                 </Field>
                 <details>
-                  <summary className="min-h-11 cursor-pointer focus-visible:outline">पहली बार पढ़ा गया पाठ</summary>
+                  <summary className="min-h-11 cursor-pointer focus-visible:outline">Original text</summary>
                   <p className="whitespace-pre-wrap">{read.transcript || "इस हिस्से का मूल पाठ नहीं है।"}</p>
                 </details>
                 {splitting && canWork && (current.state === "NEEDS_REVIEW" || current.state === "VERIFIED") && (
                   <Checkbox
-                    label={`खंड ${n} अलग करने के लिए चुनें`}
+                    label={`Select part ${n} to split`}
                     checked={chosen.includes(block.id)}
                     onCheckedChange={(v) => setChosen(v === true ? [...chosen, block.id] : chosen.filter((id) => id !== block.id))}
                   />
@@ -233,24 +233,24 @@ export default function DeskItem({ candidate, latest, canWork, pageNumber, onSel
 
       {base.articleId && (
         <Link href={`/admin/articles/${base.articleId}`} className={`${buttonClass("secondary")} self-start`}>
-          इसका ड्राफ़्ट खोलें
+          Open draft
         </Link>
       )}
 
       {canWork && !gone && (
         <div className="flex flex-col gap-2 border-t border-border-dark pt-3">
           {dirty && <p className="text-meta font-bold">बदलाव अभी सहेजे नहीं गए। बाकी काम के लिए पहले सहेजें।</p>}
-          {editable && !newer && dirty && <Button className="self-start" busy={busy} onClick={save}>सहेजें</Button>}
+          {editable && !newer && dirty && <Button className="self-start" busy={busy} onClick={save}>Save</Button>}
           <details open={splitting || undefined}>
-            <summary className="min-h-11 cursor-pointer focus-visible:outline">पाठ के और विकल्प</summary>
+            <summary className="min-h-11 cursor-pointer focus-visible:outline">More text options</summary>
           <div className="flex flex-wrap gap-2">
-            {editable && !newer && <Button variant="secondary" disabled={dirty || busy} onClick={() => move_("verify", "सत्यापित हुआ")}>जाँच पूरी करें</Button>}
+            {editable && !newer && <Button variant="secondary" disabled={dirty || busy} onClick={() => move_("verify", "जाँच पूरी हो गई है।")}>Finish review</Button>}
             {draft.blocks.length > 1 && (current.state === "NEEDS_REVIEW" || current.state === "VERIFIED") &&
               <Button variant="secondary" disabled={dirty || busy} onClick={() => {
                 setSplitting(!splitting);
                 setChosen([]);
                 if (!splitting) document.getElementById("proof-text-" + draft.blocks[0].id)?.scrollIntoView({ block: "nearest" });
-              }}>{splitting ? "बाँटना बंद करें" : "हिस्से बाँटें"}</Button>}
+              }}>{splitting ? "Cancel split" : "Split parts"}</Button>}
             {chosen.length > 0 && (
               <Button
                 variant="secondary"
@@ -258,30 +258,30 @@ export default function DeskItem({ candidate, latest, canWork, pageNumber, onSel
                 onClick={() =>
                   send(
                     () => api.post<{ data: Candidate[] }>(`/api/candidates/${base.id}/split`, { expectedVersion: current.version, blockIds: chosen }),
-                    "हिस्सा बाँट दिया",
+                    "Parts अलग हो गए हैं।",
                     onSplit,
                   )
                 }
               >
-                चुने खंड अलग करें ({chosen.length})
+                Split selected parts ({chosen.length})
               </Button>
             )}
             {(current.state === "VERIFIED" || current.state === "EXCLUDED") && (
               <Button
                 variant="secondary"
                 disabled={busy}
-                onClick={() => withReason("reopen", "दोबारा खोलें", `“${itemName(current)}” की जाँच फिर होगी।`, "दोबारा खोला")}
+                onClick={() => withReason("reopen", "Reopen", `“${itemName(current)}” की जाँच फिर होगी।`, "Item फिर से खुल गया है।")}
               >
-                दोबारा खोलें
+                Reopen
               </Button>
             )}
             {(current.state === "NEEDS_REVIEW" || current.state === "VERIFIED") && (
               <Button
                 variant="danger"
                 disabled={dirty || busy}
-                onClick={() => withReason("exclude", "हटाएँ", `“${itemName(current)}” से ड्राफ़्ट नहीं बनेगा।`, "हिस्सा हटा दिया")}
+                onClick={() => withReason("exclude", "Remove", `“${itemName(current)}” से ड्राफ़्ट नहीं बनेगा।`, "Item remove हो गया है।")}
               >
-                हटाएँ
+                Remove
               </Button>
             )}
           </div>

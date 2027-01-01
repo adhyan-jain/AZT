@@ -20,8 +20,8 @@ type Listing = {
   fields: { field: FieldKey; value: string; approved: boolean; assetName?: string | null }[];
 };
 type Request = { id: number; reference: string; title: string };
-const states = { DRAFT: "मसौदा", REVIEW: "जाँच में", LIVE: "वेबसाइट पर", EXPIRED: "सहमति खत्म", WITHDRAWN: "हटाया गया" };
-const actions = { DRAFT: "मसौदा खोलें", REVIEW: "जाँच में भेजें", LIVE: "प्रकाशित करें", WITHDRAWN: "सूची से हटाएँ", EXPIRED: "सहमति खत्म" };
+const states = { DRAFT: "Draft", REVIEW: "In review", LIVE: "Published", EXPIRED: "Consent expired", WITHDRAWN: "Removed" };
+const actions = { DRAFT: "Open draft", REVIEW: "Send for review", LIVE: "Publish", WITHDRAWN: "Withdraw", EXPIRED: "Consent expired" };
 const values = Object.keys(listingFields) as FieldKey[];
 const endpoint = "/api/admin/listings";
 const localTime = (value?: string | null) => value ? new Date(Date.parse(value) + 330 * 60000).toISOString().slice(0, 16) : "";
@@ -77,22 +77,22 @@ function ListingForm({ item, close, saved }: { item: Listing | null; close: () =
   }
 
   return <form onSubmit={save} className="mb-6 grid max-w-2xl gap-4 border border-border bg-paper p-4">
-    <h2 className="font-heading text-headline-list">{item ? "नाम बदलें" : "नया नाम"}</h2>
+    <h2 className="font-heading text-headline-list">{item ? "Edit name" : "Add name"}</h2>
     {error && <Notice tone="error">{error}</Notice>}
     <div className="grid gap-3 sm:grid-cols-2">
-      <Field label="किसका नाम">{(p) => <select {...p} name="kind" autoFocus className={controlClass} defaultValue={item?.kind}>
+      <Field label="Name type">{(p) => <select {...p} name="kind" autoFocus className={controlClass} defaultValue={item?.kind}>
         {Object.entries(listingKinds).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select>}</Field>
-      <Field label="लिंक का नाम" error={slugError}>{(p) => <Input {...p} name="slug" defaultValue={item?.slug} readOnly={!!item} required maxLength={150} />}</Field>
+      <Field label="Web address name" error={slugError}>{(p) => <Input {...p} name="slug" defaultValue={item?.slug} readOnly={!!item} required maxLength={150} />}</Field>
     </div>
     <section className="grid gap-3 border-t border-border-dark pt-3">
-      <h3 className="font-heading text-headline-list">Written Consent</h3>
-      <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={consented} onChange={(event) => setConsented(event.target.checked)} /> लिखित सहमति मिली</label>
+      <h3 className="font-heading text-headline-list">Written consent</h3>
+      <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={consented} onChange={(event) => setConsented(event.target.checked)} /> Written consent received</label>
       {consented ? <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="किस बात की सहमति">{(p) => <Input {...p} required name="purpose" defaultValue={item?.consentPurpose ?? ""} maxLength={300} />}</Field>
-        <Field label="सहमति का रिकॉर्ड">{(p) => <Input {...p} required name="evidence" defaultValue={item?.consentEvidence ?? ""} maxLength={1500} />}</Field>
-        <Field label="सहमति की तारीख और समय (भारत)">{(p) => <Input {...p} required name="consentAt" type="datetime-local" defaultValue={localTime(item?.consentAt)} />}</Field>
-        <Field label="सहमति कब तक है (भारत)" error={dateError}>{(p) => <Input {...p} required name="expiresAt" type="datetime-local" defaultValue={localTime(item?.expiresAt)} />}</Field>
+        <Field label="Consent covers">{(p) => <Input {...p} required name="purpose" defaultValue={item?.consentPurpose ?? ""} maxLength={300} />}</Field>
+        <Field label="Consent record">{(p) => <Input {...p} required name="evidence" defaultValue={item?.consentEvidence ?? ""} maxLength={1500} />}</Field>
+        <Field label="Consent date and time (India time)">{(p) => <Input {...p} required name="consentAt" type="datetime-local" defaultValue={localTime(item?.consentAt)} />}</Field>
+        <Field label="Consent expires (India time)" error={dateError}>{(p) => <Input {...p} required name="expiresAt" type="datetime-local" defaultValue={localTime(item?.expiresAt)} />}</Field>
       </div> : <p>सहमति के बिना नाम सिर्फ मसौदे में रहेगा।</p>}
     </section>
     <section className="grid gap-x-4 gap-y-3 border-t border-border-dark pt-3 sm:grid-cols-2">
@@ -101,20 +101,20 @@ function ListingForm({ item, close, saved }: { item: Listing | null; close: () =
       const initial = item?.fields.find((row) => row.field === field);
       return <fieldset key={field} className={cn("grid content-start gap-1", (field === "DESCRIPTION" || field === "PHOTO") && "sm:col-span-2")}>
         <legend className="sr-only">{listingFields[field]}</legend>
-        {field === "PHOTO" && (user?.role === "ADMIN" || access.permissions.includes("media.upload")) && <Field label="तस्वीर चुनें">
+        {field === "PHOTO" && (user?.role === "ADMIN" || access.permissions.includes("media.upload")) && <Field label="Choose photo">
           {(p) => <Input {...p} name="photo" type="file" accept="image/jpeg,image/png,image/webp" />}
         </Field>}
-        {field === "PHOTO" && photo && <div className="flex items-center gap-2"><span>तस्वीर जुड़ी है</span>
-          <Button variant="text" onClick={() => setPhoto("")}>तस्वीर अलग करें</Button></div>}
-        <Field label={field === "PHOTO" ? "तस्वीर का विवरण" : listingFields[field]} error={field === "PHOTO" ? photoError : undefined}>
+        {field === "PHOTO" && photo && <div className="flex items-center gap-2"><span>Photo attached</span>
+          <Button variant="text" onClick={() => setPhoto("")}>Remove photo</Button></div>}
+        <Field label={field === "PHOTO" ? "Image description" : listingFields[field]} error={field === "PHOTO" ? photoError : undefined}>
           {(p) => field === "DESCRIPTION" ? <Textarea {...p} name={field} defaultValue={initial?.value} maxLength={1500} rows={3} /> :
             <Input {...p} name={field} type={field === "WEBSITE" ? "url" : "text"} required={field === "NAME"} defaultValue={initial?.value} maxLength={1500} />}
         </Field>
-        <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name={`show-${field}`} disabled={!consented} defaultChecked={initial?.approved} /> इसे दिखाने की सहमति है</label>
+        <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name={`show-${field}`} disabled={!consented} defaultChecked={initial?.approved} /> Consent to show this</label>
       </fieldset>;
     })}
     </section>
-    <div className="flex flex-wrap gap-2"><Button type="submit" busy={busy}>सहेजें</Button><Button variant="secondary" disabled={busy} onClick={close}>बंद करें</Button></div>
+    <div className="flex flex-wrap gap-2"><Button type="submit" busy={busy}>Save</Button><Button variant="secondary" disabled={busy} onClick={close}>Close</Button></div>
   </form>;
 }
 
@@ -154,7 +154,7 @@ export default function AdminListings() {
     };
     if (state === "LIVE" || state === "WITHDRAWN") setAsk({
       title: actions[state], text: state === "LIVE" ? "सहमति वाली जानकारी वेबसाइट पर दिखेगी।" : "नाम और उसकी तस्वीर वेबसाइट से हट जाएँगे।",
-      confirm: actions[state], ...(state === "WITHDRAWN" ? { field: { label: "हटाने का कारण", type: "text" } } : {}),
+      confirm: actions[state], ...(state === "WITHDRAWN" ? { field: { label: "Reason for withdrawal", type: "text" } } : {}),
       run: (value) => void run(value || undefined),
     });
     else void run();
@@ -172,34 +172,34 @@ export default function AdminListings() {
 
   if (forbidden) return <NoAccess />;
   return <>
-    <PageHeader title="Directory Names"><Button onClick={() => setSelected(null)}>नया नाम</Button></PageHeader>
+    <PageHeader title="Directory names"><Button onClick={() => setSelected(null)}>Add name</Button></PageHeader>
     {selected !== undefined && <ListingForm key={selected?.id ?? "new"} item={selected} close={() => setSelected(undefined)}
       saved={() => { setSelected(undefined); toast({ message: "नाम सहेज दिया गया।" }); void load(); }} />}
     <form className="my-4 flex flex-wrap items-end gap-2" onSubmit={(event) => {
       event.preventDefault();
       setQuery({ q: String(new FormData(event.currentTarget).get("q") ?? ""), page: 1 });
     }}>
-      <Field label="नाम खोजें">{(p) => <Input {...p} name="q" type="search" maxLength={150} />}</Field>
-      <Button type="submit">खोजें</Button>
+      <Field label="Search names">{(p) => <Input {...p} name="q" type="search" maxLength={150} />}</Field>
+      <Button type="submit">Search</Button>
     </form>
-    {error ? <ErrorState message={error} onRetry={load} /> : !response ? <LoadingState /> : !response.data.length ? <EmptyState title="कोई नाम नहीं मिला" /> :
+    {error ? <ErrorState message={error} onRetry={load} /> : !response ? <LoadingState /> : !response.data.length ? <EmptyState title="No matching names" /> :
       <ul className="divide-y divide-border border-y border-border">{response.data.map((item) => <li key={item.id} className="space-y-2 py-3">
         <h2 className="font-heading text-headline-list">{item.fields.find((field) => field.field === "NAME")?.value ?? item.slug}</h2>
-        <p>{listingKinds[item.kind]}, {states[item.state]}{item.expiresAt && `, सहमति ${formatDateTime(item.expiresAt)} तक`}</p>
+        <p>{listingKinds[item.kind]}, {states[item.state]}{item.expiresAt && `, consent until ${formatDateTime(item.expiresAt)}`}</p>
         <div className="flex flex-wrap gap-2">
-          {item.state === "DRAFT" && <Button variant="secondary" onClick={() => setSelected(item)}>बदलें</Button>}
-          {item.state === "LIVE" && <Link className={buttonClass("text")} href={`/directory/listings/${encodeURIComponent(item.slug)}`}>वेबसाइट पर देखें</Link>}
+          {item.state === "DRAFT" && <Button variant="secondary" onClick={() => setSelected(item)}>Edit</Button>}
+          {item.state === "LIVE" && <Link className={buttonClass("text")} href={`/directory/listings/${encodeURIComponent(item.slug)}`}>View on website</Link>}
           {item.actions.map((state) => <Button key={state} variant="secondary" disabled={busy} onClick={() => changeState(item, state)}>{actions[state]}</Button>)}
           {(user?.role === "ADMIN" || access.permissions.includes("submission.manage")) &&
-            <Button variant="text" onClick={() => void loadRequests(item.slug)}>बदलाव के संदेश</Button>}
+            <Button variant="text" onClick={() => void loadRequests(item.slug)}>Change notes</Button>}
         </div>
         {requests?.slug === item.slug && (requests.error ? <ErrorState message={requests.error} onRetry={() => void loadRequests(item.slug)} /> :
           !requests.data ? <LoadingState rows={1} /> : !requests.data.length ? <p>कोई नया संदेश नहीं है।</p> :
             <ul>{requests.data.map((request) => <li key={request.id}><Link href={`/admin/inbox/${request.id}`} className={buttonClass("text")}>{request.title} ({request.reference})</Link></li>)}</ul>)}
       </li>)}</ul>}
     <div className="mt-4 flex gap-2">
-      {query.page > 1 && <Button variant="secondary" onClick={() => setQuery({ ...query, page: query.page - 1 })}>पिछली सूची</Button>}
-      {response?.hasMore && <Button variant="secondary" onClick={() => setQuery({ ...query, page: query.page + 1 })}>और नाम</Button>}
+      {query.page > 1 && <Button variant="secondary" onClick={() => setQuery({ ...query, page: query.page - 1 })}>Previous page</Button>}
+      {response?.hasMore && <Button variant="secondary" onClick={() => setQuery({ ...query, page: query.page + 1 })}>More names</Button>}
     </div>
     <ActionDialog ask={ask} onClose={() => setAsk(null)} />
   </>;

@@ -28,16 +28,16 @@ export function ScheduleFields({ event, errors = {} }: { event?: StaffEvent; err
   const show = (value: string) => allDay ? value.slice(0, 10) : value.length === 10 ? `${value}T00:00` : value;
   return (
     <fieldset className="grid gap-3">
-      <legend className="mb-2 font-bold">कार्यक्रम का समय (भारतीय समय)</legend>
+      <legend className="mb-2 font-bold">Event time (India time)</legend>
       <label className="flex min-h-11 items-center gap-3">
         <input name="allDay" type="checkbox" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} className="size-5 accent-newspaper-red" />
-        पूरा दिन
+        All day
       </label>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="शुरू" error={errors.startsAt}>
+        <Field label="Start date" error={errors.startsAt}>
           {(p) => <Input {...p} required name="startsAt" type={allDay ? "date" : "datetime-local"} value={show(start)} onChange={(e) => setStart(e.target.value)} />}
         </Field>
-        <Field label="समाप्ति" error={errors.endsAt}>
+        <Field label="End date" error={errors.endsAt}>
           {(p) => <Input {...p} name="endsAt" type={allDay ? "date" : "datetime-local"} value={show(end)} onChange={(e) => setEnd(e.target.value)} />}
         </Field>
       </div>
@@ -48,7 +48,7 @@ export function ScheduleFields({ event, errors = {} }: { event?: StaffEvent; err
 type BandFields = { id?: number; label: string; minAge: string; maxAge: string; capacity: string };
 const emptyBand = { label: "", minAge: "", maxAge: "", capacity: "" };
 const fields = [
-  ["label", "उम्र वर्ग का नाम"], ["minAge", "कम से कम उम्र"], ["maxAge", "अधिकतम उम्र"], ["capacity", "सीटें"],
+  ["label", "Age group name"], ["minAge", "Minimum age"], ["maxAge", "Maximum age"], ["capacity", "Places"],
 ] as const;
 
 export async function uploadEventImage(id: number, kind: "COVER" | "GALLERY", file: File) {
@@ -73,7 +73,7 @@ function TaxonomyFields({ event }: { event?: StaffEvent }) {
   }, [retry]);
 
   if (error) return <Notice tone="error" action={
-    <Button variant="secondary" onClick={() => { setError(false); setRetry((n) => n + 1); }}>दोबारा कोशिश करें</Button>
+    <Button variant="secondary" onClick={() => { setError(false); setRetry((n) => n + 1); }}>Try again</Button>
   }>समुदाय और क्षेत्र लोड नहीं हो सके।</Notice>;
   if (!options) return <p role="status">समुदाय और क्षेत्र लोड हो रहे हैं…</p>;
 
@@ -81,7 +81,7 @@ function TaxonomyFields({ event }: { event?: StaffEvent }) {
     <div className="grid gap-3 sm:grid-cols-2">
       {(["communities", "regions"] as const).map((type) => (
         <fieldset key={type} className="max-h-56 overflow-auto border border-border px-3">
-          <legend className="px-1 font-bold">{type === "communities" ? "समुदाय" : "क्षेत्र"}</legend>
+          <legend className="px-1 font-bold">{type === "communities" ? "Communities" : "Region"}</legend>
           <input name={`${type}Loaded`} type="hidden" value="yes" />
           {!options[type].length && <p className="py-3 text-muted">कोई विकल्प नहीं है</p>}
           {options[type].map(({ id, name }) => (
@@ -165,8 +165,8 @@ export default function DetailsForm({ event, onSave, disabled }: {
       {event?.deletedAt && <Notice tone="info">बदलाव से पहले कार्यक्रम वापस लाएँ।</Notice>}
       <fieldset disabled={busy || disabled || !!event?.deletedAt} className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="शीर्षक" error={errors.title}>{(p) => <Input {...p} required name="title" maxLength={200} defaultValue={event?.title} />}</Field>
-          <Field label="प्रकार" help={hasEntries ? "पंजीकरण के बाद प्रकार तय है" : undefined} error={errors.kind}>
+          <Field label="Title" error={errors.title}>{(p) => <Input {...p} required name="title" maxLength={200} defaultValue={event?.title} />}</Field>
+          <Field label="Type" help={hasEntries ? "Registration के बाद type तय रहता है।" : undefined} error={errors.kind}>
             {(p) => <select {...p} className={controlClass} name="kind" value={kind} disabled={hasEntries} onChange={(e) => {
               setKind(e.target.value as keyof typeof eventKinds);
               if (e.target.value === "EVENT") setBands([]);
@@ -175,34 +175,34 @@ export default function DetailsForm({ event, onSave, disabled }: {
             </select>}
           </Field>
         </div>
-        <Field label="सार" error={errors.summary}>{(p) => <Textarea {...p} required name="summary" maxLength={600} rows={2} defaultValue={event?.summary} />}</Field>
-        <Field label="विवरण" error={errors.body}>{(p) => <Textarea {...p} name="body" rows={5} maxLength={100000} defaultValue={event?.body} />}</Field>
+        <Field label="Summary" error={errors.summary}>{(p) => <Textarea {...p} required name="summary" maxLength={600} rows={2} defaultValue={event?.summary} />}</Field>
+        <Field label="Description" error={errors.body}>{(p) => <Textarea {...p} name="body" rows={5} maxLength={100000} defaultValue={event?.body} />}</Field>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="स्थान" error={errors.venue}>{(p) => <Input {...p} required name="venue" maxLength={200} defaultValue={event?.venue} />}</Field>
-          <Field label="पता" error={errors.address}>{(p) => <Input {...p} required name="address" maxLength={400} defaultValue={event?.address} />}</Field>
-          <Field label="रास्ते की कड़ी" help="https वाली कड़ी" error={errors.mapUrl}>{(p) => <Input {...p} name="mapUrl" type="url" maxLength={2000} defaultValue={event?.mapUrl ?? ""} />}</Field>
-          <Field label="आयोजक" error={errors.organiser}>{(p) => <Input {...p} required name="organiser" maxLength={200} defaultValue={event?.organiser} />}</Field>
+          <Field label="Location" error={errors.venue}>{(p) => <Input {...p} required name="venue" maxLength={200} defaultValue={event?.venue} />}</Field>
+          <Field label="Address" error={errors.address}>{(p) => <Input {...p} required name="address" maxLength={400} defaultValue={event?.address} />}</Field>
+          <Field label="Directions link" help="HTTPS link डालें।" error={errors.mapUrl}>{(p) => <Input {...p} name="mapUrl" type="url" maxLength={2000} defaultValue={event?.mapUrl ?? ""} />}</Field>
+          <Field label="Organiser" error={errors.organiser}>{(p) => <Input {...p} required name="organiser" maxLength={200} defaultValue={event?.organiser} />}</Field>
         </div>
-        <Field label="आयोजक का सार्वजनिक संपर्क" error={errors.contact}>{(p) => <Textarea {...p} name="contact" rows={2} maxLength={500} defaultValue={event?.contact ?? ""} />}</Field>
+        <Field label="Public organiser contact" error={errors.contact}>{(p) => <Textarea {...p} name="contact" rows={2} maxLength={500} defaultValue={event?.contact ?? ""} />}</Field>
         {draft ? <ScheduleFields event={event} errors={errors} /> : event && (
-          <p>तारीख <strong>{showEventDate(event.startsAt, event.allDay)}</strong>{event.endsAt && ` से ${showEventDate(event.endsAt, event.allDay)}`}</p>
+          <p>Date <strong>{showEventDate(event.startsAt, event.allDay)}</strong>{event.endsAt && ` to ${showEventDate(event.endsAt, event.allDay)}`}</p>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="पंजीकरण शुरू (भारतीय समय)" error={errors.registrationOpensAt}>
+          <Field label="Registration opens (India time)" error={errors.registrationOpensAt}>
             {(p) => <Input {...p} name="registrationOpensAt" type="datetime-local" defaultValue={localInput(event?.registrationOpensAt)} />}
           </Field>
-          <Field label="पंजीकरण बंद (भारतीय समय)" error={errors.registrationClosesAt}>
+          <Field label="Registration closes (India time)" error={errors.registrationClosesAt}>
             {(p) => <Input {...p} name="registrationClosesAt" type="datetime-local" defaultValue={localInput(event?.registrationClosesAt)} />}
           </Field>
-          <Field label="कुल सीटें" help="बिना सीमा के लिए खाली छोड़ें" error={errors.capacity}>
+          <Field label="Total places" help="कोई सीमा तय करने की ज़रूरत न हो तो खाली छोड़ें।" error={errors.capacity}>
             {(p) => <Input {...p} type="number" min={1} max={2147483647} name="capacity" defaultValue={event?.capacity ?? ""} />}
           </Field>
-          <EventCheck name="waitlistEnabled" defaultChecked={event?.waitlistEnabled}>प्रतीक्षा सूची चालू रखें</EventCheck>
+          <EventCheck name="waitlistEnabled" defaultChecked={event?.waitlistEnabled}>Enable waitlist</EventCheck>
         </div>
-        <Field label="नियम" error={errors.rules}>{(p) => <Textarea {...p} name="rules" rows={3} maxLength={15000} defaultValue={event?.rules} />}</Field>
+        <Field label="Rules" error={errors.rules}>{(p) => <Textarea {...p} name="rules" rows={3} maxLength={15000} defaultValue={event?.rules} />}</Field>
         {kind === "COMPETITION" && (
           <fieldset className="space-y-3 border border-border p-3">
-            <legend className="px-1 font-bold">उम्र वर्ग</legend>
+            <legend className="px-1 font-bold">Age group</legend>
             {errors.ageBands && <Notice tone="error">{errors.ageBands}</Notice>}
             {bands.map((band, index) => (
               <div className="grid gap-2 border-b border-border pb-3 md:grid-cols-2 xl:grid-cols-5 xl:items-end" key={band.id ? `band-${band.id}` : `new-${index}`}>
@@ -216,32 +216,32 @@ export default function DetailsForm({ event, onSave, disabled }: {
                 ))}
                 <div>
                   <Button variant="secondary" disabled={event?.entries.some(({ ageBandId }) => ageBandId === band.id)}
-                    onClick={() => setBands((current) => current.filter((_, i) => i !== index))}>हटाएँ</Button>
-                  {event?.entries.some(({ ageBandId }) => ageBandId === band.id) && <p className="text-meta text-muted">इस वर्ग में पंजीकरण हैं</p>}
+                    onClick={() => setBands((current) => current.filter((_, i) => i !== index))}>Remove</Button>
+                  {event?.entries.some(({ ageBandId }) => ageBandId === band.id) && <p className="text-meta text-muted">इस age group में registrations हैं।</p>}
                 </div>
               </div>
             ))}
-            <Button variant="secondary" disabled={bands.length === 30} onClick={() => setBands((current) => [...current, emptyBand])}>उम्र वर्ग जोड़ें</Button>
+            <Button variant="secondary" disabled={bands.length === 30} onClick={() => setBands((current) => [...current, emptyBand])}>Add age group</Button>
           </fieldset>
         )}
         <TaxonomyFields event={event} />
-        <Field label="जुड़ी खबर की आईडी" error={errors.storyId}>
+        <Field label="Related story ID" error={errors.storyId}>
           {(p) => <Input {...p} name="storyId" type="number" min={1} defaultValue={event?.storyId ?? ""} />}
         </Field>
         {event && (
           <div className="grid gap-2">
             {coverUrl && (
               // eslint-disable-next-line @next/next/no-img-element -- The session is required to preview private media.
-              <img src={coverUrl} alt="मुख्य तस्वीर" className="max-h-48 w-fit object-contain" />
+              <img src={coverUrl} alt="Main photo" className="max-h-48 w-fit object-contain" />
             )}
-            <Field label="मुख्य तस्वीर" help={event.mediaUploadAllowed ? "JPEG, PNG या WebP" : "तस्वीर अपलोड की अनुमति चाहिए"} error={errors.coverAssetId}>
+            <Field label="Main photo" help={event.mediaUploadAllowed ? "JPEG, PNG या WebP file चुनें।" : "Photo upload करने की अनुमति चाहिए।"} error={errors.coverAssetId}>
               {(p) => <Input {...p} type="file" disabled={!event.mediaUploadAllowed} accept="image/jpeg,image/png,image/webp"
                 onChange={(e) => { const file = e.currentTarget.files?.[0]; if (file) void selectCover(file); }} />}
             </Field>
-            {coverUrl && <Button variant="secondary" className="justify-self-start" onClick={() => setCover(null)}>मुख्य तस्वीर हटाएँ</Button>}
+            {coverUrl && <Button variant="secondary" className="justify-self-start" onClick={() => setCover(null)}>Remove main photo</Button>}
           </div>
         )}
-        <Button type="submit" busy={busy} className="justify-self-start">{event ? "बदलाव सहेजें" : "ड्राफ़्ट बनाएँ"}</Button>
+        <Button type="submit" busy={busy} className="justify-self-start">{event ? "Save changes" : "Create draft"}</Button>
       </fieldset>
     </form>
   );

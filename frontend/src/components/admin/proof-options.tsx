@@ -39,7 +39,7 @@ export default function ProofOptions({ item, block, stories, canOcr, canLink, ca
   }, [item.id, item.version]);
 
   const withReason = (title: string, run: (reason: string) => void) =>
-    setAsk({ title, text: "एक छोटी वजह लिखें।", confirm: title, field: { label: "वजह", type: "text" }, run });
+    setAsk({ title, text: "एक छोटी वजह लिखें।", confirm: title, field: { label: "Reason", type: "text" }, run });
   const editable = item.state === "NEEDS_REVIEW";
   const decisions: Record<string, string> = { separate: "पहले अलग रखा गया।", ignore: "पहले छोड़ दिया गया।", link: "पहले खबर से जोड़ा गया।", revision: "पहले नया ड्राफ़्ट बना।" };
   const destinations = stories.filter((s) => s.id !== item.id && s.state === "NEEDS_REVIEW");
@@ -49,11 +49,11 @@ export default function ProofOptions({ item, block, stories, canOcr, canLink, ca
       {!!item.flags?.length && <Notice tone={item.flags.some((flag) => flag.critical && !flag.resolution) ? "warning" : "info"}>
         <ul className="flex flex-col gap-1">
           {item.flags.map((f, i) => <li key={f.code + i}>
-            <p>{f.messageHi || "इस हिस्से को छपे पेज से मिलाएँ।"} {f.page && "पेज " + f.page + "।"}</p>
+            <p>{f.messageHi || "इस हिस्से को छपे पेज से मिलाएँ।"} {f.page && "Page " + f.page + "।"}</p>
             {f.resolution && <p className="text-meta">जाँच पूरी। {f.resolution}</p>}
             {f.critical && !f.resolution &&
-              <Button variant="secondary" disabled={disabled} onClick={() => withReason("जाँच पूरी करें",
-                (reason) => void send(item, { action: "resolve", code: f.code, reason }))}>जाँच पूरी करें</Button>}
+              <Button variant="secondary" disabled={disabled} onClick={() => withReason("Finish review",
+                (reason) => void send(item, { action: "resolve", code: f.code, reason }))}>Finish review</Button>}
           </li>)}
         </ul>
       </Notice>}
@@ -62,49 +62,49 @@ export default function ProofOptions({ item, block, stories, canOcr, canLink, ca
         {details.ocr.status === "SUCCEEDED" && details.ocr.result?.text ? <>
           <p className="whitespace-pre-wrap">{details.ocr.result.text}</p>
           {details.ocr.usable ? <Button variant="secondary" disabled={disabled || !canOcr} onClick={() =>
-            void send(item, { action: "apply-ocr", blockId: details.ocr!.blockId, jobId: details.ocr!.id })}>यह पाठ लें</Button> :
+            void send(item, { action: "apply-ocr", blockId: details.ocr!.blockId, jobId: details.ocr!.id })}>Use this text</Button> :
             <p>हिस्सा बदल गया है। इसका पाठ फिर पढ़ें।</p>}
         </> : <p>इस हिस्से से नया पाठ नहीं मिला।</p>}
       </Notice>}
       {error && <Notice tone="error">{error}</Notice>}
       <details>
-        <summary className="min-h-11 cursor-pointer focus-visible:outline">और विकल्प</summary>
+        <summary className="min-h-11 cursor-pointer focus-visible:outline">More options</summary>
         <div className="flex flex-wrap gap-2">
           {details?.undo && <Button variant="secondary" disabled={disabled} onClick={() =>
-            void send(item, { action: "undo" })}>पिछला बदलाव वापस लें</Button>}
-          {openStory(item) && <Button variant="secondary" disabled={disabled} onClick={onMerge}>हिस्से जोड़ें</Button>}
+            void send(item, { action: "undo" })}>Undo last change</Button>}
+          {openStory(item) && <Button variant="secondary" disabled={disabled} onClick={onMerge}>Join parts</Button>}
           {editable && <Button variant="secondary" disabled={disabled} onClick={() =>
-            onBox({ mode: "draw", bbox: [0.1, 0.1, 0.3, 0.2] })}>नया बॉक्स बनाएँ</Button>}
+            onBox({ mode: "draw", bbox: [0.1, 0.1, 0.3, 0.2] })}>Add box</Button>}
           {editable && block && <>
-            <Button variant="secondary" disabled={disabled} onClick={() => onBox({ mode: "box", bbox: block.bbox, blockId: block.id })}>बॉक्स बदलें</Button>
+            <Button variant="secondary" disabled={disabled} onClick={() => onBox({ mode: "box", bbox: block.bbox, blockId: block.id })}>Edit box</Button>
             <Button variant="secondary" disabled={disabled} onClick={() =>
-              onBox({ mode: "crop", bbox: block.bbox, original: block.bbox, blockId: block.id })}>बॉक्स काटें</Button>
+              onBox({ mode: "crop", bbox: block.bbox, original: block.bbox, blockId: block.id })}>Split box</Button>
             {block.role === "IMAGE" && !block.detached && <Button variant="secondary" disabled={disabled} onClick={() =>
-              void send(item, { action: "detach", blockId: block.id })}>फोटो अलग करें</Button>}
+              void send(item, { action: "detach", blockId: block.id })}>Detach photo</Button>}
             {canOcr && <Button variant="secondary" disabled={disabled || active} onClick={() =>
-              void send(item, { action: "ocr", blockId: block.id })}>इस हिस्से को फिर पढ़ें</Button>}
+              void send(item, { action: "ocr", blockId: block.id })}>Read this part again</Button>}
           </>}
           {editable && item.kind === "STORY" && <Button variant="secondary" disabled={disabled} onClick={() =>
-            void send(item, { action: "ad" })}>विज्ञापन</Button>}
+            void send(item, { action: "ad" })}>Mark as ad</Button>}
         </div>
         {editable && block && destinations.length > 0 && <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={(e) => {
           e.preventDefault();
           const other = destinations.find((s) => String(s.id) === target);
           if (other) void send(item, { action: "relink", blockId: block.id, targetId: other.id, targetVersion: other.version });
         }}>
-          <Field label={roles[block.role] + " किस खबर में जाए?"}>{(p) => <Select {...p} value={target} onValueChange={setTarget}
+          <Field label={roles[block.role] + "Destination story"}>{(p) => <Select {...p} value={target} onValueChange={setTarget}
             disabled={disabled} options={destinations.map((s) => ({ value: String(s.id), label: itemName(s) }))} />}</Field>
-          <Button variant="secondary" type="submit" disabled={!target || disabled}>हिस्सा भेजें</Button>
+          <Button variant="secondary" type="submit" disabled={!target || disabled}>Move part</Button>
         </form>}
         {item.kind === "STORY" && item.state === "VERIFIED" && canLink && <Button variant="secondary" disabled={disabled} onClick={() =>
-          setAsk({ title: "मौजूदा खबर से जोड़ें", text: "इस अंक के पेज उस खबर से जुड़ेंगे।", confirm: "पेज जोड़ें",
-            field: { label: "खबर की आईडी", type: "number" },
-            run: (value) => void send(item, { articleId: Number(value) }, "link") })}>मौजूदा खबर से जोड़ें</Button>}
+          setAsk({ title: "Link to existing story", text: "इस अंक के पेज उस खबर से जुड़ेंगे।", confirm: "Link to existing story",
+            field: { label: "Story ID", type: "number" },
+            run: (value) => void send(item, { articleId: Number(value) }, "link") })}>Link to existing story</Button>}
       </details>
       {!!details?.matches.length && <section className="flex flex-col gap-2">
-        <h3 className="font-heading text-ui font-bold">Matching Stories</h3>
+        <h3 className="font-heading text-ui font-bold">Matching stories</h3>
         {details.matches.map((match, i) => <details key={i} className="border border-border-dark p-2">
-          <summary className="min-h-11 cursor-pointer focus-visible:outline">{match.editor?.title || match.original?.title || "पुराना हिस्सा"}</summary>
+          <summary className="min-h-11 cursor-pointer focus-visible:outline">{match.editor?.title || match.original?.title || "Previous part"}</summary>
           {match.earlierDecision && <p className="text-meta">{decisions[match.earlierDecision]}</p>}
           <div className="grid gap-2 lg:grid-cols-3">
             {([
@@ -121,20 +121,20 @@ export default function ProofOptions({ item, block, stories, canOcr, canLink, ca
           </div>
           {match.articleId && canLink && item.state === "VERIFIED" && <div className="flex flex-wrap gap-2">
             <Button variant="secondary" disabled={disabled} onClick={() =>
-              void send(item, { articleId: match.articleId, articleVersion: match.articleVersion }, "link")}>मौजूदा खबर से जोड़ें</Button>
+              void send(item, { articleId: match.articleId, articleVersion: match.articleVersion }, "link")}>Link to existing story</Button>
             {canRevise && <Button variant="secondary" disabled={disabled} onClick={() => void send(item, {
               decision: "revision", articleId: match.articleId, articleVersion: match.articleVersion, priorId: match.priorId,
-            }, "reconcile")}>नया ड्राफ़्ट बनाएँ</Button>}
+            }, "reconcile")}>Create draft</Button>}
           </div>}
           {match.articleId && canLink && item.state === "NEEDS_REVIEW" && <p className="text-meta">जोड़ने से पहले खबर की जाँच पूरी करें।</p>}
         </details>)}
       </section>}
       {openStory(item) && item.kind === "STORY" && (!!details?.matches.length || item.reasons?.includes("मिलती खबर देखें।")) &&
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" disabled={disabled} onClick={() => withReason("अलग खबर रखें",
-            (reason) => void send(item, { decision: "separate", reason }, "reconcile"))}>अलग खबर रखें</Button>
-          <Button variant="secondary" disabled={disabled} onClick={() => withReason("यह हिस्सा छोड़ें",
-            (reason) => void send(item, { decision: "ignore", reason }, "reconcile"))}>यह हिस्सा छोड़ें</Button>
+          <Button variant="secondary" disabled={disabled} onClick={() => withReason("Keep as separate story",
+            (reason) => void send(item, { decision: "separate", reason }, "reconcile"))}>Keep as separate story</Button>
+          <Button variant="secondary" disabled={disabled} onClick={() => withReason("Skip this part",
+            (reason) => void send(item, { decision: "ignore", reason }, "reconcile"))}>Skip this part</Button>
         </div>}
       <ActionDialog ask={ask} onClose={() => setAsk(null)} />
     </>

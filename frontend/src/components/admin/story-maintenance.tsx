@@ -60,34 +60,34 @@ export default function StoryMaintenance({ article, disabled, write }: {
 
   if (!edit && !purge && !changeSlug) return null;
   return (
-    <section aria-label="खबर का प्रबंधन" className="my-6 flex flex-col gap-3 border-t border-border-dark pt-4">
-      <h2 className="font-heading text-section">Manage Story</h2>
+    <section aria-label="Manage story" className="my-6 flex flex-col gap-3 border-t border-border-dark pt-4">
+      <h2 className="font-heading text-section">Manage story</h2>
       {error && confirm !== "purge" && <Notice tone="error">{error}</Notice>}
       <div className="flex flex-wrap gap-2">
         {edit && !article.deletedAt && <>
           <Button variant="secondary" disabled={disabled || busy} onClick={() => void run(async () => {
             const { data } = await api.post<{ data: { id: Id } }>(`${base}/duplicate`, { expectedVersion: article.version });
             router.push(`/admin/articles/${data.id}`);
-          })}>नया मसौदा बनाएँ</Button>
-          {unreleased && <Button variant="secondary" disabled={disabled || busy} onClick={() => void preview("trash")}>कूड़ेदान में भेजें</Button>}
+          })}>Create draft</Button>
+          {unreleased && <Button variant="secondary" disabled={disabled || busy} onClick={() => void preview("trash")}>Move to trash</Button>}
         </>}
         {article.deletedAt && edit && <Button variant="secondary" disabled={busy} onClick={() => void run(async () => {
           await write(`${base}/restore`, {});
-        })}>कूड़ेदान से वापस लाएँ</Button>}
-        {article.deletedAt && purge && <Button variant="danger" disabled={busy} onClick={() => void preview("purge")}>हमेशा के लिए मिटाएँ</Button>}
+        })}>Restore from trash</Button>}
+        {article.deletedAt && purge && <Button variant="danger" disabled={busy} onClick={() => void preview("purge")}>Delete permanently</Button>}
         {changeSlug && <Button variant="secondary" disabled={disabled || busy} onClick={() => setAsk({
-          title: "खबर का लिंक बदलें", text: "पुराना लिंक लोगों को नए लिंक पर भेजेगा।", confirm: "लिंक बदलें",
-          field: { label: "लिंक का नया नाम", type: "text", value: article.slug },
+          title: "Change story link", text: "पुराना लिंक लोगों को नए लिंक पर भेजेगा।", confirm: "Change story link",
+          field: { label: "New web address name", type: "text", value: article.slug },
           run: (slug) => void run(() => write(`${base}/slug`, { slug })),
-        })}>लिंक बदलें</Button>}
+        })}>Change story link</Button>}
       </div>
       <ActionDialog ask={ask} onClose={() => setAsk(null)} />
-      <ConfirmDialog open={confirm === "trash"} title="कूड़ेदान में भेजें?" text={`इस खबर से जुड़े काम ${references} खबर बाद में वापस लाई जा सकती है।`}
-        confirmLabel="कूड़ेदान में भेजें" busy={busy} onClose={() => { if (!busy) setConfirm(null); }} onConfirm={() =>
+      <ConfirmDialog open={confirm === "trash"} title="Move to trash" text={`इस खबर से जुड़े काम ${references} खबर बाद में वापस लाई जा सकती है।`}
+        confirmLabel="Move to trash" busy={busy} onClose={() => { if (!busy) setConfirm(null); }} onConfirm={() =>
           void run(() => write(base, {}, "delete"), true)
         } />
       <Dialog open={confirm === "purge"} onOpenChange={(open) => { if (!open && !busy) setConfirm(null); }}>
-        <DialogContent title="हमेशा के लिए मिटाएँ?" description={references}>
+        <DialogContent title="Delete permanently" description={references}>
           {purgeReason ? <Notice tone="warning">{purgeReason}</Notice> : (
             <form className="flex flex-col gap-4" onSubmit={(e) => {
               e.preventDefault();
@@ -96,12 +96,12 @@ export default function StoryMaintenance({ article, disabled, write }: {
                 router.push("/admin/articles/bin");
               }, true);
             }}>
-              <Field label="पुष्टि के लिए लिंक का नाम लिखें" help={article.slug} error={error || undefined}>
+              <Field label="Web address name for confirmation" help={article.slug} error={error || undefined}>
                 {(p) => <Input {...p} autoComplete="off" required value={typed} onChange={(e) => { setTyped(e.target.value); setError(""); }} />}
               </Field>
               <div className="flex flex-wrap gap-2">
-                <DialogClose asChild><Button variant="secondary" disabled={busy}>रहने दें</Button></DialogClose>
-                <Button variant="danger" type="submit" disabled={typed !== article.slug} busy={busy}>मिटाएँ</Button>
+                <DialogClose asChild><Button variant="secondary" disabled={busy}>Cancel</Button></DialogClose>
+                <Button variant="danger" type="submit" disabled={typed !== article.slug} busy={busy}>Delete</Button>
               </div>
             </form>
           )}

@@ -38,7 +38,7 @@ function Results({ chosen, onPick, circle }: { chosen: number[]; onPick: (story:
     });
   }
   return <div className="space-y-4">
-    <SearchBox label={circle ? "Search by headline or keyword" : "हेडलाइन या शब्द से खोजें"} onSearch={setQ} english={circle} />
+    <SearchBox label={circle ? "Search by headline or keyword" : "Search by headline or keyword"} onSearch={setQ} english={circle} />
     {warning && <p role="alert" className="text-newspaper-red">{warning}</p>}
     {error ? <ErrorState message={circle ? "खबरें नहीं खुलीं।" : errorMessage(error, "खबरें नहीं खुलीं।")} onRetry={reload} /> : !data ? <LoadingState />
       : data.length ? <ul className="divide-y divide-border border-y border-border">{data.map((hit) => <li key={hit.url}>
@@ -46,7 +46,7 @@ function Results({ chosen, onPick, circle }: { chosen: number[]; onPick: (story:
           <span className="block font-semibold">{hit.title}</span>
           <span className="text-meta text-muted">{formatDate(hit.date)}</span>
         </button>
-      </li>)}</ul> : <EmptyState title={circle ? "No stories found" : "कोई खबर नहीं मिली"} text="दूसरे शब्द से खोजें। यहाँ सिर्फ़ प्रकाशित खबरें मिलती हैं।" />}
+      </li>)}</ul> : <EmptyState title={circle ? "No stories found" : "No stories found"} text="दूसरे शब्द से खोजें। यहाँ सिर्फ़ प्रकाशित खबरें मिलती हैं।" />}
   </div>;
 }
 
@@ -62,16 +62,16 @@ export function StoryPicker({ ids, onChange, error, circle }: {
   const loaded = circle ? circle.stories : data;
   const titles = new Map((circle ? loaded ?? added : [...(loaded ?? []), ...added]).map((row) => [row.id, row.title]));
   const atLimit = !!circle && ids.length >= 15;
-  const choose = circle ? "Add story" : "खबर चुनें";
+  const choose = circle ? "Add story" : "Add story";
   return <div className="space-y-2">
-    <p className="text-ui font-bold">{circle ? "Stories" : "सबसे ऊपर दिखने वाली खबरें"}</p>
+    <p className="text-ui font-bold">{circle ? "Stories" : "Pinned stories"}</p>
     {!circle && <p className="text-meta text-muted">{ids.length ? "ये खबरें इसी क्रम में पहले दिखेंगी, बाकी जगह अपने आप भरेगी।" : "अभी खबरें अपने आप आ रही हैं। चाहें तो खुद चुनें।"}</p>}
     {!!ids.length && <ol className="divide-y divide-border border-y border-border">{ids.map((id, i) => {
-      const title = titles.get(id) ?? (circle?.failed ? "खबर नहीं खुली" : loaded || (!circle && !saved.includes(id)) ? "यह खबर अब वेबसाइट पर नहीं है" : "खुल रही है…");
+      const title = titles.get(id) ?? (circle?.failed ? "Story unavailable" : loaded || (!circle && !saved.includes(id)) ? "Off the website" : "Loading…");
       return <li key={id} className="flex flex-wrap items-center gap-2 py-2">
         <span className="min-w-40 flex-1">{title}</span>
         <Move label={title} index={i} length={ids.length} onMove={(to) => onChange(move(ids, i, to))} english={!!circle} />
-        <Button type="button" variant="text" onClick={() => onChange(ids.filter((row) => row !== id))}>{circle ? "Remove" : "हटाएँ"}<span className="sr-only">, {title}</span></Button>
+        <Button type="button" variant="text" onClick={() => onChange(ids.filter((row) => row !== id))}>{circle ? "Remove" : "Remove"}<span className="sr-only">, {title}</span></Button>
       </li>;
     })}</ol>}
     {error && <p id={errorId} role="alert" className="text-newspaper-red">{error}</p>}

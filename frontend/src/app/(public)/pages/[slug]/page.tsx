@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ContentBody, ContentPage, ContentState } from "@/components/azt/site-content";
 import { loadSite, loadSitePage } from "@/lib/site-api";
-import { publicMetadata } from "@/lib/metadata";
+import { publicMetadata } from "@/lib/public-metadata";
 import { mediaUrl } from "@/lib/site-content";
 
 const titles: Record<string, string> = { about: "About Us", privacy: "Privacy Policy", "correction-policy": "Correction Policy", "publication-details": "Publication Details" };

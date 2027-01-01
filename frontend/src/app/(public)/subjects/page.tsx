@@ -1,4 +1,4 @@
-import { publicMetadata } from "@/lib/metadata";
+import { publicMetadata } from "@/lib/public-metadata";
 import Link from "next/link";
 import { EmptyState } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
@@ -7,7 +7,9 @@ import { controlClass } from "@/components/ui/fields";
 import { fetchSubjects } from "@/lib/api";
 import { janakpuriSearch, subjectHref, subjectKinds, type SubjectKind, type SubjectOption } from "@/lib/subjects";
 
-export const metadata = publicMetadata("/subjects", "News Subjects");
+export function generateMetadata() {
+  return publicMetadata("/subjects", "News Subjects");
+}
 
 export default async function SubjectsPage({ searchParams }: { searchParams: Promise<{ kind?: string; q?: string; page?: string }> }) {
   const query = await searchParams;

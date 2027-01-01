@@ -1,15 +1,18 @@
 import type { MetadataRoute } from "next";
-import { site } from "@/lib/nav";
+import { loadPublicationBrand } from "@/lib/site-api";
 
-export default function manifest(): MetadataRoute.Manifest {
+export const dynamic = "force-dynamic";
+
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+  const brand = await loadPublicationBrand();
   return {
-    name: site.name,
-    short_name: site.name,
-    description: site.description,
+    name: brand.name,
+    short_name: brand.name,
+    description: brand.description,
     start_url: "/",
     scope: "/",
     display: "standalone",
-    lang: "hi",
+    lang: "en-IN",
     theme_color: "#c01010",
     background_color: "#ffffff",
     icons: [

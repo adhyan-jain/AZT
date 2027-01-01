@@ -75,36 +75,36 @@ export default function NewEditionPage() {
 
   return (
     <form noValidate onSubmit={submit}>
-      <PageHeader title="Upload Issue" />
+      <PageHeader title="Upload issue" />
       <div className="flex max-w-xl flex-col gap-4">
         {failure && <Notice tone="error">{failure}</Notice>}
         {overlap && (
           <Notice tone="warning">
-            {overlap} अधूरा अपलोड आगे बढ़ाना हो तो <Link href="/admin/editions" className="underline">प्रकाशन</Link> में वही अंक खोलें। यह अलग विशेष अंक हो तो नीचे निशान लगाएँ।
+            {overlap} अधूरा upload जारी रखने के लिए <Link href="/admin/editions" className="underline">Publication</Link> में वही अंक खोलें। यह अलग विशेष अंक हो तो नीचे निशान लगाएँ।
           </Notice>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="शुरू" error={errors.start}>
+          <Field label="Start date" error={errors.start}>
             {(p) => <Input {...p} type="date" value={form.start} onChange={(e) => change({ start: e.target.value, last: "" })} />}
           </Field>
-          <Field label="आख़िर" error={errors.last}>
+          <Field label="End date" error={errors.last}>
             {(p) => <Input {...p} type="date" value={last} onChange={(e) => change({ last: e.target.value })} />}
           </Field>
         </div>
-        <Field label="अंक का नाम" help="खाली छोड़ने पर तारीखें ही नाम होंगी।">
+        <Field label="Issue name" help="खाली छोड़ने पर तारीखें ही नाम होंगी।">
           {(p) => <Input {...p} value={form.title} placeholder={range} onChange={(e) => change({ title: e.target.value })} />}
         </Field>
         <div className="grid gap-4 sm:grid-cols-3">
-          {number("year", "वर्ष")}
-          {number("issueNo", "अंक संख्या")}
-          {number("price", "मूल्य (₹)")}
+          {number("year", "Year")}
+          {number("issueNo", "Issue number")}
+          {number("price", "Price (₹)")}
         </div>
-        <Field label="अंक में कुल पन्ने" error={errors.pages}>
+        <Field label="Total pages in issue" error={errors.pages}>
           {(p) => <Input {...p} inputMode="numeric" value={form.pages}
             onChange={(e) => change({ pages: e.target.value.replace(/\D/g, "") })} />}
         </Field>
-        {(overlap || special) && <Checkbox label="यह विशेष अंक है" checked={special} onCheckedChange={(v) => setSpecial(v === true)} />}
-        <Field label="अख़बार की फ़ाइलें" error={errors.pdf} help="PDF या ZIP 500 MB तक। Quark 1.5 GB तक। Quark और PDF साथ चुन सकते हैं।">
+        {(overlap || special) && <Checkbox label="Special issue" checked={special} onCheckedChange={(v) => setSpecial(v === true)} />}
+        <Field label="Newspaper files" error={errors.pdf} help="PDF या ZIP 500 MB तक। Quark 1.5 GB तक। Quark और PDF साथ चुन सकते हैं।">
           {(p) => (
             <Input
               {...p}
@@ -120,7 +120,7 @@ export default function NewEditionPage() {
         </Field>
         {files.some((file) => intakeKind(file.name) === "QUARK") && (
           <div className="grid gap-3 sm:grid-cols-3">
-            {([["quarkVersion", "Quark संस्करण"], ["operatingSystem", "ऑपरेटिंग सिस्टम"], ["layout", "लेआउट का नाम"]] as const)
+            {([["quarkVersion", "Quark version"], ["operatingSystem", "Operating system"], ["layout", "Layout name"]] as const)
               .map(([key, label]) => <Field key={key} label={label}>
                 {(p) => <Input {...p} maxLength={key === "layout" ? 120 : 80} value={metadata[key] ?? ""}
                   onChange={(e) => setMetadata({ ...metadata, [key]: e.target.value })} />}
@@ -128,18 +128,18 @@ export default function NewEditionPage() {
           </div>
         )}
         <details className="border border-border p-3">
-          <summary className="min-h-11 cursor-pointer focus-visible:outline">Quark से PDF और ZIP बनाने का तरीका</summary>
+          <summary className="min-h-11 cursor-pointer focus-visible:outline">Quark PDF and ZIP export guide</summary>
           <p>File &gt; Export &gt; Layout as PDF में सभी पन्ने चुनें। अलग-अलग पन्ने छपाई के क्रम में रखें। PDF पर पासवर्ड न लगाएँ।</p>
           <p>ऐसा यूनिकोड पाठ रखें जिसे चुना जा सके। अनुमति वाले फ़ॉन्ट PDF में शामिल करें। साफ़ तस्वीरें और एक जैसी अनुच्छेद शैलियाँ रखें। Articles पैलेट हो तो पढ़ने का क्रम भरें।</p>
           <p>ZIP में एक PDF, तस्वीरें और एक JSON या CSV सूची दें। मूल पाठ की TXT फ़ाइल भी साथ दे सकते हैं।</p>
-          <a href="/sample-print-manifest.json" download className="inline-flex min-h-11 items-center underline">नमूना सूची डाउनलोड करें</a>
+          <a href="/sample-print-manifest.json" download className="inline-flex min-h-11 items-center underline">Download sample list</a>
         </details>
         <div className="flex flex-wrap gap-3">
           <Button type="submit" busy={busy}>
-            अंक बनाएँ और अपलोड करें
+            Create issue and upload
           </Button>
           <Button asChild variant="secondary">
-            <Link href="/admin/editions">रद्द करें</Link>
+            <Link href="/admin/editions">Cancel</Link>
           </Button>
         </div>
       </div>

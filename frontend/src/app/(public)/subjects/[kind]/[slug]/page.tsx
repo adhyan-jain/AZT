@@ -5,7 +5,7 @@ import { EmptyState } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
 import { buttonClass } from "@/components/ui/button";
 import { errorStatus, fetchSubject } from "@/lib/api";
-import { publicMetadata } from "@/lib/metadata";
+import { publicMetadata } from "@/lib/public-metadata";
 import { readHighlights, resultHref } from "@/lib/search-highlight";
 import { subjectHref, subjectKinds, type SubjectKind, type SubjectOption } from "@/lib/subjects";
 

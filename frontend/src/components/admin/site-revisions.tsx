@@ -10,7 +10,9 @@ import { api, errorMessage, errorStatus } from "@/lib/api";
 import { homeDefaults } from "@/lib/home-blocks";
 import { loadHomeData } from "@/lib/home-data";
 import { formatDateTime } from "@/lib/issues";
-import { emptySeo } from "@/lib/site-content";
+import { defaultFooter, menuGroups, site } from "@/lib/nav";
+import { publicationBrand } from "@/lib/publication";
+import { emptySeo, type SiteContent } from "@/lib/site-content";
 import { focusFirstInvalid, useUnsaved } from "@/lib/use-unsaved";
 import { DocumentFields, type Payload, type Section } from "./site-document-fields";
 import { Line, fieldErrors, ist, siteDesk, useDesk } from "./site-fields";
@@ -18,11 +20,11 @@ import { Line, fieldErrors, ist, siteDesk, useDesk } from "./site-fields";
 type Revision = { id: number; version: number; payload: Payload; state: "DRAFT" | "LIVE" | "ARCHIVED"; activateAt: string | null; deactivateAt: string | null; scheduleError?: string | null; createdAt: string };
 type History = { version: number; revisions: Revision[] };
 // The version the site started with is live "since 1970".
-const when = (row: Revision) => row.activateAt && +new Date(row.activateAt) === 0 ? "शुरुआती रूप" : formatDateTime(row.activateAt ?? row.createdAt);
+const when = (row: Revision) => row.activateAt && +new Date(row.activateAt) === 0 ? "First version" : formatDateTime(row.activateAt ?? row.createdAt);
 const blank: Record<Section, Payload> = {
-  home: { blocks: homeDefaults, stories: [] }, menus: { groups: [] }, footer: { description: "", groups: [] },
+  home: { blocks: homeDefaults, stories: [] }, menus: { groups: menuGroups() }, footer: defaultFooter(site),
   notice: { text: "", start: null, end: null }, social: { links: [] }, seo: emptySeo,
-  publication: { title: "", description: "", details: "" }, page: { title: "", body: "", seo: emptySeo },
+  publication: { title: site.name, tagline: site.tagline, description: site.description, details: "" }, page: { title: "", body: "", seo: emptySeo },
 };
 
 const SitePreview = dynamic(() => import("./site-preview"), { loading: () => <LoadingState /> });
@@ -30,15 +32,21 @@ const SitePreview = dynamic(() => import("./site-preview"), { loading: () => <Lo
 export function RevisionDesk({ section, slug, onSaved }: { section: Section; slug: string; onSaved?: () => void }) {
   const path = `${siteDesk}/${section === "page" ? "pages" : "documents"}/${encodeURIComponent(slug)}`;
   const { data, error, reload } = useDesk<History>(path);
+  const needsFooterDefaults = section === "footer" && !!data && !data.revisions.length;
+  const live = useDesk<SiteContent>(needsFooterDefaults ? "/api/site" : "");
   if (errorStatus(error) === 403) return <NoAccess />;
   if (error) return <ErrorState message={errorMessage(error, "पुराने बदलाव नहीं खुले।")} onRetry={reload} />;
   if (!data) return <LoadingState />;
-  return <EditRevision key={path} path={path} section={section} initial={data} onSaved={onSaved} />;
+  if (needsFooterDefaults && live.error) return <ErrorState message={errorMessage(live.error, "Footer की जानकारी नहीं खुली।")} onRetry={live.reload} />;
+  if (needsFooterDefaults && !live.data) return <LoadingState />;
+  const defaults = needsFooterDefaults ? defaultFooter(publicationBrand(live.data?.publication)) : blank[section];
+  return <EditRevision key={path} path={path} section={section} initial={data} defaults={defaults} onSaved={onSaved} />;
 }
 
-function EditRevision({ path, section, initial, onSaved }: { path: string; section: Section; initial: History; onSaved?: () => void }) {
+function EditRevision({ path, section, initial, defaults, onSaved }: { path: string; section: Section; initial: History; defaults: Payload; onSaved?: () => void }) {
   const [history, setHistory] = useState(initial);
-  const [value, setValue] = useState<Payload>(initial.revisions[0]?.payload ?? blank[section]);
+  const editorValue = (payload = defaults) => section === "menus" ? { groups: menuGroups(payload.groups) } : payload;
+  const [value, setValue] = useState<Payload>(() => editorValue(initial.revisions[0]?.payload));
   const [editKey, setEditKey] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -103,59 +111,59 @@ function EditRevision({ path, section, initial, onSaved }: { path: string; secti
           setPreview(undefined);
         }} />
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={!dirty}>मसौदा सहेजें</Button>
-          <Button type="button" variant="secondary" onClick={() => void command("preview")}>झलक देखें</Button>
+          <Button type="submit" disabled={!dirty}>Save draft</Button>
+          <Button type="button" variant="secondary" onClick={() => void command("preview")}>Preview</Button>
         </div>
       </fieldset>
     </form>
     {preview && <SitePreview section={section} {...preview} />}
     {selected && (historical || (selected.state === "DRAFT" && !selected.activateAt)) && <section className="space-y-3 border-t-2 border-charcoal pt-4">
-      <h2 className="font-heading text-headline-story">{historical ? "पुराना बदलाव वापस लाएँ" : "वेबसाइट पर दिखाएँ"}</h2>
+      <h2 className="font-heading text-headline-story">{historical ? "Restore previous revision" : "Publish on website"}</h2>
       <p className="text-muted">{dirty ? "पहले मसौदा सहेजें, फिर प्रकाशित करें।" : historical ? `${when(selected)} वाला बदलाव फिर से वेबसाइट पर लग जाएगा।` : "मसौदा सहेज लिया है। प्रकाशित करने पर यह वेबसाइट पर दिखेगा।"}</p>
       <details open={errors.activateAt || errors.deactivateAt ? true : undefined}>
-        <summary className="min-h-11 cursor-pointer py-2 font-bold">समय तय करें</summary>
+        <summary className="min-h-11 cursor-pointer py-2 font-bold">Schedule</summary>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Line label="कब से दिखे (खाली हो तो अभी से)" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} error={errors.activateAt} />
-          <Line label="कब हटे (खाली हो तो कभी नहीं)" type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} error={errors.deactivateAt} />
+          <Line label="Start time (blank to start now)" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} error={errors.activateAt} />
+          <Line label="End time (blank to keep published)" type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} error={errors.deactivateAt} />
         </div>
       </details>
       <Button disabled={busy || dirty} onClick={() => {
-        if (window.confirm(start ? "तय समय पर प्रकाशित करें?" : "अभी वेबसाइट पर प्रकाशित करें?")) void command(historical ? "rollback" : "activate");
-      }}>{start ? "समय तय करें" : "अभी प्रकाशित करें"}</Button>
+        if (window.confirm(start ? "Schedule चुनने पर draft तय समय पर publish होगा। आगे बढ़ें?" : "Publish now चुनने पर draft तुरंत website पर दिखेगा। आगे बढ़ें?")) void command(historical ? "rollback" : "activate");
+      }}>{start ? "Schedule" : "Publish now"}</Button>
     </section>}
     {selected?.scheduleError && <Notice tone="error">{selected.scheduleError}</Notice>}
     {busy && <p role="status">काम चल रहा है…</p>}
     {warning && <Notice tone="error">{warning}</Notice>}
     {message && <Notice tone="success">{message}</Notice>}
     {!!history.revisions.length && <details className="border-t border-border pt-2">
-      <summary className="min-h-11 cursor-pointer py-2 font-bold">पुराने बदलाव</summary>
+      <summary className="min-h-11 cursor-pointer py-2 font-bold">Revision history</summary>
       <ul className="divide-y divide-border border border-border-dark bg-paper">{history.revisions.map((row) => <li key={row.id} className="flex flex-wrap items-center gap-3 p-3">
         <span className="min-w-40 flex-1">{when(row)}</span>
-        <StatusChip status={row.state === "LIVE" ? "published" : row.state === "ARCHIVED" ? "withdrawn" : row.activateAt ? "scheduled" : "draft"}>{row.state === "ARCHIVED" ? "पुराना" : undefined}</StatusChip>
+        <StatusChip status={row.state === "LIVE" ? "published" : row.state === "ARCHIVED" ? "withdrawn" : row.activateAt ? "scheduled" : "draft"}>{row.state === "ARCHIVED" ? "Previous version" : undefined}</StatusChip>
         <Button variant="secondary" disabled={busy} aria-pressed={row.id === selection} onClick={() => {
-          if (dirty && !window.confirm("बदलाव सहेजे बिना इसे खोलें?")) return;
+          if (dirty && !window.confirm("बदलाव save किए बिना इसे खोलना चाहते हैं?")) return;
           setSelection(row.id);
-          setValue(row.payload);
+          setValue(editorValue(row.payload));
           setEditKey((n) => n + 1);
           setDirty(false);
           setPreview(undefined);
           window.scrollTo({ top: 0 });
-        }}>खोलें</Button>
+        }}>Open</Button>
       </li>)}</ul>
       <Button variant="text" disabled={busy} onClick={() => {
-        if (dirty && !window.confirm("बदलाव सहेजे बिना नई जानकारी लाएँ?")) return;
+        if (dirty && !window.confirm("बदलाव save किए बिना list refresh करना चाहते हैं?")) return;
         setBusy(true);
         void api.get<{ data: History }>(path, { stay: true }).then(({ data }) => {
           setHistory(data);
           setLoadedAt(Date.now());
           setSelection(data.revisions[0]?.id);
-          setValue(data.revisions[0]?.payload ?? blank[section]);
+          setValue(editorValue(data.revisions[0]?.payload));
           setEditKey((n) => n + 1);
           setDirty(false);
           setWarning("");
           setPreview(undefined);
         }, showError).finally(() => setBusy(false));
-      }}>सूची ताज़ा करें</Button>
+      }}>Refresh list</Button>
     </details>}
   </div>;
 }

@@ -19,7 +19,7 @@ import { useUnsaved } from "@/lib/use-unsaved";
 import { allows } from "@/lib/workflow";
 import type { Candidate, CandidateSummary, Drafted, Run, RunPage } from "@/types/api";
 
-const lists = { stories: "खबरें", exceptions: "जाँचें", removed: "विज्ञापन और हटाए गए" };
+const lists = { stories: "Stories", exceptions: "Needs review", removed: "Ads and removed items" };
 type View = keyof typeof lists;
 type Problem = { candidateId: number; messageHi: string };
 
@@ -221,8 +221,8 @@ export default function ProofDeskPage() {
   }
 
   function reason(item: Candidate, action: "restore" | "exclude") {
-    const label = action === "restore" ? "वापस लाएँ" : "हटाएँ";
-    setAsk({ title: label, text: itemName(item), confirm: label, field: { label: "वजह", type: "text" },
+    const label = action === "restore" ? "Restore" : "Remove";
+    setAsk({ title: label, text: itemName(item), confirm: label, field: { label: "Reason", type: "text" },
       run: (why) => void (action === "restore" ? send(item, { action, reason: why }) : send(item, { reason: why }, action)) });
   }
 
@@ -235,9 +235,9 @@ export default function ProofDeskPage() {
 
   return (
     <>
-      <PageHeader title="Proof Desk">
+      <PageHeader title="Proof desk">
         <StatusChip status={chip}>{stateText}</StatusChip>
-        <Link href={"/admin/editions/" + run.editionId} className={buttonClass("secondary")}>अंक पर लौटें</Link>
+        <Link href={"/admin/editions/" + run.editionId} className={buttonClass("secondary")}>Back to issue</Link>
       </PageHeader>
       <div className="flex flex-col gap-4">
         {error && <Notice tone="error">{error}</Notice>}
@@ -247,21 +247,21 @@ export default function ProofDeskPage() {
           {canOcr && <Button variant="secondary" busy={busy} onClick={() => act(async () => {
             await api.post("/api/imports/" + id + "/retry");
             toast({ message: "बचे पेज फिर से पढ़ने के लिए भेजे हैं।" });
-          })}>पेज फिर पढ़ें</Button>}
+          })}>Read page again</Button>}
         </Notice>}
-        <nav aria-label="प्रूफ़ डेस्क" className="flex flex-wrap gap-2">
+        <nav aria-label="Proof desk" className="flex flex-wrap gap-2">
           {(Object.keys(lists) as View[]).map((kind) => <FilterChip key={kind} selected={kind === view}
             onClick={() => changeView(kind)}>{lists[kind]}</FilterChip>)}
         </nav>
         <p className="text-meta">
-          तय नहीं {run.counts.unresolved} · शायद छूटी खबरें {run.proofCounts?.missing ?? 0} · विज्ञापन {run.counts.ads} · निजी जानकारी की जाँच {run.proofCounts?.sensitive ?? 0}
+          Not set {run.counts.unresolved} · Possible missing stories {run.proofCounts?.missing ?? 0} · Ads {run.counts.ads} · Privacy check {run.proofCounts?.sensitive ?? 0}
         </p>
 
         {view === "stories" && <div className="flex flex-wrap items-center gap-3">
           {canDraft ? <Button busy={busy} disabled={!batch.length || unsaved || !draftReady} onClick={makeDrafts}>
-            चुनी हुई {batch.length} खबरों के ड्राफ़्ट बनाएँ
+            Selected {batch.length} Create story drafts
           </Button> : <Notice tone="warning">आपके पास ड्राफ़्ट बनाने की अनुमति नहीं है।</Notice>}
-          {!!exceptions.length && <Button variant="secondary" onClick={() => changeView("exceptions")}>अगली जाँच</Button>}
+          {!!exceptions.length && <Button variant="secondary" onClick={() => changeView("exceptions")}>Next review item</Button>}
         </div>}
 
         {view === "exceptions" && <section aria-label={queue} onKeyDown={(event) => {
@@ -271,20 +271,20 @@ export default function ProofDeskPage() {
           nextException(event.key === "ArrowLeft" ? -1 : 1);
         }} tabIndex={0} className="flex flex-col gap-2 focus-visible:outline">
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" disabled={exceptionIndex <= 0} aria-keyshortcuts="ArrowLeft" onClick={() => nextException(-1)}>पिछला हिस्सा</Button>
+            <Button variant="secondary" disabled={exceptionIndex <= 0} aria-keyshortcuts="ArrowLeft" onClick={() => nextException(-1)}>Previous item</Button>
             {!!exceptions.length && <span aria-live="polite">{Math.max(0, exceptionIndex + 1)} / {exceptions.length}</span>}
-            <Button variant="secondary" disabled={exceptionIndex >= exceptions.length - 1} aria-keyshortcuts="ArrowRight" onClick={() => nextException(1)}>अगली जाँच</Button>
+            <Button variant="secondary" disabled={exceptionIndex >= exceptions.length - 1} aria-keyshortcuts="ArrowRight" onClick={() => nextException(1)}>Next review item</Button>
           </div>
-          {!reading ? <EmptyState title="जाँच के लिए कोई हिस्सा बाकी नहीं है।" /> : <>
+          {!reading ? <EmptyState title="No items left to review" /> : <>
             <p className="font-bold">{itemName(reading)}</p>
             <PrintCrop item={reading} fileId={run.editionFileId} large />
             {reading.firstLine && <p>{reading.firstLine}</p>}
             {!!reading.reasons?.length && <ul>{reading.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
             {selected && canWork && openStory(selected) && <div className="flex flex-wrap gap-2">
-              <Button disabled={busy || unsaved} onClick={() => send(selected, { action: "story" })}>यह खबर है</Button>
-              <Button variant="secondary" disabled={busy || unsaved} onClick={() => startMerge(selected)}>दूसरी खबर में जोड़ें</Button>
-              <Button variant="secondary" disabled={busy || unsaved} onClick={() => send(selected, { action: "ad" })}>विज्ञापन</Button>
-              <Button variant="secondary" disabled={busy || unsaved} onClick={() => reason(selected, "exclude")}>हटाएँ</Button>
+              <Button disabled={busy || unsaved} onClick={() => send(selected, { action: "story" })}>Mark as story</Button>
+              <Button variant="secondary" disabled={busy || unsaved} onClick={() => startMerge(selected)}>Join with another story</Button>
+              <Button variant="secondary" disabled={busy || unsaved} onClick={() => send(selected, { action: "ad" })}>Mark as ad</Button>
+              <Button variant="secondary" disabled={busy || unsaved} onClick={() => reason(selected, "exclude")}>Remove</Button>
             </div>}
           </>}
         </section>}
@@ -300,16 +300,16 @@ export default function ProofDeskPage() {
           <li key={i}>{name(p.candidateId)} · {p.messageHi}</li>)}</ul></Notice>}
 
         {!!run.pages.length && <div className="flex flex-wrap items-end gap-2">
-          <Button variant="secondary" disabled={pageNumber <= run.pages[0].pageNumber} onClick={() => choosePage(pageNumber - 1)}>पिछला पेज</Button>
-          <Field label="पेज">{(p) => <Select {...p} value={String(pageNumber)} onValueChange={(n) => choosePage(Number(n))}
-            options={run.pages.map((p) => ({ value: String(p.pageNumber), label: "पेज " + p.pageNumber }))} />}</Field>
-          <Button variant="secondary" disabled={pageNumber >= run.pages[run.pages.length - 1].pageNumber} onClick={() => choosePage(pageNumber + 1)}>अगला पेज</Button>
+          <Button variant="secondary" disabled={pageNumber <= run.pages[0].pageNumber} onClick={() => choosePage(pageNumber - 1)}>Previous page</Button>
+          <Field label="Page">{(p) => <Select {...p} value={String(pageNumber)} onValueChange={(n) => choosePage(Number(n))}
+            options={run.pages.map((p) => ({ value: String(p.pageNumber), label: "Page " + p.pageNumber }))} />}</Field>
+          <Button variant="secondary" disabled={pageNumber >= run.pages[run.pages.length - 1].pageNumber} onClick={() => choosePage(pageNumber + 1)}>Next page</Button>
         </div>}
         {shown && canWork && ["PARTIAL", "BLOCKED", "REVIEW_READY"].includes(run.state) && <details>
-          <summary className="min-h-11 cursor-pointer focus-visible:outline">और विकल्प</summary>
+          <summary className="min-h-11 cursor-pointer focus-visible:outline">More options</summary>
           <Button variant="secondary" disabled={busy || unsaved} onClick={() => setAsk({
-            title: `पेज ${pageNumber} से खबर जोड़ें`, text: "छपा शीर्षक और पाठ भरें।", confirm: "खबर जोड़ें",
-            field: { label: "छपा शीर्षक", type: "text" }, note: { label: "छपा पाठ" },
+            title: `Add story from page ${pageNumber}`, text: "छपा शीर्षक और पाठ भरें।", confirm: "Add story",
+            field: { label: "Printed headline", type: "text" }, note: { label: "Printed text" },
             run: (title, text) => act(async () => {
               const { data } = await api.post<{ data: Candidate }>(`/api/imports/${run.id}/stories`, { pageNumber, title, text });
               setView("stories");
@@ -317,24 +317,24 @@ export default function ProofDeskPage() {
               pick(data, data);
               toast({ message: "खबर जाँच के लिए जोड़ी गई।" });
             }),
-          })}>इस पेज से खबर जोड़ें</Button>
+          })}>Add story</Button>
         </details>}
 
         {merging && <section className="border border-border-dark p-3">
-          <h2 className="font-heading text-ui font-bold">Join Parts</h2>
+          <h2 className="font-heading text-ui font-bold">Join parts</h2>
           <ol className="list-decimal pl-5">{tray.map((c) => <li key={c.id}>{name(c.id)}</li>)}</ol>
           <div className="flex flex-wrap gap-2">
-            <Button disabled={tray.length < 2 || unsaved} busy={busy} onClick={merge}>चुने हिस्से जोड़ें</Button>
-            <Button variant="secondary" onClick={() => { setMerging(false); setTray([]); }}>रहने दें</Button>
+            <Button disabled={tray.length < 2 || unsaved} busy={busy} onClick={merge}>Join selected parts</Button>
+            <Button variant="secondary" onClick={() => { setMerging(false); setTray([]); }}>Cancel</Button>
           </div>
         </section>}
 
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)_minmax(0,0.82fr)]">
-          <div className="flex flex-wrap gap-2 lg:hidden" aria-label="छपा पेज और पाठ">
-            <FilterChip selected={tab === "source"} onClick={() => setTab("source")}>छपा पेज</FilterChip>
-            <FilterChip selected={tab === "text"} onClick={() => setTab("text")}>खबर का पाठ</FilterChip>
+          <div className="flex flex-wrap gap-2 lg:hidden" aria-label="Printed page and story text">
+            <FilterChip selected={tab === "source"} onClick={() => setTab("source")}>Printed page</FilterChip>
+            <FilterChip selected={tab === "text"} onClick={() => setTab("text")}>Story text</FilterChip>
           </div>
-          <section aria-label={"छपा पेज " + pageNumber} className={tab === "source" ? "lg:sticky lg:top-2" : "hidden lg:sticky lg:top-2 lg:block"}>
+          <section aria-label={"Printed page" + pageNumber} className={tab === "source" ? "lg:sticky lg:top-2" : "hidden lg:sticky lg:top-2 lg:block"}>
             {pageError ? <ErrorState message={pageError} onRetry={loadPage} /> : shown ? <ProofSource key={pageNumber} page={shown}
               selected={picked} blockId={selectedBlock?.id} onSelect={(item, region) => { locate.current = region; pick(item, item, region); }}
               edit={editing} busy={busy} onCancel={() => setEditing(null)}
@@ -343,14 +343,14 @@ export default function ProofDeskPage() {
                 if (editing && selected) void send(selected, editing.mode === "draw"
                   ? { action: "draw", pageNumber, bbox: editing.bbox }
                   : { action: editing.mode, blockId: editing.blockId, bbox: editing.bbox });
-              }} /> : hasPages ? <LoadingState /> : <EmptyState title="पेज अभी तैयार नहीं हैं।" />}
+              }} /> : hasPages ? <LoadingState /> : <EmptyState title="Pages unavailable" />}
           </section>
 
-          <section aria-label="खबर का पाठ" className={(tab === "text" ? "" : "hidden lg:block") + " min-w-0"}>
+          <section aria-label="Story text" className={(tab === "text" ? "" : "hidden lg:block") + " min-w-0"}>
             {selected ? <>
-              <h2 className="mb-2 font-heading text-section">Story Text</h2>
+              <h2 className="mb-2 font-heading text-section">Story text</h2>
               <p className="mb-2 font-bold">{itemName(selected)}</p>
-              {view === "removed" && (selected.kind === "AD" || selected.state === "EXCLUDED") && canWork && <Button variant="secondary" disabled={busy || unsaved} onClick={() => reason(selected, "restore")}>वापस लाएँ</Button>}
+              {view === "removed" && (selected.kind === "AD" || selected.state === "EXCLUDED") && canWork && <Button variant="secondary" disabled={busy || unsaved} onClick={() => reason(selected, "restore")}>Restore</Button>}
               {canWork && <ProofOptions key={selected.id} item={{ ...selected, reasons: summary?.reasons }} block={selectedBlock} stories={stories}
                 canOcr={canOcr} canLink={canLink} canRevise={canRevise} disabled={busy || unsaved} send={send} onMerge={() => startMerge(selected)}
                 onBox={(value) => {
@@ -364,12 +364,12 @@ export default function ProofDeskPage() {
                 }}
                 onDirty={setDirty} reload={async () => { await Promise.all([load(), loadPage()]); }} onSaved={setSaved}
                 onSplit={([rest, part]) => pick(part.pages.includes(pageNumber) ? part : rest, part.pages.includes(pageNumber) ? part : rest)} />
-            </> : picked ? <LoadingState /> : <EmptyState title="पाठ देखने के लिए कोई खबर चुनें।" />}
+            </> : picked ? <LoadingState /> : <EmptyState title="No story selected" />}
           </section>
 
           <section aria-label={queue} className={(picked ? "" : "-order-1 lg:order-none ") + "min-w-0"}>
-            {view !== "exceptions" && <h2 className="font-heading text-section">{view === "stories" ? "Stories" : "Ads and Removed Parts"}</h2>}
-            {view !== "exceptions" && !(view === "stories" ? stories : removed).length && <EmptyState title={view === "stories" ? "अभी कोई खबर नहीं है।" : "इस सूची में कोई हिस्सा नहीं है।"} />}
+            {view !== "exceptions" && <h2 className="font-heading text-section">{view === "stories" ? "Stories" : "Ads and removed parts"}</h2>}
+            {view !== "exceptions" && !(view === "stories" ? stories : removed).length && <EmptyState title={view === "stories" ? "No stories yet" : "No items in this list"} />}
             {(view === "stories" || view === "removed" || merging) && <ul className="flex flex-col gap-2">
               {(view === "removed" ? removed : merging ? [...stories, ...exceptions.filter((c) => c.kind !== "STORY")] : stories).map((item) => (
                 <li key={item.id} className="border border-border-dark bg-paper p-2">
@@ -379,14 +379,14 @@ export default function ProofDeskPage() {
                     <span className="min-w-0">
                       <strong className="block">{itemName(item)}</strong>
                       {item.firstLine && item.title && <span className="block line-clamp-2">{item.firstLine}</span>}
-                      <span className="text-meta">पेज {item.crop?.pageNumber ?? item.pages[0] ?? "—"} · {item.wordCount ?? 0} शब्द</span>
+                      <span className="text-meta">Page {item.crop?.pageNumber ?? item.pages[0] ?? "—"} · {item.wordCount ?? 0}  words</span>
                     </span>
                   </button>
                   {item.reasons?.map((r) => <p key={r} className="text-meta">{r}</p>)}
                   {!openStory(item) && <p className="text-meta">{itemStates[item.state][1]}</p>}
-                  {view === "stories" && !merging && canDraft && canBatch(item) && <Checkbox label={"ड्राफ़्ट में लें · " + itemName(item)}
+                  {view === "stories" && !merging && canDraft && canBatch(item) && <Checkbox label={"Include in draft · " + itemName(item)}
                     checked={!skipped.includes(item.id)} onCheckedChange={(checked) => setSkipped((previous) => checked ? previous.filter((i) => i !== item.id) : [...previous, item.id])} />}
-                  {merging && openStory(item) && <Checkbox label={"जोड़ने के लिए चुनें · " + itemName(item)} checked={tray.some((c) => c.id === item.id)}
+                  {merging && openStory(item) && <Checkbox label={"Select to join · " + itemName(item)} checked={tray.some((c) => c.id === item.id)}
                     onCheckedChange={(checked) => setTray((previous) => checked ? [...previous, { id: item.id, expectedVersion: item.version }] : previous.filter((c) => c.id !== item.id))} />}
                 </li>
               ))}

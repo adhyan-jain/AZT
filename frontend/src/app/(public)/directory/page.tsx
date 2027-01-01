@@ -1,3 +1,5 @@
+import { publicMetadata } from "@/lib/public-metadata";
+import { loadPublicationBrand } from "@/lib/site-api";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -20,11 +22,10 @@ interface DirectoryRelease {
 }
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = {
-  title: "Directory",
-  description: "Published directories from All Zone Times.",
-  alternates: { canonical: "/directory" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { name } = await loadPublicationBrand();
+  return publicMetadata("/directory", "Directory", `Published directories from ${name}.`);
+}
 
 export default async function DirectoryPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; page?: string; highlight?: string }> }) {
   const query = await searchParams;

@@ -8,10 +8,10 @@ import { api, errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/issues";
 import type { Assignment, Id, StaffOption, StoryAssignmentRole } from "@/types/api";
 
-export const assignmentRoles = { AUTHOR: "लेखक", EDITOR: "संपादक", REVIEWER: "समीक्षक" };
+export const assignmentRoles = { AUTHOR: "Author", EDITOR: "Editor", REVIEWER: "Reviewer" };
 export const roleOptions = Object.entries(assignmentRoles).map(([value, label]) => ({ value, label }));
 export type StoryOptions = Record<StoryAssignmentRole, StaffOption[]>;
-export const staffOptions = (staff: StaffOption[]) => staff.map(({ id, name }) => ({ value: String(id), label: name || `कर्मचारी ${id}` }));
+export const staffOptions = (staff: StaffOption[]) => staff.map(({ id, name }) => ({ value: String(id), label: name || `Staff member ${id}` }));
 
 export type AssignmentWrite = (path: string, data: object, method?: "post" | "delete") => Promise<void>;
 
@@ -60,25 +60,25 @@ export default function Assignments({ assignments, id, kind, edit, write }: {
   }
 
   return (
-    <section aria-label="सौंपा हुआ काम" className="@container my-6 flex flex-col gap-3 border-t border-border-dark pt-4">
-      <h2 className="font-heading text-section">Assigned Work</h2>
+    <section aria-label="Assignments" className="@container my-6 flex flex-col gap-3 border-t border-border-dark pt-4">
+      <h2 className="font-heading text-section">Assigned work</h2>
       {!assignments.length && <p>अभी किसी को नहीं सौंपा गया है।</p>}
       <ul className="flex flex-col gap-2">
         {assignments.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center gap-3">
             <div>
-              <p>{a.user.name || `कर्मचारी ${a.userId}`}{a.role && `, ${assignmentRoles[a.role]}`}</p>
-              {a.dueAt && <p className="text-meta">समय सीमा {formatDateTime(a.dueAt)}</p>}
+              <p>{a.user.name || `Staff member ${a.userId}`}{a.role && `, ${assignmentRoles[a.role]}`}</p>
+              {a.dueAt && <p className="text-meta">Deadline {formatDateTime(a.dueAt)}</p>}
               {a.note && <p className="text-meta">{a.note}</p>}
-              {a.user.status !== "ACTIVE" && <p className="text-meta text-newspaper-red">नया ज़िम्मेदार चुनें</p>}
+              {a.user.status !== "ACTIVE" && <p className="text-meta text-newspaper-red">नया assignee चुनें।</p>}
             </div>
-            {edit && <Button variant="secondary" disabled={busy} aria-label={`${a.user.name || "कर्मचारी"} का काम हटाएँ`}
-              onClick={() => void change(`${path}/${a.id}`, {}, "delete")}>काम हटाएँ</Button>}
+            {edit && <Button variant="secondary" disabled={busy} aria-label={`Remove assignment for ${a.user.name || "staff member"}`}
+              onClick={() => void change(`${path}/${a.id}`, {}, "delete")}>Remove assignment</Button>}
           </li>
         ))}
       </ul>
       {error && <Notice tone="error">{error}</Notice>}
-      {edit && !options && <Button className="self-start" variant="secondary" busy={busy} onClick={loadOptions}>काम सौंपें</Button>}
+      {edit && !options && <Button className="self-start" variant="secondary" busy={busy} onClick={loadOptions}>Assign</Button>}
       {edit && options && (
         <form className="grid gap-3 @lg:grid-cols-2" onSubmit={(e) => {
           e.preventDefault();
@@ -86,16 +86,16 @@ export default function Assignments({ assignments, id, kind, edit, write }: {
             userId: Number(userId), ...(story ? { role } : {}), dueAt: dueAt ? `${dueAt}:00+05:30` : undefined, note: note.trim() || undefined,
           });
         }}>
-          {story && <Field label="काम">{(p) => <Select {...p} options={roleOptions} value={role}
+          {story && <Field label="Action">{(p) => <Select {...p} options={roleOptions} value={role}
             onValueChange={(value: StoryAssignmentRole) => { setRole(value); setUser(""); }} />}</Field>}
-          <Field label="कर्मचारी" help={!available.length ? "इस काम के लिए कोई सक्रिय कर्मचारी उपलब्ध नहीं है।" : undefined}>
+          <Field label="Staff member" help={!available.length ? "इस काम के लिए कोई सक्रिय कर्मचारी उपलब्ध नहीं है।" : undefined}>
             {(p) => <Select {...p} options={staffOptions(available)} value={userId} onValueChange={setUser} disabled={!available.length || busy} />}
           </Field>
-          <Field label="समय सीमा" help="भारतीय समय, वैकल्पिक">
+          <Field label="Deadline" help="समय भारतीय समय के अनुसार भरें। यह ज़रूरी नहीं है।">
             {(p) => <Input {...p} type="datetime-local" value={dueAt} onChange={(e) => setDue(e.target.value)} />}
           </Field>
-          <Field label="नोट">{(p) => <Textarea {...p} maxLength={1000} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
-          <div><Button type="submit" busy={busy} disabled={!available.some((u) => String(u.id) === userId)}>सौंपें</Button></div>
+          <Field label="Note">{(p) => <Textarea {...p} maxLength={1000} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
+          <div><Button type="submit" busy={busy} disabled={!available.some((u) => String(u.id) === userId)}>Assign</Button></div>
         </form>
       )}
     </section>

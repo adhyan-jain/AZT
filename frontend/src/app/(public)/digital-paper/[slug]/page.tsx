@@ -7,8 +7,10 @@ import { buttonClass } from "@/components/ui/button";
 import { errorStatus, fetchEdition } from "@/lib/api";
 import { loadCurrentIssue } from "@/lib/content";
 import { hasDigitalCopy, issueRange } from "@/lib/issues";
-import { issuePath, publicMetadata } from "@/lib/metadata";
-import { issueLinks, site } from "@/lib/nav";
+import { issuePath } from "@/lib/metadata";
+import { publicMetadata } from "@/lib/public-metadata";
+import { issueLinks } from "@/lib/nav";
+import { loadPublicationBrand } from "@/lib/site-api";
 import type { Article, Edition } from "@/types";
 import EpaperViewerClient from "./EpaperViewerClient";
 
@@ -32,7 +34,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return { title: "Issue", robots: { index: false, follow: false } };
   }
   const range = issueRange(edition);
-  return publicMetadata(issuePath(edition.slug), range, edition.description || `Read the ${range} issue of ${site.name} online.`, edition.shareImage);
+  const { name } = await loadPublicationBrand();
+  return publicMetadata(issuePath(edition.slug), range, edition.description || `Read the ${range} issue of ${name} online.`, edition.shareImage);
 }
 
 function Message({ children }: { children: React.ReactNode }) {

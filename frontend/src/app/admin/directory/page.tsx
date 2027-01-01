@@ -52,7 +52,7 @@ function ReleaseForm({ onDone, onCancel }: { onDone: () => void; onCancel: () =>
         releaseDate: form.releaseDate || undefined,
         pdfUrl,
       });
-      toast({ message: "निर्देशिका जोड़ दी गई" });
+      toast({ message: "Directory publish हो गई है।" });
       onDone();
     } catch (err) {
       setUpload(null);
@@ -62,28 +62,28 @@ function ReleaseForm({ onDone, onCancel }: { onDone: () => void; onCancel: () =>
 
   return (
     <form noValidate onSubmit={submit} className="mb-6 flex max-w-2xl flex-col gap-4 border border-border bg-paper p-5">
-      <h2 className="font-heading text-headline-list">New Directory</h2>
+      <h2 className="font-heading text-headline-list">Add directory</h2>
       {failure && <Notice tone="error">{failure}</Notice>}
-      <Field label="नाम" error={errors.title}>
+      <Field label="Name" error={errors.title}>
         {(p) => <Input {...p} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />}
       </Field>
-      <Field label="विवरण (ज़रूरी नहीं)">
+      <Field label="Description (optional)">
         {(p) => <Textarea {...p} rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />}
       </Field>
-      <Field label="जारी होने की तारीख (ज़रूरी नहीं)">
+      <Field label="Release date (optional)">
         {(p) => <Input {...p} type="date" value={form.releaseDate} onChange={(e) => setForm({ ...form, releaseDate: e.target.value })} />}
       </Field>
       <Field label="PDF" error={errors.pdf}>
         {(p) => <Input {...p} type="file" accept="application/pdf" onChange={(e) => setPdfFile(e.target.files?.[0] ?? null)} />}
       </Field>
-      {upload && <UploadSteps steps={["PDF अपलोड", "निर्देशिका सहेजना"]} state={upload} />}
+      {upload && <UploadSteps steps={["Upload PDF", "Save directory"]} state={upload} />}
       <div className="flex flex-wrap gap-3">
         <Button type="submit" busy={!!upload}>
-          प्रकाशित करें
+          Publish
         </Button>
         {!upload && (
-          <Button variant="secondary" onClick={() => (!dirty || window.confirm("भरी हुई जानकारी हट जाएगी। रद्द करें?")) && onCancel()}>
-            रद्द करें
+          <Button variant="secondary" onClick={() => (!dirty || window.confirm("भरी हुई जानकारी मिट जाएगी। क्या आप Cancel करना चाहते हैं?")) && onCancel()}>
+            Cancel
           </Button>
         )}
       </div>
@@ -126,7 +126,7 @@ export default function AdminDirectoryPage() {
     try {
       await api.delete(`/api/directory/${doomed.id}`);
       setReleases((all) => all.filter((r) => r.id !== doomed.id));
-      toast({ message: "निर्देशिका मिटा दी गई" });
+      toast({ message: "Directory delete हो गई है।" });
     } catch (err) {
       toast({ message: errorMessage(err, "मिटाया नहीं जा सका।") });
     } finally {
@@ -137,7 +137,7 @@ export default function AdminDirectoryPage() {
 
   const columns: Column<Release>[] = [
     {
-      label: "नाम",
+      label: "Name",
       plain: true,
       cell: (r) => (
         <>
@@ -146,17 +146,17 @@ export default function AdminDirectoryPage() {
         </>
       ),
     },
-    { label: "तारीख", cell: (r) => (r.releaseDate ? formatDate(r.releaseDate) : "तय नहीं") },
+    { label: "Date", cell: (r) => (r.releaseDate ? formatDate(r.releaseDate) : "Not set") },
     {
-      label: "काम",
+      label: "Action",
       plain: true,
       cell: (r) => (
         <div className="flex flex-wrap gap-2">
-          <a href={getPdfUrl(r.pdfUrl)} target="_blank" rel="noreferrer" className={buttonClass("secondary")} aria-label={`${r.title} की PDF देखें`}>
-            PDF देखें
+          <a href={getPdfUrl(r.pdfUrl)} target="_blank" rel="noreferrer" className={buttonClass("secondary")} aria-label={`View PDF for ${r.title}`}>
+            View PDF
           </a>
-          <Button variant="text" onClick={() => setDoomed(r)} aria-label={`${r.title} मिटाएँ`}>
-            मिटाएँ
+          <Button variant="text" onClick={() => setDoomed(r)} aria-label={`Delete ${r.title}`}>
+            Delete
           </Button>
         </div>
       ),
@@ -165,10 +165,10 @@ export default function AdminDirectoryPage() {
 
   return (
     <>
-      <PageHeader title="Printed Directories">
+      <PageHeader title="Printed directories">
         {!adding && (
           <Button onClick={() => setAdding(true)}>
-            <Plus aria-hidden className="size-5" /> नई निर्देशिका
+            <Plus aria-hidden className="size-5" /> Add directory
           </Button>
         )}
       </PageHeader>
@@ -185,19 +185,19 @@ export default function AdminDirectoryPage() {
         <ErrorState message={error} onRetry={load} />
       ) : (
         <DataTable
-          caption="प्रकाशित निर्देशिकाएँ"
+          caption="Published directories"
           columns={columns}
           rows={releases}
           rowKey={(r) => r.id}
           state={state}
-          empty={{ title: "अभी कोई निर्देशिका नहीं है" }}
+          empty={{ title: "No directories yet" }}
         />
       )}
       <ConfirmDialog
         open={!!doomed}
-        title="निर्देशिका मिटाएँ?"
+        title="Delete directory"
         text={`"${doomed?.title}" वेबसाइट से हट जाएगी। इसे वापस नहीं लाया जा सकता।`}
-        confirmLabel="मिटाएँ"
+        confirmLabel="Delete directory"
         busy={busy}
         onConfirm={remove}
         onClose={() => setDoomed(null)}

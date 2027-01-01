@@ -8,7 +8,7 @@ import { Field, Input, Select } from "@/components/ui/fields";
 import { api, errorMessage, registerReauthPrompt, type ReauthMethod } from "@/lib/api";
 
 type Challenge = { methods: ReauthMethod[]; finish: (verified: boolean) => void };
-const labels = { password: "पासवर्ड", code: "6 अंकों का कोड" };
+const labels = { password: "Password", code: "6-digit code" };
 
 export default function ReauthDialog() {
   const [challenge, setChallenge] = useState<Challenge | null>(null);
@@ -39,7 +39,7 @@ export default function ReauthDialog() {
   return (
     <Dialog open={!!challenge} onOpenChange={(open) => { if (!open && !busy) close(false); }}>
       {challenge && (
-        <DialogContent title="फिर से पहचान की पुष्टि करें" closeDisabled={busy} onCloseAutoFocus={(event) => {
+        <DialogContent title="Verify your identity again" closeDisabled={busy} onCloseAutoFocus={(event) => {
           event.preventDefault();
           opener.current?.focus();
         }}>
@@ -84,7 +84,7 @@ function ReauthForm({ methods, onVerified, busy, setBusy }: {
     <form noValidate onSubmit={submit} className="flex flex-col gap-4">
       {error && <Notice tone="error">{error}</Notice>}
       {methods.length > 1 && (
-        <Field label="पुष्टि का तरीका">
+        <Field label="Verification method">
           {(props) => <Select {...props} disabled={busy} value={method}
             options={methods.map((value) => ({ value, label: labels[value] }))}
             onValueChange={(next: ReauthMethod) => { setMethod(next); setValue(""); setError(""); setFieldError(""); }} />}
@@ -98,7 +98,7 @@ function ReauthForm({ methods, onVerified, busy, setBusy }: {
           maxLength={method === "code" ? 6 : undefined}
           onChange={(event) => { setValue(event.target.value); setFieldError(""); }} />}
       </Field>
-      <Button type="submit" busy={busy}>पुष्टि करें</Button>
+      <Button type="submit" busy={busy}>Confirm</Button>
     </form>
   );
 }

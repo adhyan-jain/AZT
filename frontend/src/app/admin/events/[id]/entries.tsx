@@ -10,8 +10,8 @@ import { entryStates, showEventDate, type EntryState } from "@/lib/events";
 import type { Entry, StaffEvent } from "../types";
 
 const actions = [
-  ["accept", "ACCEPTED", "स्वीकारें"], ["waitlist", "WAITLISTED", "प्रतीक्षा सूची में डालें"], ["decline", "DECLINED", "अस्वीकारें"],
-  ["attend", "ATTENDED", "उपस्थिति दर्ज करें"], ["withdraw", "WITHDRAWN", "वापस लें"],
+  ["accept", "ACCEPTED", "Accept"], ["waitlist", "WAITLISTED", "Add to waitlist"], ["decline", "DECLINED", "Decline"],
+  ["attend", "ATTENDED", "Mark as attended"], ["withdraw", "WITHDRAWN", "Withdraw"],
 ] as const;
 
 export async function entryCommand(event: StaffEvent, entry: Entry, action: string, body: object = {}) {
@@ -36,7 +36,7 @@ export default function Entries({ event, refresh }: { event: StaffEvent; refresh
     try {
       const data = await entryCommand(event, entry, action, payload);
       await refresh();
-      setNotice(data.nextWaitlistedId ? "पंजीकरण बदला। अगला नाम प्रतीक्षा सूची में देखें।" : "पंजीकरण सहेजा गया");
+      setNotice(data.nextWaitlistedId ? "पंजीकरण बदला। अगला नाम प्रतीक्षा सूची में देखें।" : "Registration save हो गया है।");
     } catch (err) {
       setError(errorMessage(err, "पंजीकरण सहेजा नहीं जा सका।"));
     } finally {
@@ -63,7 +63,7 @@ export default function Entries({ event, refresh }: { event: StaffEvent; refresh
   if (filter === "WAITLISTED") {
     visible.sort((a, b) => (a.waitlistedAt ?? "").localeCompare(b.waitlistedAt ?? "") || a.id - b.id);
   }
-  const name = (id: number) => event.entries.find((entry) => entry.id === id)?.participantName || `पंजीकरण ${id}`;
+  const name = (id: number) => event.entries.find((entry) => entry.id === id)?.participantName || `Registration ${id}`;
   const disabled = busy || !!event.deletedAt;
   return (
     <div className="space-y-4">
@@ -71,29 +71,29 @@ export default function Entries({ event, refresh }: { event: StaffEvent; refresh
       {notice && <Notice tone="success">{notice}</Notice>}
       {event.deletedAt && <Notice tone="info">बदलाव से पहले कार्यक्रम वापस लाएँ।</Notice>}
       {event.nextWaitlisted && <Notice tone="info" action={
-        <a className={buttonClass("secondary")} href={`#entry-${event.nextWaitlisted.id}`} onClick={() => setFilter("")}>पंजीकरण देखें</a>
-      }>प्रतीक्षा सूची में अगला नाम {event.nextWaitlisted.participantName}</Notice>}
+        <a className={buttonClass("secondary")} href={`#entry-${event.nextWaitlisted.id}`} onClick={() => setFilter("")}>View registration</a>
+      }>Next on the waitlist {event.nextWaitlisted.participantName}</Notice>}
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="पंजीकरण की स्थिति">{(p) => <select {...p} className={controlClass} value={filter} onChange={(e) => setFilter(e.target.value as EntryState | "")}>
-          <option value="">सभी</option>{Object.entries(entryStates).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        <Field label="Registration status">{(p) => <select {...p} className={controlClass} value={filter} onChange={(e) => setFilter(e.target.value as EntryState | "")}>
+          <option value="">All</option>{Object.entries(entryStates).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>}</Field>
-        {!event.deletedAt && <a className={buttonClass("secondary")} href={`/api/admin/events/${event.id}/attendance.csv`} download>उपस्थिति CSV</a>}
+        {!event.deletedAt && <a className={buttonClass("secondary")} href={`/api/admin/events/${event.id}/attendance.csv`} download>Download attendance list</a>}
         {picked.length > 0 && (
           <>
-            <Button disabled={disabled} variant="secondary" onClick={() => void bulk("accept")}>चुने हुए स्वीकारें ({picked.length})</Button>
+            <Button disabled={disabled} variant="secondary" onClick={() => void bulk("accept")}>Accept selected ({picked.length})</Button>
             <Button disabled={disabled} variant="danger" onClick={() => setAsk({
-              title: "चुने हुए अस्वीकारें", text: `${picked.length} पंजीकरण चुने गए हैं।`, confirm: "अस्वीकारें",
+              title: "Decline selected", text: `${picked.length} पंजीकरण चुने गए हैं।`, confirm: "Decline selected",
               run: () => void bulk("decline"),
-            })}>चुने हुए अस्वीकारें</Button>
+            })}>Decline selected</Button>
           </>
         )}
       </div>
       {report.length > 0 && (
         <Notice tone={report.some((item) => item.error) ? "warning" : "success"}>
-          <ul className="list-disc pl-4">{report.map(({ id, error }) => <li key={id}>{name(id)}: {error?.messageHi ?? "बदलाव सहेजा गया"}</li>)}</ul>
+          <ul className="list-disc pl-4">{report.map(({ id, error }) => <li key={id}>{name(id)}: {error?.messageHi ?? "बदलाव save हो गया है।"}</li>)}</ul>
         </Notice>
       )}
-      {!visible.length && <EmptyState title="कोई पंजीकरण नहीं मिला" />}
+      {!visible.length && <EmptyState title="No matching registrations" />}
       {visible.map((entry) => (
         <EntryCard key={entry.id} entry={entry} event={event} disabled={disabled} picked={picked.includes(entry.id)}
           choose={() => setPicked((ids) => ids.includes(entry.id) ? ids.filter((id) => id !== entry.id) : ids.length < 50 ? [...ids, entry.id] : ids)}
@@ -114,7 +114,7 @@ function EntryCard({ event, entry, disabled, picked, choose, selectionFull, name
   const possible = actions.filter(([, target]) => entry.transitionTargets.includes(target));
   const duplicateAllowed = entry.state === "DECLINED" || !entry.actions.DECLINED;
   if (entry.redactedAt) return <article id={`entry-${entry.id}`} className="border border-border p-4">
-    <h3 className="font-bold">पंजीकरण {entry.id}</h3><p>निजी जानकारी मिटा दी गई है।</p>
+    <h3 className="font-bold">Registrations {entry.id}</h3><p>निजी जानकारी मिटा दी गई है।</p>
   </article>;
   return (
     <article id={`entry-${entry.id}`} className="space-y-3 border border-border-dark bg-paper p-4">
@@ -123,25 +123,25 @@ function EntryCard({ event, entry, disabled, picked, choose, selectionFull, name
         <p className="font-semibold">{entryStates[entry.state]}</p>
       </div>
       <dl className="flex flex-wrap gap-x-5 gap-y-2 text-ui">
-        <div><dt className="font-semibold">संदर्भ</dt><dd>{entry.reference}</dd></div>
-        <div><dt className="font-semibold">इलाका</dt><dd>{entry.locality}</dd></div>
-        {entry.phone && <div><dt className="font-semibold">फ़ोन</dt><dd>{entry.phone}</dd></div>}
-        {entry.email && <div className="min-w-0"><dt className="font-semibold">ईमेल</dt><dd className="break-all">{entry.email}</dd></div>}
-        {band && <div><dt className="font-semibold">उम्र वर्ग</dt><dd>{band.label}</dd></div>}
-        {entry.dateOfBirth && <div><dt className="font-semibold">जन्म तारीख</dt><dd>{showEventDate(entry.dateOfBirth, true)}</dd></div>}
-        {entry.guardianName && <div><dt className="font-semibold">अभिभावक</dt><dd>{entry.guardianName}, {entry.guardianPhone}</dd></div>}
-        {entry.isMinor && <div><dt className="font-semibold">अभिभावक की सहमति</dt><dd>{entry.guardianConsentAt ? "मिली" : "बाकी"}</dd></div>}
-        {entry.waitlistedAt && <div><dt className="font-semibold">प्रतीक्षा सूची का समय</dt><dd>{showEventDate(entry.waitlistedAt)}</dd></div>}
-        {entry.duplicateOfId && <div><dt className="font-semibold">पहला पंजीकरण</dt><dd>{name(entry.duplicateOfId)}</dd></div>}
+        <div><dt className="font-semibold">Reference</dt><dd>{entry.reference}</dd></div>
+        <div><dt className="font-semibold">Region</dt><dd>{entry.locality}</dd></div>
+        {entry.phone && <div><dt className="font-semibold">Phone</dt><dd>{entry.phone}</dd></div>}
+        {entry.email && <div className="min-w-0"><dt className="font-semibold">Email</dt><dd className="break-all">{entry.email}</dd></div>}
+        {band && <div><dt className="font-semibold">Age group</dt><dd>{band.label}</dd></div>}
+        {entry.dateOfBirth && <div><dt className="font-semibold">Date of birth</dt><dd>{showEventDate(entry.dateOfBirth, true)}</dd></div>}
+        {entry.guardianName && <div><dt className="font-semibold">Guardian</dt><dd>{entry.guardianName}, {entry.guardianPhone}</dd></div>}
+        {entry.isMinor && <div><dt className="font-semibold">Guardian consent</dt><dd>{entry.guardianConsentAt ? "Consent received" : "Consent pending"}</dd></div>}
+        {entry.waitlistedAt && <div><dt className="font-semibold">Time added to waitlist</dt><dd>{showEventDate(entry.waitlistedAt)}</dd></div>}
+        {entry.duplicateOfId && <div><dt className="font-semibold">Original registration</dt><dd>{name(entry.duplicateOfId)}</dd></div>}
       </dl>
       {!entry.actions.ACCEPTED || !entry.actions.DECLINED ? (
         <label className="flex min-h-11 items-center gap-3">
           <input type="checkbox" checked={picked} disabled={disabled || (!picked && selectionFull)} onChange={choose} className="size-5 accent-newspaper-red" />
-          साथ में बदलने के लिए चुनें
+          Select for bulk edit
         </label>
       ) : null}
       {(possible.length > 0 || duplicateAllowed) && (
-        <Field label="निजी टिप्पणी" help="पंजीकरण बदलते समय सहेजी जाएगी">
+        <Field label="Private note" help="Registration बदलने पर note save होगा।">
           {(p) => <Textarea {...p} rows={2} disabled={disabled} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />}
         </Field>
       )}
@@ -157,22 +157,22 @@ function EntryCard({ event, entry, disabled, picked, choose, selectionFull, name
           </div>
         ))}
         <Button disabled={disabled} variant="danger" onClick={() => setAsk({
-          title: "निजी जानकारी मिटाएँ", text: "नाम, संपर्क और सहमति स्थायी रूप से मिट जाएँगे।", confirm: "जानकारी मिटाएँ",
+          title: "Delete private details", text: "नाम, संपर्क और सहमति स्थायी रूप से मिट जाएँगे।", confirm: "Delete private details",
           run: () => void run(entry, "redact"),
-        })}>निजी जानकारी मिटाएँ</Button>
+        })}>Delete private details</Button>
       </div>
       {duplicateAllowed && !entry.duplicateOfId && (
         <div className="flex flex-wrap items-end gap-2">
-          <Field label="पहला पंजीकरण चुनें">
+          <Field label="Original registration">
             {(p) => <select {...p} className={controlClass} value={original} disabled={disabled} onChange={(e) => setOriginal(e.target.value)}>
-              <option value="">चुनें</option>
+              <option value="">Select</option>
               {event.entries.filter((item) => item.id !== entry.id && !item.duplicateOfId && !item.redactedAt).map((item) => (
                 <option key={item.id} value={item.id}>{item.participantName} ({item.reference})</option>
               ))}
             </select>}
           </Field>
           <Button variant="secondary" disabled={disabled || !original}
-            onClick={() => void run(entry, "duplicate", { duplicateOfId: Number(original), note })}>दोहरा पंजीकरण चिह्नित करें</Button>
+            onClick={() => void run(entry, "duplicate", { duplicateOfId: Number(original), note })}>Mark as duplicate</Button>
         </div>
       )}
     </article>

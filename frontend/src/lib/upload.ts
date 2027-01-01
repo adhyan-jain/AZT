@@ -13,16 +13,16 @@ export function intakeKind(name: string) {
 }
 
 export function intakeError(files: File[], exportOnly = false) {
-  if (!files.length) return "Choose a file.";
-  if (exportOnly && (files.length !== 1 || !/\.pdf$/i.test(files[0].name))) return "Choose a single PDF exported from Quark.";
+  if (!files.length) return "File चुनें।";
+  if (exportOnly && (files.length !== 1 || !/\.pdf$/i.test(files[0].name))) return "Quark से export की हुई एक PDF चुनें।";
   const kinds = files.map((file) => intakeKind(file.name));
   if (new Set(kinds).size !== kinds.length || kinds.includes("BUNDLE") && kinds.length !== 1) {
-    return "You can pick one PDF, one Quark file and one TXT. Upload a ZIP separately.";
+    return "एक PDF, एक Quark file और एक TXT file चुन सकते हैं। ZIP अलग से upload करें।";
   }
   for (const file of files) {
-    if (!/\.(pdf|qx[dp]|zip|txt)$/i.test(file.name) || !file.size) return "Choose a PDF, Quark, ZIP or TXT file.";
+    if (!/\.(pdf|qx[dp]|zip|txt)$/i.test(file.name) || !file.size) return "PDF, Quark, ZIP या TXT file चुनें।";
     const size = intakeKind(file.name) === "QUARK" ? 1536 : intakeKind(file.name) === "TEXT" ? 5 : 500;
-    if (file.size > size * 1024 * 1024) return `File is larger than ${size === 1536 ? "1.5 GB" : `${size} MB`}.`;
+    if (file.size > size * 1024 * 1024) return `File ${size === 1536 ? "1.5 GB" : `${size} MB`} से बड़ी है।`;
   }
   return "";
 }

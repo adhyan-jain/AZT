@@ -8,35 +8,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ActiveIndicator } from "@/components/azt/active-indicator";
 import { Dialog, DialogClose, DialogTrigger } from "@/components/ui/dialog";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
-import { allGroups, issueLinks, site, submitNews, type NavGroup } from "@/lib/nav";
+import { issueLinks, menuGroups, site, submitNews, type NavGroup } from "@/lib/nav";
 import { useInstallPrompt } from "./install-prompt-card";
 import UtilityBar from "./utility-bar";
-
-const [main, community, delhi, special, lifestyle, library, connect] = allGroups;
-const defaultGroups: NavGroup[] = [
-  { ...main, fullOnly: true }, community, delhi,
-  { ...special, items: [...special.items, { label: "Events", href: "/events" }] },
-  lifestyle,
-  { label: "Photos & Videos", items: library.items.filter(({ href }) => href.includes("gallery")) },
-  { label: "About Us", items: [
-    connect.items[0], { label: "Our Achievements", href: "/achievements" }, { label: "Our Team", href: "/team" },
-    library.items[4], ...connect.items.filter(({ href }) => href === "/advertise" || href === "/contact"),
-  ] },
-  { ...library, fullOnly: true, items: library.items.slice(0, 2) },
-  { ...connect, fullOnly: true, items: connect.items.filter(({ href }) => !["/about", "/contact", "/advertise"].includes(href)) },
-];
-
-function menuGroups(groups?: NavGroup[]) {
-  const seeded = groups?.length === allGroups.length && groups.every((group, i) =>
-    group.label === allGroups[i].label &&
-    Boolean(group.fullOnly) === (i === 0 || i === allGroups.length - 1) &&
-    group.items.length === allGroups[i].items.length &&
-    group.items.every((item, j) => {
-      const original = allGroups[i].items[j];
-      return item.href === original.href && item.label === original.label;
-    }));
-  return !groups || seeded ? defaultGroups : groups;
-}
 
 const dock = [
   { href: "/", label: "Home", icon: House },
@@ -48,7 +22,7 @@ const dock = [
 const isCurrent = (path: string, href: string) =>
   href.startsWith("/") && (path === href || (href !== "/" && path.startsWith(href + "/")));
 
-export default function PublicHeader({ groups, fontClass, container }: { groups?: NavGroup[]; fontClass: string; container?: HTMLElement }) {
+export default function PublicHeader({ groups, fontClass, container, name = site.name, tagline = site.tagline }: { groups?: NavGroup[]; fontClass: string; container?: HTMLElement; name?: string; tagline?: string }) {
   const path = usePathname();
   const dockIndicator = useId();
   const [menu, setMenu] = useState<string>();
@@ -89,7 +63,9 @@ export default function PublicHeader({ groups, fontClass, container }: { groups?
     <Dialog open={full} onOpenChange={setFull}>
       <header className="public-header" data-scrolled={scrolled} data-hidden={hidden}>
         <div className="page-wrap public-header-inner">
-          <Link className="public-brand" href="/">{site.name}</Link>
+          <Link className="public-brand" href="/">
+            <span>{name}<span lang="en" className="block text-xs font-medium text-muted">{tagline}</span></span>
+          </Link>
           <nav className="public-nav" aria-label="Main" lang="en">
             <ul>
               <li><Link aria-current={path === "/" ? "page" : undefined} href="/">Home</Link></li>

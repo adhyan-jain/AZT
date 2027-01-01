@@ -2,36 +2,36 @@ import type { BlockRole, Box, Candidate, CandidateSummary, CandidateKind, Candid
 import type { Status } from "@/components/ui/chip";
 
 export const runStates: Record<RunState, [Status, string]> = {
-  QUEUED: ["processing", "कतार में"],
-  RUNNING: ["processing", "पेज पढ़े जा रहे हैं"],
-  REVIEW_READY: ["check", "जाँच के लिए तैयार"],
-  PARTIAL: ["importFailed", "अधूरा"],
-  COMPLETED: ["published", "जाँच पूरी"],
-  FAILED: ["importFailed", "विफल"],
-  CANCELLED: ["withdrawn", "रद्द"],
-  NEEDS_EXPORT: ["check", "PDF की प्रतीक्षा"],
-  PREFLIGHT: ["processing", "PDF की जाँच जारी"],
-  PAUSED: ["check", "रुका हुआ"],
-  BLOCKED: ["importFailed", "अटका हुआ"],
+  QUEUED: ["processing", "Queued"],
+  RUNNING: ["processing", "Reading pages"],
+  REVIEW_READY: ["check", "Ready for review"],
+  PARTIAL: ["importFailed", "Partial"],
+  COMPLETED: ["published", "Review complete"],
+  FAILED: ["importFailed", "Failed"],
+  CANCELLED: ["withdrawn", "Cancelled"],
+  NEEDS_EXPORT: ["check", "Waiting for PDF"],
+  PREFLIGHT: ["processing", "Checking PDF"],
+  PAUSED: ["check", "Paused"],
+  BLOCKED: ["importFailed", "Blocked"],
 };
-export const pageStates: Record<PageState, string> = { PENDING: "कतार में", RUNNING: "चल रहा है", DONE: "पढ़ा गया", FAILED: "विफल" };
+export const pageStates: Record<PageState, string> = { PENDING: "Queued", RUNNING: "Running", DONE: "Read", FAILED: "Failed" };
 export const itemStates: Record<CandidateState, [Status, string]> = {
-  NEEDS_REVIEW: ["check", "जाँच बाकी"],
-  VERIFIED: ["approved", "सत्यापित"],
-  EXCLUDED: ["withdrawn", "हटाया गया"],
-  DRAFT_CREATED: ["draft", "ड्राफ़्ट बना"],
-  LINKED: ["draft", "खबर से जुड़ा"],
-  SPLIT: ["draft", "बाँटा गया"],
-  MERGED: ["draft", "जोड़ा गया"],
-  SUPERSEDED: ["draft", "पुराना हिस्सा"],
+  NEEDS_REVIEW: ["check", "Needs review"],
+  VERIFIED: ["approved", "Verified"],
+  EXCLUDED: ["withdrawn", "Removed"],
+  DRAFT_CREATED: ["draft", "Draft created"],
+  LINKED: ["draft", "Linked to story"],
+  SPLIT: ["draft", "Split"],
+  MERGED: ["draft", "Merged"],
+  SUPERSEDED: ["draft", "Previous part"],
 };
-export const kinds: Record<CandidateKind, string> = { STORY: "खबर", AD: "विज्ञापन", NOTICE: "सूचना", UNCERTAIN: "तय नहीं" };
-export const roles: Record<BlockRole, string> = { HEADLINE: "शीर्षक", DECK: "उपशीर्षक", BYLINE: "लेखक", BODY: "मुख्य पाठ", CAPTION: "तस्वीर का विवरण", IMAGE: "तस्वीर" };
+export const kinds: Record<CandidateKind, string> = { STORY: "Story", AD: "Ad", NOTICE: "Notice", UNCERTAIN: "Not set" };
+export const roles: Record<BlockRole, string> = { HEADLINE: "Title", DECK: "Subheading", BYLINE: "Author", BODY: "Body text", CAPTION: "Image description", IMAGE: "Photo" };
 
 export const isActive = (state: RunState) => state === "QUEUED" || state === "RUNNING";
 
 export const itemName = (c: { title: string | null; firstLine?: string; blocks?: Candidate["blocks"] }) =>
-  c.title || c.firstLine?.slice(0, 70) || c.blocks?.find((b) => b.text.trim())?.text.trim().slice(0, 70) || "पाठ नहीं मिला";
+  c.title || c.firstLine?.slice(0, 70) || c.blocks?.find((b) => b.text.trim())?.text.trim().slice(0, 70) || "No text found";
 
 export const missingPhotos = (drafts: { missingImages: number }[]) =>
   `${drafts.reduce((sum, d) => sum + d.missingImages, 0)} तस्वीरें लाई नहीं जा सकीं। उन्हें हाथ से जोड़ना होगा।`;

@@ -15,7 +15,7 @@ import { entryCommand } from "./entries";
 import type { EventChange } from "./workflow";
 
 const approvalBlock = (event: StaffEvent) =>
-  event.deletedAt ? "पहले कार्यक्रम वापस लाएँ" : event.state === "DRAFT" || event.state === "CANCELLED" ? "कार्यक्रम प्रकाशित होना चाहिए" : undefined;
+  event.deletedAt ? "पहले event restore करें।" : event.state === "DRAFT" || event.state === "CANCELLED" ? "Event publish होना चाहिए।" : undefined;
 
 export function Results({ event, change, refresh }: { event: StaffEvent; change: EventChange; refresh: () => Promise<void> }) {
   const [status, setStatus] = useState("");
@@ -31,7 +31,7 @@ export function Results({ event, change, refresh }: { event: StaffEvent; change:
     try {
       const { heldBack } = await change("approve-results");
       setHeld((heldBack ?? []).filter((id): id is number => typeof id === "number"));
-      setStatus("नतीजों की स्वीकृति सहेजी गई");
+      setStatus("Results approve हो गए हैं।");
     } catch (err) {
       setError(errorMessage(err, "स्वीकृति नहीं दी जा सकी।"));
     } finally {
@@ -44,14 +44,14 @@ export function Results({ event, change, refresh }: { event: StaffEvent; change:
       {error && <Notice tone="error">{error}</Notice>}
       {status && <Notice tone="success">{status}</Notice>}
       {held.length > 0 && <Notice tone="warning">प्रकाशन रुका है। सहमति और पंजीकरण की स्थिति जाँचें।
-        <ul className="list-disc pl-5">{held.map((id) => <li key={id}>{event.entries.find((entry) => entry.id === id)?.participantName || `पंजीकरण ${id}`}</li>)}</ul>
+        <ul className="list-disc pl-5">{held.map((id) => <li key={id}>{event.entries.find((entry) => entry.id === id)?.participantName || `Registration ${id}`}</li>)}</ul>
       </Notice>}
       <div className="flex flex-wrap items-center gap-2">
         <Button busy={busy} disabled={!!blocked || !entries.some((entry) => entry.resultRank !== null || !!entry.resultText)}
-          onClick={() => void approve()}>नतीजे स्वीकृत करें</Button>
-        <p className="text-meta text-muted">{blocked ?? (event.resultsApprovedAt ? "नतीजों की स्वीकृति दर्ज है" : "प्रकाशन के लिए नतीजे लिखें और स्वीकृत करें")}</p>
+          onClick={() => void approve()}>Approve results</Button>
+        <p className="text-meta text-muted">{blocked ?? (event.resultsApprovedAt ? "Results पहले से approve हैं।" : "Publish करने के लिए results लिखें और approve करें।")}</p>
       </div>
-      {!entries.length && <EmptyState title="कोई स्वीकृत पंजीकरण नहीं है" />}
+      {!entries.length && <EmptyState title="No accepted registrations" />}
       {entries.map((entry) => <ResultForm key={entry.id} event={event} entry={entry} refresh={refresh} />)}
     </div>
   );
@@ -83,16 +83,16 @@ function ResultForm({ event, entry, refresh }: { event: StaffEvent; entry: Entry
   return (
     <form className="grid gap-3 border border-border-dark bg-paper p-4" onSubmit={submit}>
       <h3 className="font-heading text-headline-list">{entry.participantName}</h3>
-      <p className="text-meta">{entry.publishResultConsentAt ? "प्रकाशन की सहमति मिली" : "प्रकाशन की सहमति बाकी"}
-        {entry.isMinor && !entry.guardianConsentAt && ", अभिभावक की सहमति बाकी"}</p>
+      <p className="text-meta">{entry.publishResultConsentAt ? "Publication consent received" : "Publication consent pending"}
+        {entry.isMinor && !entry.guardianConsentAt && ", guardian consent pending"}</p>
       {message && <Notice tone={success ? "success" : "error"}>{message}</Notice>}
-      <Field label="क्रम" error={errors.resultRank}>
+      <Field label="Order" error={errors.resultRank}>
         {(p) => <Input {...p} name="resultRank" type="number" min={1} max={2147483647} defaultValue={entry.resultRank ?? ""} />}
       </Field>
-      <Field label="निजी परिणाम टिप्पणी" error={errors.resultText}>
+      <Field label="Private result note" error={errors.resultText}>
         {(p) => <Textarea {...p} name="resultText" rows={2} maxLength={1000} defaultValue={entry.resultText ?? ""} />}
       </Field>
-      <Button type="submit" variant="secondary" busy={busy} disabled={!!event.deletedAt} className="justify-self-start">नतीजा सहेजें</Button>
+      <Button type="submit" variant="secondary" busy={busy} disabled={!!event.deletedAt} className="justify-self-start">Save result</Button>
     </form>
   );
 }
@@ -110,7 +110,7 @@ export function Gallery({ event, change, refresh }: { event: StaffEvent; change:
     try {
       const { heldBack } = await change("approve-gallery");
       setHeld((heldBack ?? []).filter((item): item is { photoId: number; entryIds: number[] } => typeof item === "object"));
-      setStatus("गैलरी की स्वीकृति सहेजी गई");
+      setStatus("Gallery approve हो गई है।");
     } catch (err) {
       setError(errorMessage(err, "स्वीकृति नहीं दी जा सकी।"));
     } finally {
@@ -125,22 +125,22 @@ export function Gallery({ event, change, refresh }: { event: StaffEvent; change:
       {held.length > 0 && <Notice tone="warning">इन तस्वीरों का प्रकाशन रुका है। सहमति और पंजीकरण की स्थिति जाँचें।
         <ul className="list-disc pl-5">{held.map(({ photoId, entryIds }) => (
           <li key={photoId}>
-            {event.photos.find(({ id }) => id === photoId)?.altText || `तस्वीर ${photoId}`}
-            {": "}{entryIds.map((id) => event.entries.find((entry) => entry.id === id)?.participantName || `पंजीकरण ${id}`).join(", ")}
+            {event.photos.find(({ id }) => id === photoId)?.altText || `Photo ${photoId}`}
+            {": "}{entryIds.map((id) => event.entries.find((entry) => entry.id === id)?.participantName || `Registration ${id}`).join(", ")}
           </li>
         ))}</ul>
       </Notice>}
       <div className="flex flex-wrap items-center gap-3">
-        <Button busy={busy} disabled={!!blocked || !event.photos.length} onClick={() => void approve()}>गैलरी स्वीकृत करें</Button>
-        <p className="text-meta text-muted">{blocked ?? (event.galleryApprovedAt ? "गैलरी की स्वीकृति दर्ज है" : "प्रकाशन के लिए तस्वीरें स्वीकृत करें")}</p>
+        <Button busy={busy} disabled={!!blocked || !event.photos.length} onClick={() => void approve()}>Approve gallery</Button>
+        <p className="text-meta text-muted">{blocked ?? (event.galleryApprovedAt ? "Gallery पहले से approve है।" : "Publish करने के लिए photos approve करें।")}</p>
       </div>
-      {!event.photos.length && !adding && <EmptyState title="कोई तस्वीर नहीं है" />}
+      {!event.photos.length && !adding && <EmptyState title="No photos yet" />}
       {event.photos.map((photo) => <PhotoForm key={photo.id} photo={photo} event={event} refresh={refresh} />)}
       {adding ? <PhotoForm event={event} refresh={async () => {
         await refresh(); setAdding(false); setStatus("तस्वीर जुड़ गई। प्रकाशित करने के लिए गैलरी स्वीकृत करें।");
       }} /> : (
         <div>
-          <Button variant="secondary" disabled={!!event.deletedAt || !event.mediaUploadAllowed} onClick={() => setAdding(true)}>तस्वीर जोड़ें</Button>
+          <Button variant="secondary" disabled={!!event.deletedAt || !event.mediaUploadAllowed} onClick={() => setAdding(true)}>Add photo</Button>
           {!event.mediaUploadAllowed && <p className="text-meta text-muted">तस्वीर अपलोड की अनुमति चाहिए।</p>}
         </div>
       )}
@@ -218,36 +218,36 @@ function PhotoForm({ photo, event, refresh }: { photo?: Photo; event: StaffEvent
         <img src={photo.url} alt={photo.altText} className="max-h-48 w-fit object-contain" />
       )}
       <fieldset disabled={disabled} className="grid gap-3">
-        <Field label="तस्वीर की फ़ाइल" error={errors.assetId}>
+        <Field label="Photo file" error={errors.assetId}>
           {(p) => <Input {...p} name="file" type="file" disabled={!event.mediaUploadAllowed} accept="image/jpeg,image/png,image/webp" />}
         </Field>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="तस्वीर का विवरण" error={errors.altText}>
+          <Field label="Image description" error={errors.altText}>
             {(p) => <Input {...p} name="altText" required maxLength={300} defaultValue={photo?.altText} />}
           </Field>
-          <Field label="कैप्शन" error={errors.caption}>{(p) => <Input {...p} name="caption" maxLength={500} defaultValue={photo?.caption} />}</Field>
-          <Field label="तस्वीर का श्रेय" error={errors.credit}>{(p) => <Input {...p} name="credit" maxLength={200} defaultValue={photo?.credit} />}</Field>
-          <Field label="दिखाने का क्रम" error={errors.order}>
+          <Field label="Caption" error={errors.caption}>{(p) => <Input {...p} name="caption" maxLength={500} defaultValue={photo?.caption} />}</Field>
+          <Field label="Photo credit" error={errors.credit}>{(p) => <Input {...p} name="credit" maxLength={200} defaultValue={photo?.credit} />}</Field>
+          <Field label="Display order" error={errors.order}>
             {(p) => <Input {...p} name="order" type="number" min={0} max={10000} required defaultValue={photo?.order ?? event.photos.length} />}
           </Field>
         </div>
         <fieldset className="max-h-64 overflow-auto border border-border px-3" aria-describedby={errors.entryIds ? `photo-entries-${photo?.id ?? "new"}` : undefined}>
-          <legend className="px-1 font-bold">तस्वीर में दिख रहे प्रतिभागी</legend>
+          <legend className="px-1 font-bold">Participants in the photo</legend>
           {errors.entryIds && <p className="text-newspaper-red" id={`photo-entries-${photo?.id ?? "new"}`}>{errors.entryIds}</p>}
           {event.entries.filter((entry) => !entry.redactedAt || photo?.entryIds.includes(entry.id)).map((entry) => (
             <label key={entry.id} className="flex min-h-11 items-center gap-3">
               <input name="entryIds" value={entry.id} type="checkbox" className="size-5 shrink-0 accent-newspaper-red"
                 defaultChecked={photo?.entryIds.includes(entry.id)} />
-              {entry.participantName || `पंजीकरण ${entry.id}`}: {entry.publishPhotoConsentAt ? "सहमति मिली" : "सहमति बाकी"}
+              {entry.participantName || `Registration ${entry.id}`}: {entry.publishPhotoConsentAt ? "Consent received" : "Consent pending"}
             </label>
           ))}
-          <EventCheck name="noParticipants" defaultChecked={!!photo && !photo.entryIds.length}>तस्वीर में कोई पंजीकृत प्रतिभागी नहीं है</EventCheck>
+          <EventCheck name="noParticipants" defaultChecked={!!photo && !photo.entryIds.length}>No registered participants in the photo</EventCheck>
         </fieldset>
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="secondary" busy={busy}>तस्वीर सहेजें</Button>
+          <Button type="submit" variant="secondary" busy={busy}>Save photo</Button>
           {photo && <Button variant="danger" onClick={() => setAsk({
-            title: "तस्वीर हटाएँ", text: "तस्वीर गैलरी से हट जाएगी।", confirm: "तस्वीर हटाएँ", run: () => void remove(),
-          })}>हटाएँ</Button>}
+            title: "Remove photo", text: "तस्वीर गैलरी से हट जाएगी।", confirm: "Remove photo", run: () => void remove(),
+          })}>Remove</Button>}
         </div>
       </fieldset>
       <ActionDialog ask={ask} onClose={() => setAsk(null)} />

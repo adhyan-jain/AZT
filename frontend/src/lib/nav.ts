@@ -1,5 +1,5 @@
 /**
- * Site navigation. The CMS will replace this object later; keep it plain data.
+ * Fallback navigation for the public site and its editors.
  * Every href must resolve to a real page. Items under /topics/ get their landing
  * page from this config (app/(public)/topics/[slug]).
  */
@@ -99,3 +99,50 @@ export const allGroups: NavGroup[] = [
 export const topics = allGroups.flatMap((g) =>
   g.items.filter((i) => i.href.startsWith("/topics/")).map((i) => ({ ...i, slug: i.href.slice(8), group: g.label })),
 );
+
+const [main, community, delhi, special, lifestyle, library, connect] = allGroups;
+const defaultGroups = [
+  { ...main, fullOnly: true }, community, delhi,
+  { ...special, items: [...special.items, { label: "Events", href: "/events" }] },
+  lifestyle,
+  { label: "Photos & Videos", items: library.items.filter(({ href }) => href.includes("gallery")) },
+  { label: "About Us", items: [
+    connect.items[0], { label: "Our Achievements", href: "/achievements" }, { label: "Our Team", href: "/team" },
+    library.items[4], ...connect.items.filter(({ href }) => href === "/advertise" || href === "/contact"),
+  ] },
+  { ...library, fullOnly: true, items: library.items.slice(0, 2) },
+  { ...connect, fullOnly: true, items: connect.items.filter(({ href }) => !["/about", "/contact", "/advertise"].includes(href)) },
+].map((group) => ({ ...group, items: group.items.map(({ label, href }) => ({ label, href })) }));
+
+export function menuGroups(groups?: NavGroup[]) {
+  const seeded = groups?.length === allGroups.length && groups.every((group, i) =>
+    group.label === allGroups[i].label &&
+    Boolean(group.fullOnly) === (i === 0 || i === allGroups.length - 1) &&
+    group.items.length === allGroups[i].items.length &&
+    group.items.every((item, j) => {
+      const original = allGroups[i].items[j];
+      return item.href === original.href && item.label === original.label;
+    }));
+  return !groups || seeded ? defaultGroups : groups;
+}
+
+const footerGroups = (name: string): NavGroup[] => [
+  { label: "Newspaper", items: [issueLinks.current, issueLinks.archive, { label: "Latest News", href: "/articles" }] },
+  { label: "About Us", items: [
+    { label: name, href: "/about" }, { label: "Our Achievements", href: "/achievements" },
+    { label: "Our Team", href: "/team" }, { label: "Directory", href: "/directory" },
+  ] },
+  { label: "Get in Touch", items: [submitNews, advertise, contact, correction, submissionStatus, { label: "Staff Login", href: "/login" }] },
+];
+
+export const defaultFooter = ({ name, description }: Pick<typeof site, "name" | "description">) => ({
+  description, groups: footerGroups(name),
+});
+
+export function footerDescription(brand: Pick<typeof site, "description">, footer?: { description: string }) {
+  const description = footer?.description;
+  // The original seeded introduction is publication copy.
+  return !description || description === site.description ||
+    description === "जैन, अग्रवाल एवं वैश्य समाज और जनकपुरी की खबरों का मासिक समाचार पत्र"
+    ? brand.description : description;
+}

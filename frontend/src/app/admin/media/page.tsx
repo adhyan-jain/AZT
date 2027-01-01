@@ -74,8 +74,8 @@ function UploadMany({ onDone }: { onDone: () => void }) {
   return <div className="space-y-2">
     <input ref={picker} type="file" multiple hidden accept={Object.values(formats).map((row) => row.accept).join(",")}
       onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (files.length) void upload(files); }} />
-    <Button busy={!!current} onClick={() => picker.current?.click()}><Upload aria-hidden className="size-5" />फोटो या फ़ाइल अपलोड करें</Button>
-    {current && <p className="flex flex-wrap items-center gap-3 break-all">{current.name}<progress aria-label="अपलोड की प्रगति" value={current.percent} max={100} /></p>}
+    <Button busy={!!current} onClick={() => picker.current?.click()}><Upload aria-hidden className="size-5" />Upload photo or file</Button>
+    {current && <p className="flex flex-wrap items-center gap-3 break-all">{current.name}<progress aria-label="Upload progress" value={current.percent} max={100} /></p>}
     <ul aria-live="polite" className="space-y-1 break-all">{results.map((row, i) => <li key={i} className={row.failed ? "text-newspaper-red" : "text-success-ink"}>{row.text}</li>)}</ul>
   </div>;
 }
@@ -85,16 +85,16 @@ function UsageList({ asset }: { asset: Asset }) {
   if (error) return <ErrorState message={errorMessage(error, "इस्तेमाल की सूची नहीं खुली।")} onRetry={reload} />;
   if (!data) return <LoadingState />;
   const rows = [
-    ...data.stories.map((row) => `खबर: ${row.title}`),
-    ...(data.hiddenStoryCount ? [`ऐसी खबरें जो आप नहीं खोल सकते: ${data.hiddenStoryCount}`] : []),
-    ...data.revisions.map((row) => `${row.pageSlug ? "पेज" : "वेबसाइट"}: ${row.pageSlug ?? documents[row.documentKey as keyof typeof documents] ?? row.documentKey}, बदलाव ${row.version}`),
-    ...data.galleries.map((row) => `गैलरी: ${row.title}`),
-    ...data.videos.map((row) => `वीडियो: ${row.title}`),
-    ...data.timeline.map((row) => `उपलब्धि: ${row.title}`),
-    ...data.team.map((row) => `टीम: ${row.name}`),
+    ...data.stories.map((row) => `Story: ${row.title}`),
+    ...(data.hiddenStoryCount ? [` Stories you cannot open: ${data.hiddenStoryCount}`] : []),
+    ...data.revisions.map((row) => `${row.pageSlug ? "Page" : "Website"}: ${row.pageSlug ?? documents[row.documentKey as keyof typeof documents] ?? row.documentKey}, revision ${row.version}`),
+    ...data.galleries.map((row) => `Gallery: ${row.title}`),
+    ...data.videos.map((row) => `Video: ${row.title}`),
+    ...data.timeline.map((row) => `Achievement: ${row.title}`),
+    ...data.team.map((row) => `Team: ${row.name}`),
   ];
   return rows.length ? <ul className="list-disc space-y-1 pl-5">{rows.map((row, i) => <li key={i}>{row}</li>)}</ul>
-    : <EmptyState title="यह अभी कहीं नहीं लगी है" />;
+    : <EmptyState title="File unused" />;
 }
 
 function Editor({ initial, upload, onSaved, dirty, setDirty }: { initial: Asset; upload: boolean; onSaved: () => void; dirty: boolean; setDirty: (dirty: boolean) => void }) {
@@ -147,51 +147,51 @@ function Editor({ initial, upload, onSaved, dirty, setDirty }: { initial: Asset;
   return <div className="space-y-4">
     {!asset.revokedAt ? <>
       {asset.kind === "IMAGE" ? <Picture picture={{ ...asset, url: `${asset.url}?v=${asset.version}`, focalX, focalY }} cover />
-        : <a href={asset.url} className="inline-flex min-h-11 items-center underline" target="_blank" rel="noreferrer">फ़ाइल खोलें</a>}
+        : <a href={asset.url} className="inline-flex min-h-11 items-center underline" target="_blank" rel="noreferrer">Open file</a>}
       <form onSubmit={edit} onChange={() => setDirty(true)}>
         <fieldset disabled={busy} className="space-y-3">
-          <Line label="कैप्शन" name="caption" defaultValue={asset.caption} error={errors.caption} />
-          {asset.kind === "IMAGE" && <Field label="फोटो में क्या दिख रहा है" help="जो लोग फोटो नहीं देख सकते, उन्हें यह पढ़कर सुनाया जाता है।" error={errors.alt}>
+          <Line label="Caption" name="caption" defaultValue={asset.caption} error={errors.caption} />
+          {asset.kind === "IMAGE" && <Field label="Image description" help="जो लोग फोटो नहीं देख सकते, उन्हें यह पढ़कर सुनाया जाता है।" error={errors.alt}>
             {(p) => <Input {...p} name="alt" defaultValue={asset.alt} />}</Field>}
-          <Line label="फोटो या वीडियो किसका है" name="credit" defaultValue={asset.credit} error={errors.credit} />
+          <Line label="Media credit" name="credit" defaultValue={asset.credit} error={errors.credit} />
           <details open={problems || undefined}>
-            <summary className="min-h-11 cursor-pointer py-2 font-bold">और विकल्प</summary>
+            <summary className="min-h-11 cursor-pointer py-2 font-bold">More options</summary>
             <div className="space-y-3">
               {asset.kind === "IMAGE" && <>
-                <Focus label="फोटो कटे तो यह हिस्सा दिखे: बाएँ से दाएँ" value={focalX} onChange={setX} />
-                <Focus label="ऊपर से नीचे" value={focalY} onChange={setY} />
+                <Focus label="Crop focus from left to right" value={focalX} onChange={setX} />
+                <Focus label="Crop focus from top to bottom" value={focalY} onChange={setY} />
               </>}
-              <Paragraph label="इस्तेमाल की अनुमति (किससे, किस शर्त पर)" name="rights" defaultValue={asset.rights} error={errors.rights} />
-              <Line label="अनुमति कब तक है (भारतीय समय)" type="datetime-local" name="expiry" defaultValue={localInput(asset.rightsExpiresAt)} error={errors.rightsExpiresAt} />
+              <Paragraph label="Usage rights and terms" name="rights" defaultValue={asset.rights} error={errors.rights} />
+              <Line label="Usage rights expire (India time)" type="datetime-local" name="expiry" defaultValue={localInput(asset.rightsExpiresAt)} error={errors.rightsExpiresAt} />
               {options?.tags.length ? <fieldset>
-                <legend className="text-ui font-bold">टैग</legend>
+                <legend className="text-ui font-bold">Tags</legend>
                 <div className="flex flex-wrap gap-x-5">{options.tags.map((tag) => <label key={tag.id} className="flex min-h-11 items-center gap-2">
                   <input type="checkbox" name="tags" value={tag.id} defaultChecked={initial.tags?.some((row) => row.id === tag.id)} className="size-5 accent-newspaper-red" />{tag.name}</label>)}</div>
                 {errors.tagIds && <p role="alert" className="text-newspaper-red">{errors.tagIds}</p>}
               </fieldset> : null}
             </div>
           </details>
-          <Button type="submit" disabled={!dirty || busy}>सहेजें</Button>
+          <Button type="submit" disabled={!dirty || busy}>Save</Button>
         </fieldset>
       </form>
     </> : <Notice tone="info">यह फ़ाइल हटाई जा चुकी है।</Notice>}
-    {progress !== undefined && <progress aria-label="अपलोड की प्रगति" value={progress} max={100} />}
+    {progress !== undefined && <progress aria-label="Upload progress" value={progress} max={100} />}
     {warning && <Notice tone="error">{warning}</Notice>}
     {notice && <Notice tone="success">{notice}</Notice>}
     <details className="border-t border-border pt-2">
-      <summary className="min-h-11 cursor-pointer py-2 font-bold">यह कहाँ लगी है</summary>
+      <summary className="min-h-11 cursor-pointer py-2 font-bold">Where this file is used</summary>
       <UsageList asset={asset} />
     </details>
     {!asset.revokedAt && <details className="border-t border-border pt-2">
-      <summary className="min-h-11 cursor-pointer py-2 font-bold">बदलें, छिपाएँ या हटाएँ</summary>
+      <summary className="min-h-11 cursor-pointer py-2 font-bold">Replace, hide or remove</summary>
       <div className="space-y-3">
-        {upload && <Field label="इसकी जगह नई फ़ाइल लगाएँ" help="जहाँ-जहाँ यह लगी है, वहाँ नई फ़ाइल दिखेगी।">{(p) => <Input {...p} type="file" accept={formats[asset.kind].accept} disabled={busy}
+        {upload && <Field label="Choose replacement file" help="जहाँ-जहाँ यह लगी है, वहाँ नई फ़ाइल दिखेगी।">{(p) => <Input {...p} type="file" accept={formats[asset.kind].accept} disabled={busy}
           onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void run("replace", undefined, file); }} />}</Field>}
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" disabled={busy} onClick={() => void run(asset.archivedAt ? "restore" : "archive")}>{asset.archivedAt ? "फिर से दिखाएँ" : "छिपाएँ"}</Button>
+          <Button variant="secondary" disabled={busy} onClick={() => void run(asset.archivedAt ? "restore" : "archive")}>{asset.archivedAt ? "Restore" : "Hide"}</Button>
           <Button variant="danger" disabled={busy} onClick={() => {
             if (window.confirm("यह फ़ाइल वेबसाइट की हर जगह से हट जाएगी और वापस नहीं आएगी। हटाएँ?")) void run("revoke");
-          }}>हमेशा के लिए हटाएँ</Button>
+          }}>Remove permanently</Button>
         </div>
       </div>
     </details>}
@@ -203,9 +203,9 @@ function Focus({ label, value, onChange }: { label: string; value: number; onCha
 }
 
 const states = [
-  { value: "all", label: "सभी फ़ाइलें" },
-  { value: "active", label: "सभी चालू फ़ाइलें" }, { value: "archived", label: "छिपाई हुई" },
-  { value: "expired", label: "जिनकी अनुमति खत्म हुई" }, { value: "revoked", label: "हटाई हुई" },
+  { value: "all", label: "All files" },
+  { value: "active", label: "Active files" }, { value: "archived", label: "Hidden" },
+  { value: "expired", label: "Rights expired" }, { value: "revoked", label: "Removed" },
 ];
 
 export default function MediaDeskPage() {
@@ -228,24 +228,24 @@ function MediaDesk({ name }: { name: string }) {
     setPage(1);
   }
   return <>
-    <PageHeader title="Photos and Files" text="यहाँ की फोटो और वीडियो पेज, गैलरी और टीम में चुने जा सकते हैं।" />
+    <PageHeader title="Photos and files" text="यहाँ की फोटो और वीडियो पेज, गैलरी और टीम में चुने जा सकते हैं।" />
     <div className="space-y-4">
       {upload && <UploadMany onDone={reload} />}
       <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
-        <SearchBox label="नाम या कैप्शन से खोजें" initial={filters.q} onSearch={(q) => filter({ q })} />
-        <Choice label="किस तरह की" value={filters.kind} onChange={(e) => filter({ kind: e.target.value })}
-          options={[{ value: "", label: "सभी" }, ...Object.entries(mediaKinds).map(([value, label]) => ({ value, label }))]} />
-        <Choice label="कौन सी" value={filters.state} onChange={(e) => filter({ state: e.target.value })} options={states} />
+        <SearchBox label="Search by name or caption" initial={filters.q} onSearch={(q) => filter({ q })} />
+        <Choice label="File type" value={filters.kind} onChange={(e) => filter({ kind: e.target.value })}
+          options={[{ value: "", label: "All" }, ...Object.entries(mediaKinds).map(([value, label]) => ({ value, label }))]} />
+        <Choice label="Status" value={filters.state} onChange={(e) => filter({ state: e.target.value })} options={states} />
       </div>
       {errorStatus(error) === 403 ? <NoAccess /> : error ? <ErrorState message={errorMessage(error, "फ़ाइलें नहीं खुलीं।")} onRetry={reload} />
-        : !data ? <LoadingState /> : data.data.length ? <AssetGrid assets={data.data} onPick={setSelected} /> : <EmptyState title="यहाँ कोई फ़ाइल नहीं है" />}
+        : !data ? <LoadingState /> : data.data.length ? <AssetGrid assets={data.data} onPick={setSelected} /> : <EmptyState title="No files found" />}
       {(page > 1 || (data && page * 30 < data.total)) && <div className="flex gap-2">
-        <Button variant="secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>पिछला पेज</Button>
-        <Button variant="secondary" disabled={!data || page * 30 >= data.total} onClick={() => setPage(page + 1)}>अगला पेज</Button>
+        <Button variant="secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous page</Button>
+        <Button variant="secondary" disabled={!data || page * 30 >= data.total} onClick={() => setPage(page + 1)}>Next page</Button>
       </div>}
     </div>
     <Dialog open={!!selected} onOpenChange={(open) => {
-      if (open || (dirty && !window.confirm("बदलाव सहेजे बिना बंद करें?"))) return;
+      if (open || (dirty && !window.confirm("बदलाव save किए बिना बंद करना चाहते हैं?"))) return;
       setDirty(false);
       setSelected(undefined);
     }}>

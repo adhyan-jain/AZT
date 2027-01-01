@@ -58,7 +58,7 @@ function CircleRow({ circle, id, index, length, expanded, errors, toggle, change
     {!!problem && !hidden && ids.length > 0 && errorStatus(problem) !== 403 && <Button variant="text" onClick={() => {
       if (error) reload();
       if (image.error) image.reload();
-    }}>Retry</Button>}
+    }}>Try again</Button>}
     {expanded && <div id={`${id}-body`} className="space-y-4 border-t border-border p-4">
       <Line label="Circle name" value={label} required maxLength={40} onChange={(event) => change({ label: event.target.value })} error={errors[`${field}.label`]} />
       <StoryPicker ids={storyIds} onChange={(next) => change({ storyIds: next })} circle={{ stories: data, failed: !!error }}
@@ -66,7 +66,7 @@ function CircleRow({ circle, id, index, length, expanded, errors, toggle, change
       <AssetPicker label="Cover image" value={cover} onChange={(next) => change({ cover: next })} error={errors[`${field}.cover`]} english />
       <p className="text-meta text-muted">Cover image खाली छोड़ने पर चुनी हुई खबरों में से पहली उपलब्ध फोटो दिखेगी।</p>
       <Button variant="danger" onClick={() => {
-        if (window.confirm(`“${title}” Circle हटाएँ?`)) remove();
+        if (window.confirm(`क्या आप “${title}” Story circle हटाना चाहते हैं?`)) remove();
       }}>Delete circle</Button>
     </div>}
   </li>;

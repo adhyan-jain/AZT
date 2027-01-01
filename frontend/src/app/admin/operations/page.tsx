@@ -13,18 +13,18 @@ import { api, errorMessage } from "@/lib/api";
 import { focusFirstInvalid } from "@/lib/use-unsaved";
 
 const base = `${adminApi}/operations`;
-const jobStates: Record<string, string> = { QUEUED: "कतार में", RUNNING: "चल रहा है", SUCCEEDED: "पूरा", DEAD: "रुका", CANCELLED: "रद्द" };
+const jobStates: Record<string, string> = { QUEUED: "Queued", RUNNING: "Running", SUCCEEDED: "Complete", DEAD: "Stopped", CANCELLED: "Cancelled" };
 const jobTones: Record<string, Status> = { QUEUED: "scheduled", RUNNING: "processing", SUCCEEDED: "published", DEAD: "importFailed", CANCELLED: "withdrawn" };
 const jobKinds: Record<string, string> = {
-  "edition.prepare": "अंक की PDF तैयार करें", "import.page": "पन्ना पढ़ें", "import.assemble": "पढ़े पन्ने जोड़ें",
-  "article.release": "खबर प्रकाशित करें", "site.activate": "वेबसाइट पर लगाएँ", "site.links": "लिंक जाँचें",
-  "privacy.retention": "पुरानी निजी जानकारी हटाएँ",
-  "submission.erase-files": "पाठक की फ़ाइल हटाएँ",
-  "operations.cache.prune": "अस्थायी फ़ाइलें साफ़ करें", "operations.media.purge": "पुरानी मीडिया फ़ाइल मिटाएँ", "analytics.retention": "पुराने आँकड़े हटाएँ",
+  "edition.prepare": "Prepare issue PDF", "import.page": "Read page", "import.assemble": "Join page text",
+  "article.release": "Publish story", "site.activate": "Publish website changes", "site.links": "Check links",
+  "privacy.retention": "Remove old private details",
+  "submission.erase-files": "Remove reader files",
+  "operations.cache.prune": "Clear temporary files", "operations.media.purge": "Delete old media", "analytics.retention": "Delete old statistics",
 };
 const tabs = [
   { value: "jobs", label: "Jobs" }, { value: "status", label: "Status" },
-  { value: "orphans", label: "Unused Files" }, { value: "settings", label: "Settings" },
+  { value: "orphans", label: "Unused files" }, { value: "settings", label: "Settings" },
 ] as const;
 type Tab = (typeof tabs)[number]["value"];
 type Settings = { version: number; issueDay: number; ocrWorkers: number; cacheDays: number; cachePruneLimit: number; dailyExtractionJobs: number;
@@ -38,16 +38,16 @@ type Overall = { config: Settings; checkedAt: number; usedToday: number; feature
   storage: { prefix: string; bytes: number; unknown: number }[] };
 type Ask = { title: string; text: string; value: string; path: string; success: string };
 type Flag = keyof Pick<Settings, "publicAnalytics" | "cmsNotifications">;
-const flagNames: Record<Flag, string> = { publicAnalytics: "पाठक आँकड़े", cmsNotifications: "संपादन की सूचनाएँ" };
+const flagNames: Record<Flag, string> = { publicAnalytics: "Reader statistics", cmsNotifications: "Editor notifications" };
 
 function bytes(value: number) {
-  return new Intl.NumberFormat("hi-IN", { maximumFractionDigits: 1 }).format(value / 1048576) + " एमबी";
+  return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 }).format(value / 1048576) + " MB";
 }
 function age(seconds: number) {
-  if (seconds < 60) return `${numberText(seconds)} सेकंड`;
-  if (seconds < 3600) return `${numberText(Math.floor(seconds / 60))} मिनट`;
-  if (seconds < 86400) return `${numberText(Math.floor(seconds / 3600))} घंटे`;
-  return `${numberText(Math.floor(seconds / 86400))} दिन`;
+  if (seconds < 60) return `${numberText(seconds)} s`;
+  if (seconds < 3600) return `${numberText(Math.floor(seconds / 60))} min`;
+  if (seconds < 86400) return `${numberText(Math.floor(seconds / 3600))} hr`;
+  return `${numberText(Math.floor(seconds / 86400))} days`;
 }
 function TypedConfirm({ ask, close, onDone }: { ask: Ask; close: () => void; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -71,12 +71,12 @@ function TypedConfirm({ ask, close, onDone }: { ask: Ask; close: () => void; onD
     <DialogContent title={ask.title} description={ask.text} closeDisabled={busy}>
       <form className="space-y-3" onSubmit={(event) => void submit(event)}>
         <p className="wrap-anywhere font-bold">{ask.value}</p>
-        <Line label="ऊपर लिखा नाम या नंबर भरें" name="confirmation" required maxLength={120} value={value}
+        <Line label="Confirmation name or ID" name="confirmation" required maxLength={120} value={value}
           onChange={(event) => setValue(event.target.value)} error={error || undefined} />
         {error && <p className="sr-only" role="alert">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
-          <DialogClose asChild><Button variant="secondary" disabled={busy}>रहने दें</Button></DialogClose>
-          <Button type="submit" busy={busy} disabled={value !== ask.value}>पुष्टि करें</Button>
+          <DialogClose asChild><Button variant="secondary" disabled={busy}>Cancel</Button></DialogClose>
+          <Button type="submit" busy={busy} disabled={value !== ask.value}>Confirm</Button>
         </div>
       </form>
     </DialogContent>
@@ -92,7 +92,7 @@ function Jobs({ initial }: { initial: string }) {
   if (pages.length) query.set("before", String(pages.at(-1)));
   const request = useDesk<{ data: Job[]; before: number | null; counts: { status: string; count: number }[] }>(`${base}/jobs?${query}`, true);
   function confirm(job: Job, action: "retry" | "cancel") {
-    setAsk({ title: action === "retry" ? "काम फिर चलाएँ?" : "काम रद्द करें?", text: "पुष्टि के लिए काम का नंबर लिखें।",
+    setAsk({ title: action === "retry" ? "Retry job" : "Cancel job", text: "पुष्टि के लिए काम का नंबर लिखें।",
       value: String(job.id), path: `${base}/jobs/${job.id}/${action}`, success: action === "retry" ? "काम फिर कतार में है।" : "काम रद्द हो गया।" });
     setStatus("");
   }
@@ -104,28 +104,28 @@ function Jobs({ initial }: { initial: string }) {
       setPages([]);
     }}>
       <Toolbar className="items-end">
-        <Choice name="state" label="काम की स्थिति" defaultValue={filter.state} options={[{ value: "", label: "सभी" },
+        <Choice name="state" label="Job status" defaultValue={filter.state} options={[{ value: "", label: "All" },
           ...Object.entries(jobStates).map(([value, label]) => ({ value, label }))]} />
-        <Button type="submit">दिखाएँ</Button>
-        <Button variant="secondary" onClick={request.reload}>ताज़ा करें</Button>
+        <Button type="submit">Show jobs</Button>
+        <Button variant="secondary" onClick={request.reload}>Refresh</Button>
       </Toolbar>
-      <details><summary className="cursor-pointer py-2.5">और फ़िल्टर</summary>
-        <Choice label="काम का प्रकार" name="kind" options={[{ value: "", label: "सभी" },
+      <details><summary className="cursor-pointer py-2.5">More options</summary>
+        <Choice label="Job type" name="kind" options={[{ value: "", label: "All" },
           ...Object.entries(jobKinds).map(([value, label]) => ({ value, label }))]} />
       </details>
     </form>
     {status && <Notice tone="success">{status}</Notice>}
     <State request={request}>{({ data, before, counts }) => <>
       {counts.length > 0 && <p className="mb-3">{counts.map((row) => `${jobStates[row.status]} ${numberText(row.count)}`).join(", ")}</p>}
-      <DataTable caption="काम की कतार" rows={data} rowKey={(row) => row.id} empty={{ title: "कोई काम नहीं मिला" }} columns={[
-        { label: "काम", cell: (row) => <>{jobKinds[row.type] ?? "सिस्टम का काम"} <span className="text-muted">#{row.id}</span></> },
-        { label: "स्थिति", cell: (row) => <StatusChip status={jobTones[row.status]}>{jobStates[row.status]}</StatusChip> },
-        { label: "कब", cell: (row) => `${age(row.ageSeconds)} पहले` },
-        { label: "कोशिशें", cell: (row) => `${row.maxAttempts} में से ${row.attempts}` },
-        ...(data.some(({ lastError }) => lastError) ? [{ label: "आखिरी दिक्कत", cell: (row: Job) => row.lastError || "—" }] : []),
-        ...(data.some(({ status: state }) => state === "DEAD") ? [{ label: "क्या करें", plain: true, cell: (row: Job) => row.status === "DEAD" && <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => confirm(row, "retry")}>फिर चलाएँ</Button>
-          <Button variant="secondary" onClick={() => confirm(row, "cancel")}>रद्द करें</Button>
+      <DataTable caption="Job queue" rows={data} rowKey={(row) => row.id} empty={{ title: "No matching jobs" }} columns={[
+        { label: "Action", cell: (row) => <>{jobKinds[row.type] ?? "System job"} <span className="text-muted">#{row.id}</span></> },
+        { label: "Status", cell: (row) => <StatusChip status={jobTones[row.status]}>{jobStates[row.status]}</StatusChip> },
+        { label: "Age", cell: (row) => `${age(row.ageSeconds)} ago` },
+        { label: "Attempts", cell: (row) => `${row.attempts} of ${row.maxAttempts}` },
+        ...(data.some(({ lastError }) => lastError) ? [{ label: "Last problem", cell: (row: Job) => row.lastError || "—" }] : []),
+        ...(data.some(({ status: state }) => state === "DEAD") ? [{ label: "Actions", plain: true, cell: (row: Job) => row.status === "DEAD" && <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => confirm(row, "retry")}>Retry job</Button>
+          <Button variant="secondary" onClick={() => confirm(row, "cancel")}>Cancel</Button>
         </div> }] : []),
       ]} />
       <Pager previous={pages.length ? () => setPages(pages.slice(0, -1)) : undefined} next={before ? () => setPages([...pages, before]) : undefined} />
@@ -143,18 +143,18 @@ function Orphans() {
   return <>
     <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
       <p>सात दिन से पुरानी फ़ाइलें जो कहीं इस्तेमाल नहीं हो रहीं।</p>
-      <Button variant="secondary" onClick={request.reload}>ताज़ा करें</Button>
+      <Button variant="secondary" onClick={request.reload}>Refresh</Button>
     </div>
     {status && <Notice tone="success">{status}</Notice>}
     <State request={request}>{({ data, after }) => <>
-      <DataTable caption="बिना इस्तेमाल की फ़ाइलें" rows={data} rowKey={(row) => row.name} empty={after ? { title: "इस पेज पर ऐसी कोई फ़ाइल नहीं है", text: "अगला पेज भी देखें।" } : { title: "ऐसी कोई फ़ाइल नहीं मिली" }} columns={[
-        { label: "फ़ाइल का नाम", cell: (row) => <span className="wrap-anywhere">{row.name}</span> },
-        { label: "जोड़ने की तारीख", cell: (row) => dateText(row.createdAt) },
-        { label: "काम", plain: true, cell: (row) => <Button variant="secondary" onClick={() => {
+      <DataTable caption="Unused files" rows={data} rowKey={(row) => row.name} empty={after ? { title: "No unused files on this page", text: "अगला पेज भी देखें।" } : { title: "No unused files found" }} columns={[
+        { label: "File name", cell: (row) => <span className="wrap-anywhere">{row.name}</span> },
+        { label: "Date added", cell: (row) => dateText(row.createdAt) },
+        { label: "Action", plain: true, cell: (row) => <Button variant="secondary" onClick={() => {
           setStatus("");
-          setAsk({ title: "फ़ाइल हमेशा के लिए मिटाएँ?", text: "पुष्टि के लिए पूरा नाम लिखें। हटाने से पहले फ़ाइल की फिर जाँच होगी।",
+          setAsk({ title: "Delete file permanently", text: "पुष्टि के लिए पूरा नाम लिखें। हटाने से पहले फ़ाइल की फिर जाँच होगी।",
             value: row.name, path: `${base}/orphans/${encodeURIComponent(row.name)}/purge`, success: "फ़ाइल हटाने का काम कतार में है।" });
-        }}>मिटाएँ</Button> },
+        }}>Delete</Button> },
       ]} />
       <Pager previous={pages.length ? () => setPages(pages.slice(0, -1)) : undefined} next={after ? () => setPages([...pages, after]) : undefined} />
     </>}</State>
@@ -177,49 +177,49 @@ function SystemStatus({ data, reload }: { data: Overall; reload: () => void }) {
     }
   }
   return <div className="space-y-4">
-    <Button variant="secondary" onClick={reload}>ताज़ा करें</Button>
+    <Button variant="secondary" onClick={reload}>Refresh</Button>
     <div className="grid gap-4 xl:grid-cols-2">
-      <Panel title="System Health">
+      <Panel title="System health">
         {data.health.staleJobs > 0 && <Notice tone="warning">समय सीमा बीतने पर भी {numberText(data.health.staleJobs)} काम चल रहे हैं।</Notice>}
         {data.health.overduePublications > 0 && <Notice tone="warning">{numberText(data.health.overduePublications)} प्रकाशन तय समय से पीछे हैं।</Notice>}
         {data.health.missedPublications > 0 && <Notice tone="warning">{numberText(data.health.missedPublications)} प्रकाशन छूट गए। तय समय और कतार जाँचें।</Notice>}
         {data.workers.length ? <ul className="space-y-2">{data.workers.map((row) => <li key={row.kind} className="flex flex-wrap items-center justify-between gap-2">
-          <span>{row.kind === "extraction" ? "पन्ने पढ़ने वाला" : "वेबसाइट के काम"}<span className="block text-meta text-muted">आखिरी बार {timeText(row.heartbeatAt)}</span></span>
-          {data.checkedAt - +new Date(row.heartbeatAt) < 300_000 ? <StatusChip status="published">चल रहा है</StatusChip> : <StatusChip status="importFailed">रुका हुआ</StatusChip>}
-        </li>)}</ul> : <EmptyState title="अभी कोई स्थिति दर्ज नहीं है" />}
+          <span>{row.kind === "extraction" ? "Page reader" : "Website jobs"}<span className="block text-meta text-muted">Last seen {timeText(row.heartbeatAt)}</span></span>
+          {data.checkedAt - +new Date(row.heartbeatAt) < 300_000 ? <StatusChip status="published">Running</StatusChip> : <StatusChip status="importFailed">Stopped</StatusChip>}
+        </li>)}</ul> : <EmptyState title="No status recorded" />}
       </Panel>
-      <Panel title="Publication and Queue">
+      <Panel title="Publication and queue">
         <dl className="space-y-2">
-          <div><dt className="font-bold">इस महीने का अंक</dt><dd>{data.health.issueDueSince
+          <div><dt className="font-bold">This month’s issue</dt><dd>{data.health.issueDueSince
             ? `${dateText(data.health.issueDueSince)} से प्रकाशन बाकी है।` : "प्रकाशित है।"}</dd></div>
-          <div><dt className="font-bold">तय समय पर खबरें नहीं छपीं</dt><dd>{numberText(data.health.overdueStories)}</dd></div>
-          <div><dt className="font-bold">चल रहे कामों की समय सीमा बीती</dt><dd>{numberText(data.health.staleJobs)}</dd></div>
-          <div><dt className="font-bold">कतार में दो मिनट से ज़्यादा इंतज़ार</dt><dd>{numberText(data.health.waitingJobs)}</dd></div>
+          <div><dt className="font-bold">Missed story publications</dt><dd>{numberText(data.health.overdueStories)}</dd></div>
+          <div><dt className="font-bold">Jobs past their time limit</dt><dd>{numberText(data.health.staleJobs)}</dd></div>
+          <div><dt className="font-bold">Jobs waiting over two minutes</dt><dd>{numberText(data.health.waitingJobs)}</dd></div>
         </dl>
       </Panel>
-      <Panel title="File Storage">
+      <Panel title="File storage">
         <dl className="space-y-2">{data.storage.map(({ prefix, bytes: size, unknown }) => <div key={prefix} className="flex flex-wrap justify-between gap-2">
-          <dt>{({ "editions/": "अंक", "submissions/": "पाठक संदेश", "events/": "कार्यक्रम", "media/": "फ़ोटो और फ़ाइलें" })[prefix]}</dt><dd>{bytes(size)}
-            {unknown > 0 && ` (${numberText(unknown)} फ़ाइलें गिनी नहीं गईं)`}</dd>
+          <dt>{({ "editions/": "Issue", "submissions/": "Reader messages", "events/": "Event", "media/": "Photos and files" })[prefix]}</dt><dd>{bytes(size)}
+            {unknown > 0 && ` (${numberText(unknown)} files with unknown sizes)`}</dd>
         </div>)}</dl>
       </Panel>
-      <Panel title="Temporary Page Files">
+      <Panel title="Temporary page files">
         <p>{cache?.cacheAt && cache.cacheBytes !== null && cache.cacheEntries !== null
-          ? `${numberText(cache.cacheEntries)} फ़ाइलें, ${bytes(cache.cacheBytes)}` : "आकार अभी पता नहीं है।"}</p>
+          ? `${numberText(cache.cacheEntries)} files, ${bytes(cache.cacheBytes)}` : "आकार अभी पता नहीं है।"}</p>
         <p>{data.config.cacheDays} दिन से पुरानी फ़ाइलें हटाने से जगह खाली होगी। खबरों पर कोई असर नहीं पड़ेगा।</p>
         <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => void queue(event)}>
-          <Line label="ज़्यादा से ज़्यादा कितनी" name="limit" type="number" required min={1} max={data.config.cachePruneLimit}
+          <Line label="Maximum files" name="limit" type="number" required min={1} max={data.config.cachePruneLimit}
             defaultValue={data.config.cachePruneLimit} error={prune.error} />
-          <Button type="submit" busy={prune.busy}>सफ़ाई शुरू करें</Button>
+          <Button type="submit" busy={prune.busy}>Clear temporary files</Button>
         </form>
         {prune.done && <Notice tone="success">सफ़ाई शुरू हो गई।</Notice>}
       </Panel>
-      <Panel title="Today's Usage">
-        <p>पढ़ने के लिए {numberText(data.usedToday)} पन्ने भेजे गए। एक दिन की सीमा {numberText(data.config.dailyExtractionJobs)} है।</p>
+      <Panel title="Today's usage">
+        <p>For reading {numberText(data.usedToday)} पन्ने भेजे गए। एक दिन की सीमा {numberText(data.config.dailyExtractionJobs)} है।</p>
       </Panel>
       <RetentionReport />
       <Panel title="Backups">
-        <p>{data.backup.state === "recorded" ? `आखिरी बैकअप ${timeText(data.backup.finishedAt)}, ${bytes(data.backup.bytes)}`
+        <p>{data.backup.state === "recorded" ? `Last backup ${timeText(data.backup.finishedAt)}, ${bytes(data.backup.bytes)}`
           : data.backup.state === "missing" ? "अभी तक कोई बैकअप नहीं लिया गया।" : "बैकअप की जानकारी नहीं खुली।"}</p>
       </Panel>
     </div>
@@ -228,13 +228,13 @@ function SystemStatus({ data, reload }: { data: Overall; reload: () => void }) {
 
 function RetentionReport() {
   const report = useDesk<{ submissions: number; entries: number; minors: number }>(`${base}/retention`);
-  return <Panel title="Data Retention">
+  return <Panel title="Data retention">
     <State request={report}>{({ submissions, entries, minors }) => <>
-      <p>अगली सफ़ाई में हटने वाली निजी जानकारी</p>
+      <p>Private details due for cleanup</p>
       <dl className="grid grid-cols-[1fr_auto] gap-x-3">
-        <dt>पाठक संदेश</dt><dd>{numberText(submissions)}</dd>
-        <dt>वयस्क पंजीकरण</dt><dd>{numberText(entries)}</dd>
-        <dt>बच्चों के पंजीकरण</dt><dd>{numberText(minors)}</dd>
+        <dt>Reader messages</dt><dd>{numberText(submissions)}</dd>
+        <dt>Adult registrations</dt><dd>{numberText(entries)}</dd>
+        <dt>Children’s registrations</dt><dd>{numberText(minors)}</dd>
       </dl>
     </>}</State>
   </Panel>;
@@ -267,32 +267,32 @@ function SettingsForm({ data, reload }: { data: Overall; reload: () => void }) {
   }
   return <form className="max-w-3xl space-y-4" onSubmit={(event) => void submit(event)}>
     {save.done && <Notice tone="success">सेटिंग सहेज दी गई।</Notice>}
-    {!!save.error && <Notice tone="error" action={<Button variant="secondary" onClick={reload}>सेटिंग फिर खोलें</Button>}>
+    {!!save.error && <Notice tone="error" action={<Button variant="secondary" onClick={reload}>Reload settings</Button>}>
       {errorMessage(save.error, "सेटिंग नहीं सहेजी गई।")}
     </Notice>}
-    <Panel title="Issues and Pages">
+    <Panel title="Issues and pages">
       <div className="grid gap-3 sm:grid-cols-2">
-        <Line label="हर महीने नया अंक किस तारीख को" name="issueDay" type="number" required min={1} max={28} defaultValue={config.issueDay} error={errors.issueDay} />
-        <Line label="एक दिन में ज़्यादा से ज़्यादा कितने पन्ने पढ़ें" name="dailyExtractionJobs" type="number" required min={1} max={10000}
+        <Line label="Monthly issue day" name="issueDay" type="number" required min={1} max={28} defaultValue={config.issueDay} error={errors.issueDay} />
+        <Line label="Maximum pages per day" name="dailyExtractionJobs" type="number" required min={1} max={10000}
           defaultValue={config.dailyExtractionJobs} error={errors.dailyExtractionJobs} />
       </div>
       <details open={advanced} onToggle={(event) => setAdvanced(event.currentTarget.open)} onInvalidCapture={() => setAdvanced(true)}>
-        <summary className="cursor-pointer py-2.5">तकनीकी सेटिंग</summary>
+        <summary className="cursor-pointer py-2.5">Advanced settings</summary>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Line label="एक साथ कितनी तस्वीरें पढ़ें" name="ocrWorkers" type="number" required min={1} max={8}
+          <Line label="Pages to read at once" name="ocrWorkers" type="number" required min={1} max={8}
             defaultValue={config.ocrWorkers} error={errors.ocrWorkers} />
-          <Line label="अस्थायी फ़ाइलें कितने दिन रखें" name="cacheDays" type="number" required min={1} max={365} defaultValue={config.cacheDays} error={errors.cacheDays} />
-          <Line label="एक सफ़ाई में कितनी फ़ाइलें हटाएँ" name="cachePruneLimit" type="number" required min={1} max={10000}
+          <Line label="Days to keep temporary files" name="cacheDays" type="number" required min={1} max={365} defaultValue={config.cacheDays} error={errors.cacheDays} />
+          <Line label="Maximum files per cleanup" name="cachePruneLimit" type="number" required min={1} max={10000}
             defaultValue={config.cachePruneLimit} error={errors.cachePruneLimit} />
         </div>
       </details>
     </Panel>
-    <Panel title="Features On or Off">
+    <Panel title="Feature settings">
       {data.featureFlags.map((key) => <Checkbox key={key} name={key} label={flagNames[key]} defaultChecked={config[key]} />)}
-      <Line label="पाठकों के आँकड़े कितने दिन रखें" name="analyticsDays" type="number" required min={1} max={365}
+      <Line label="Days to keep reader statistics" name="analyticsDays" type="number" required min={1} max={365}
         defaultValue={config.analyticsDays ?? 365} error={errors.analyticsDays} />
     </Panel>
-    <Button type="submit" busy={save.busy}>सेटिंग सहेजें</Button>
+    <Button type="submit" busy={save.busy}>Save settings</Button>
   </form>;
 }
 
@@ -300,7 +300,7 @@ export default function OperationsPage() {
   const search = useSearchParams();
   const [tab, setTab] = useState<Tab>("jobs");
   return <>
-    <PageHeader title="System Jobs" />
+    <PageHeader title="System jobs" />
     <Choices options={tabs} selected={tab} onChange={setTab} />
     {tab === "jobs" ? <Jobs initial={search.get("state") ?? ""} /> : tab === "orphans" ? <Orphans /> : <Overview tab={tab} />}
   </>;

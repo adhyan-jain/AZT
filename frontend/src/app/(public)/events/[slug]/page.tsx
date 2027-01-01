@@ -10,7 +10,8 @@ import { buttonClass } from "@/components/ui/button";
 import { errorStatus } from "@/lib/api";
 import { eventHref, eventKinds, localEventDate, showEventDate } from "@/lib/events";
 import { publicEvent } from "@/lib/events-api";
-import { canonicalUrl, jsonLdText, publicMetadata } from "@/lib/metadata";
+import { canonicalUrl, jsonLdText } from "@/lib/metadata";
+import { publicMetadata } from "@/lib/public-metadata";
 import { articleHtml } from "@/lib/sanitize";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ highlight?: string }> };

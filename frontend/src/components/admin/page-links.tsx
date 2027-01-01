@@ -51,20 +51,20 @@ export default function PageLinks({ articleId, links, save: write }: { articleId
 
   return (
     <fieldset className="flex flex-col gap-3">
-      <legend className="font-bold">छपे पन्ने</legend>
+      <legend className="font-bold">Printed pages</legend>
       {links.map((l, i) => (
         <p key={`${l.editionFileId}-${l.pageNumber}`} className="flex items-center gap-3">
-          पेज {l.pageNumber}
-          {l.archived ? <span>पुरानी फ़ाइल का पेज</span> : <Button variant="text" disabled={busy} aria-label={`पेज ${l.pageNumber} का जोड़ हटाएँ`} onClick={() => run(() => save(links.filter((_, n) => n !== i)))}>
-            हटाएँ
+          Page {l.pageNumber}
+          {l.archived ? <span>Archived page</span> : <Button variant="text" disabled={busy} aria-label={`Remove link to page ${l.pageNumber}`} onClick={() => run(() => save(links.filter((_, n) => n !== i)))}>
+            Remove
           </Button>}
         </p>
       ))}
       <div className="grid items-end gap-3 sm:grid-cols-[2fr_1fr_auto]">
-        <Field label="अंक">{(p) => <Select {...p} value={editionId} onValueChange={setEditionId} options={editions.map((e) => ({ value: String(e.id), label: e.title }))} />}</Field>
-        <Field label="पृष्ठ">{(p) => <Input {...p} inputMode="numeric" value={page} onChange={(e) => setPage(e.target.value)} />}</Field>
+        <Field label="Issue">{(p) => <Select {...p} value={editionId} onValueChange={setEditionId} options={editions.map((e) => ({ value: String(e.id), label: e.title }))} />}</Field>
+        <Field label="Page">{(p) => <Input {...p} inputMode="numeric" value={page} onChange={(e) => setPage(e.target.value)} />}</Field>
         <Button variant="secondary" busy={busy} onClick={add}>
-          पृष्ठ जोड़ें
+          Add page
         </Button>
       </div>
       {error && <Notice tone="error">{error}</Notice>}

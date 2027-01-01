@@ -76,7 +76,7 @@ export function DataTable<T>({
   if (state === "loading") return <LoadingState />;
   if (!rows.length) {
     return (
-      <EmptyState title={empty?.title ?? "यहाँ कुछ नहीं है"} text={empty?.text}>
+      <EmptyState title={empty?.title ?? "No items yet"} text={empty?.text}>
         {empty?.action}
       </EmptyState>
     );

@@ -20,10 +20,10 @@ const chips: Record<State, Status> = {
   SPAM: "importFailed", REJECTED: "importFailed", WITHDRAWN: "withdrawn",
 };
 
-export const staffName = (user: Assignee) => user.name ?? `सदस्य ${user.id}`;
+export const staffName = (user: Assignee) => user.name ?? `Member ${user.id}`;
 export const rowAssignee = (row: InboxRow) => row.assignedToId
   ? staffName({ id: row.assignedToId, name: row.assignedTo?.name ?? null })
-  : "सौंपना बाकी";
+  : "Unassigned";
 
 export function InboxState({ state }: { state: State }) {
   return <StatusChip status={chips[state]}>{states[state]}</StatusChip>;

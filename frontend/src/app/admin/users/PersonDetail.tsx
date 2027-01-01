@@ -23,9 +23,9 @@ type Props = {
 };
 
 const transitionLabels = {
-  ACTIVE: { label: "खाता बहाल करें", text: "दोबारा लॉगिन करने पर खाता खुल जाएगा।" },
-  SUSPENDED: { label: "खाता निलंबित करें", text: "इस खाते से हर जगह लॉगआउट हो जाएगा।" },
-  DEACTIVATED: { label: "खाता निष्क्रिय करें", text: "इस खाते से लॉगिन बंद हो जाएगा।" },
+  ACTIVE: { label: "Restore account", text: "दोबारा लॉगिन करने पर खाता खुल जाएगा।" },
+  SUSPENDED: { label: "Suspend account", text: "इस खाते से हर जगह लॉगआउट हो जाएगा।" },
+  DEACTIVATED: { label: "Deactivate account", text: "इस खाते से लॉगिन बंद हो जाएगा।" },
 };
 const transitions: Record<Status, (keyof typeof transitionLabels)[]> = {
   INVITED: ["DEACTIVATED"],
@@ -53,11 +53,11 @@ export default function PersonDetail({ person, catalog, self, manageRole, onReco
         <h2 id="person-details" className="break-words font-heading text-section">{member}</h2>
         <p className="break-all">{person.email}</p>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-          <dt>स्थिति</dt><dd>{statuses[person.status]}</dd>
-          <dt>मुख्य भूमिका</dt><dd>{baseRoles[person.role]}</dd>
-          <dt>खाता बना</dt><dd>{dateTime(person.createdAt)}</dd>
-          <dt>ईमेल की पुष्टि</dt><dd>{person.emailVerified ? "हो गई" : "बाकी है"}</dd>
-          <dt>दो-चरणीय सत्यापन</dt><dd>{person.mfaEnrolled ? "चालू" : "बंद"}</dd>
+          <dt>Status</dt><dd>{statuses[person.status]}</dd>
+          <dt>Main role</dt><dd>{baseRoles[person.role]}</dd>
+          <dt>Account created</dt><dd>{dateTime(person.createdAt)}</dd>
+          <dt>Email verification</dt><dd>{person.emailVerified ? "Verified" : "Pending"}</dd>
+          <dt>Two-step verification</dt><dd>{person.mfaEnrolled ? "Active" : "Inactive"}</dd>
         </dl>
         <p>{person.role === "ADMIN"
           ? "व्यवस्थापक को सभी अधिकार हैं। अतिरिक्त रोक इस भूमिका पर लागू नहीं होती।"
@@ -66,7 +66,7 @@ export default function PersonDetail({ person, catalog, self, manageRole, onReco
         <div className="flex flex-wrap gap-2">
           {manageRole && !self && (
             <Button variant="secondary" onClick={() => setEditingRole(true)}>
-              {person.role === "ADMIN" ? "व्यवस्थापक की भूमिका हटाएँ" : "व्यवस्थापक बनाएँ"}
+              {person.role === "ADMIN" ? "Remove admin role" : "Make admin"}
             </Button>
           )}
           {!self && transitions[person.status].map((status) => (
@@ -76,26 +76,26 @@ export default function PersonDetail({ person, catalog, self, manageRole, onReco
             }}>{transitionLabels[status].label}</Button>
           ))}
           {person.mfaEnrolled && (
-            <Button variant="danger" onClick={() => request("दो-चरणीय सत्यापन रीसेट करें",
+            <Button variant="danger" onClick={() => request("Reset two-step verification",
               "पुराने कोड और लॉगिन हटेंगे। अगले लॉगिन पर नया सेट-अप करना होगा।",
               (reason) => api.post(`${path}/reset-mfa`, { reason }), "दो-चरणीय सत्यापन रीसेट हो गया।")}>
-              दो-चरणीय सत्यापन रीसेट करें
+              Reset two-step verification
             </Button>
           )}
-          <Button variant="danger" onClick={() => request("हर जगह लॉगआउट करें",
+          <Button variant="danger" onClick={() => request("Sign out everywhere",
             "इस खाते से सभी उपकरणों पर दोबारा लॉगिन करना होगा।",
             (reason) => api.post(`${path}/revoke-sessions`, { reason }), "हर जगह लॉगआउट हो गया।")}>
-            हर जगह लॉगआउट करें
+            Sign out everywhere
           </Button>
         </div>
         {onRecovery && !self && person.status === "ACTIVE" && <details>
-          <summary className="flex min-h-11 cursor-pointer items-center">और विकल्प</summary>
-          <Button variant="secondary" onClick={onRecovery}>पासवर्ड बदलने का लिंक बनाएँ</Button>
+          <summary className="flex min-h-11 cursor-pointer items-center">More options</summary>
+          <Button variant="secondary" onClick={onRecovery}>Create password reset link</Button>
         </details>}
       </section>
 
       <section aria-labelledby="grants" className="space-y-3 border-t border-border-dark pt-5">
-        <h2 id="grants" className="font-heading text-section">Extra Permissions</h2>
+        <h2 id="grants" className="font-heading text-section">Extra permissions</h2>
         {!person.grants.length ? <p>अभी कोई अतिरिक्त भूमिका या रोक नहीं है।</p> : (
           <ul className="divide-y divide-border border-y border-border">
             {person.grants.map((grant) => {
@@ -106,22 +106,22 @@ export default function PersonDetail({ person, catalog, self, manageRole, onReco
                     {effects[grant.effect]}: {grant.roleKey ? roleLabel(catalog, grant.roleKey) : permissionLabel(catalog, grant.permission)}
                   </h3>
                   <p>{scopeLabel(grant)}</p>
-                  {grant.expiresAt && <p>अंतिम समय {dateTime(grant.expiresAt)}</p>}
+                  {grant.expiresAt && <p>Expires {dateTime(grant.expiresAt)}</p>}
                   {grant.reason && <p className="break-words">{grant.reason}</p>}
                   {role && <Rights role={role} catalog={catalog} />}
                   <Button variant="danger"
-                    aria-label={grant.effect === "DENY" ? "यह रोक हटाएँ" : "यह अनुमति हटाएँ"}
-                    onClick={() => request(grant.effect === "DENY" ? "रोक हटाएँ" : "अनुमति हटाएँ",
+                    aria-label={grant.effect === "DENY" ? "Remove block" : "Remove permission"}
+                    onClick={() => request(grant.effect === "DENY" ? "Remove block" : "Remove permission",
                       "चुने गए दायरे में यह बदलाव तुरंत लागू होगा।",
                       (reason) => api.delete(`/api/users/grants/${grant.id}`, { reason }), "बदलाव हटा दिया गया।")}>
-                    हटाएँ
+                    Remove
                   </Button>
                 </li>
               );
             })}
           </ul>
         )}
-        <h3 className="font-heading text-headline-list">Add a Role or Block</h3>
+        <h3 className="font-heading text-headline-list">Add a role or block</h3>
         {catalog.roles.length ? (
           <AccessForm mode="grant" catalog={catalog} onSubmit={async (input) => {
             await api.post(`${path}/grants`, input);
@@ -133,7 +133,7 @@ export default function PersonDetail({ person, catalog, self, manageRole, onReco
       <TransferWork key={person.id} path={path} status={person.status} onSaved={onSaved} />
       <AccessHistory path={path} version={version} catalog={catalog} />
       <Dialog open={editingRole} onOpenChange={(open) => { if (!roleBusy) setEditingRole(open); }}>
-        <DialogContent closeDisabled={roleBusy} title={person.role === "ADMIN" ? "व्यवस्थापक की भूमिका हटाएँ" : "व्यवस्थापक बनाएँ"}
+        <DialogContent closeDisabled={roleBusy} title={person.role === "ADMIN" ? "Remove admin role" : "Make admin"}
           description={person.role === "ADMIN" ? "इस खाते की मुख्य भूमिका पाठक हो जाएगी।" : "इस खाते को सभी अधिकार मिलेंगे।"}>
           <ChangeRole person={person} onBusyChange={setRoleBusy} onDone={() => { setEditingRole(false); void onSaved("मुख्य भूमिका बदल गई।"); }} />
         </DialogContent>
@@ -181,17 +181,17 @@ function TransferWork({ path, status, onSaved }: { path: string; status: Status;
 
   return (
     <section aria-labelledby="transfer-work" className="space-y-3 border-t border-border-dark pt-5">
-      <h2 id="transfer-work" className="font-heading text-section">Assigned Work</h2>
+      <h2 id="transfer-work" className="font-heading text-section">Assigned work</h2>
       {error && <Notice tone="error">{error}</Notice>}
-      <Button variant="secondary" busy={busy} onClick={() => void load()}>खुले काम देखें</Button>
+      <Button variant="secondary" busy={busy} onClick={() => void load()}>View open work</Button>
       {work && (!work.stories && !work.editions ? <p>कोई खुला काम नहीं है।</p> : <>
-        <p>{work.stories} खबरें और {work.editions} अंक। {status === "DEACTIVATED" && "नया ज़िम्मेदार चुनें।"}</p>
+        <p>{work.stories} stories and {work.editions} अंक। {status === "DEACTIVATED" && "नया ज़िम्मेदार चुनें।"}</p>
         {!work.people.length ? <p>सभी काम लेने की अनुमति वाला कोई सक्रिय कर्मचारी नहीं मिला।</p> : (
           <form className="max-w-md space-y-3" onSubmit={(e) => { e.preventDefault(); if (target && !busy) void submit(); }}>
-            <Field label="नया ज़िम्मेदार">
+            <Field label="New assignee">
               {(p) => <Select {...p} value={target} options={staffOptions(work.people)} onValueChange={setTarget} disabled={busy} />}
             </Field>
-            <Button type="submit" busy={busy} disabled={!target}>सभी खुले काम सौंपें</Button>
+            <Button type="submit" busy={busy} disabled={!target}>Transfer all open work</Button>
           </form>
         )}
       </>)}
@@ -202,24 +202,24 @@ function TransferWork({ path, status, onSaved }: { path: string; status: Status;
 type Entry = { id: Id; occurredAt: string; action: string; actorEmail: string | null; reason: string | null; diff: unknown };
 type History = { data: Entry[]; nextCursor: string | null };
 const eventLabels: Record<string, string> = {
-  "work.transfer": "खुले काम सौंपे",
-  "user.role.set": "मुख्य भूमिका बदली",
-  "user.status.set": "खाते की स्थिति बदली",
-  "user.grant.add": "अधिकार जोड़ा",
-  "user.grant.revoke": "अधिकार हटाया",
-  "user.mfa.reset": "दो-चरणीय सत्यापन रीसेट हुआ",
-  "user.sessions.revoke": "सभी लॉगिन हटाए",
-  "auth.invitation.accept": "निमंत्रण स्वीकार हुआ",
+  "work.transfer": "Transferred open work",
+  "user.role.set": "Changed main role",
+  "user.status.set": "Changed account status",
+  "user.grant.add": "Added permission",
+  "user.grant.revoke": "Removed permission",
+  "user.mfa.reset": "Reset two-step verification",
+  "user.sessions.revoke": "Signed out everywhere",
+  "auth.invitation.accept": "Accepted invitation",
 };
 const diffLabels: Record<string, string> = {
-  role: "मुख्य भूमिका", status: "स्थिति", roleKey: "भूमिका", permission: "अधिकार",
-  scopeType: "दायरा", scopeId: "दायरे की पहचान", effect: "बदलाव", expiresAt: "अंतिम समय",
-  unverifiedEmailOverride: "ईमेल की पुष्टि से छूट", sessionsRevoked: "हटाए गए लॉगिन",
-  from: "पहले", to: "अब", stories: "खबरें", editions: "अंक", toUserId: "नया ज़िम्मेदार",
+  role: "Main role", status: "Status", roleKey: "Role", permission: "Permission",
+  scopeType: "Scope", scopeId: "Scope ID", effect: "Changes", expiresAt: "Expires",
+  unverifiedEmailOverride: "Email verification override", sessionsRevoked: "Ended sessions",
+  from: "Before", to: "After", stories: "Stories", editions: "Issue", toUserId: "New assignee",
 };
 
 function diffText(diff: unknown, catalog: Catalog, field = ""): string {
-  if (typeof diff === "boolean") return diff ? "हाँ" : "नहीं";
+  if (typeof diff === "boolean") return diff ? "Yes" : "No";
   if (typeof diff === "number") return String(diff);
   if (typeof diff === "string") {
     const labels: Record<string, string> = { ...baseRoles, ...statuses, ...effects };
@@ -275,20 +275,20 @@ function AccessHistory({ path, version, catalog }: { path: string; version: numb
 
   return (
     <section aria-labelledby="history" className="space-y-3 border-t border-border-dark pt-5">
-      <h2 id="history" className="font-heading text-section">Permission History</h2>
+      <h2 id="history" className="font-heading text-section">Permission history</h2>
       {error && (error.forbidden ? <NoAccess /> : <ErrorState message={error.message} onRetry={() => void fetchHistory()} />)}
       {!history && !error && <LoadingState />}
-      {history && !history.data.length && !busy && !error && <EmptyState title="अभी कोई बदलाव दर्ज नहीं है" />}
+      {history && !history.data.length && !busy && !error && <EmptyState title="No recorded changes" />}
       {!!history?.data.length && (
         <ol className="divide-y divide-border border-y border-border">
           {history.data.map((entry) => {
             const diff = diffText(entry.diff, catalog);
             return (
               <li key={entry.id} className="space-y-1 break-words py-3">
-                <h3 className="font-semibold">{eventLabels[entry.action] ?? "अधिकार में बदलाव"}</h3>
+                <h3 className="font-semibold">{eventLabels[entry.action] ?? "Permission changes"}</h3>
                 <p className="text-meta text-muted"><time dateTime={entry.occurredAt}>{dateTime(entry.occurredAt)}</time>
                   {entry.actorEmail && `, ${entry.actorEmail}`}</p>
-                {entry.reason && <p>कारण: {entry.reason}</p>}
+                {entry.reason && <p>Reason {entry.reason}</p>}
                 {diff && <p>{diff}</p>}
               </li>
             );
@@ -297,7 +297,7 @@ function AccessHistory({ path, version, catalog }: { path: string; version: numb
       )}
       {history?.nextCursor && !error && (
         <Button variant="secondary" busy={busy} onClick={() => void fetchHistory(history.nextCursor!)}>
-          और बदलाव देखें
+          Show more changes
         </Button>
       )}
     </section>

@@ -28,7 +28,7 @@ export function Rights({ role, catalog }: { role: RoleInfo; catalog: Catalog }) 
       {role.grants.map(({ permission, when }) => (
         <li key={permission}>
           {permissionLabel(catalog, permission)}
-          {when && ` (${conditions[when] ?? "सीमित अनुमति"})`}
+          {when && ` (${conditions[when] ?? "Limited permission"})`}
         </li>
       ))}
     </ul>
@@ -118,16 +118,16 @@ export function AccessForm(props: AccessFormProps) {
     <form noValidate onSubmit={submit} className="flex max-w-xl flex-col gap-4">
       {error && <Notice tone="error">{error}</Notice>}
       {mode === "invite" && (
-        <Field label="ईमेल" error={fields.email}>
+        <Field label="Email" error={fields.email}>
           {(p) => <Input {...p} required type="email" value={email} onChange={(event) => setEmail(event.target.value)} />}
         </Field>
       )}
-      <Field label="भूमिका" error={fields.role}>
+      <Field label="Role" error={fields.role}>
         {(p) => <Select {...p} value={roleKey} onValueChange={(value) => { setRoleKey(value); setConfirmed(false); }}
-          options={catalog.roles.map((option) => ({ value: option.key, label: option.labelHi }))} />}
+          options={catalog.roles.map((option) => ({ value: option.key, label: option.label }))} />}
       </Field>
       {role && <Rights role={role} catalog={catalog} />}
-      <Field label="दायरा">
+      <Field label="Scope">
         {(p) => <Select {...p} value={scopeType} onValueChange={(value: FormScope) => {
           setScopeType(value); setScopeId(""); setChoices({}); setConfirmed(false);
         }} options={Object.entries(scopes).filter(([value]) => value !== "CHANNEL").map(([value, label]) => ({ value, label }))} />}
@@ -143,22 +143,22 @@ export function AccessForm(props: AccessFormProps) {
       )}
       {mode === "grant" && (
         <>
-          <Field label="बदलाव">
+          <Field label="Changes">
             {(p) => <Select {...p} value={effect} onValueChange={(value: keyof typeof effects) => { setEffect(value); setConfirmed(false); }}
               options={Object.entries(effects).map(([value, label]) => ({ value, label }))} />}
           </Field>
-          <Field label="अंतिम समय (वैकल्पिक)" error={fields.expiry} help="अपने फ़ोन या कंप्यूटर के समय में चुनें।">
+          <Field label="Expiry (optional)" error={fields.expiry} help="अपने फ़ोन या कंप्यूटर के समय में चुनें।">
             {(p) => <Input {...p} type="datetime-local" value={expiry} onChange={(event) => setExpiry(event.target.value)} />}
           </Field>
           {effect === "DENY" && (
-            <Checkbox label="मैं चुने गए दायरे में ये अधिकार रोकना चाहता हूँ"
+            <Checkbox label="Block these permissions in the selected scope"
               checked={confirmed} onCheckedChange={(value) => setConfirmed(value === true)} />
           )}
         </>
       )}
       <Reason value={reason} onChange={setReason} error={fields.reason} />
       <Button type="submit" busy={busy} disabled={!catalog.roles.length || (scopeType !== "GLOBAL" && !choices.options?.length)}>
-        {mode === "invite" ? "निमंत्रण लिंक बनाएँ" : "बदलाव सहेजें"}
+        {mode === "invite" ? "Create invitation link" : "Save changes"}
       </Button>
     </form>
   );
@@ -166,7 +166,7 @@ export function AccessForm(props: AccessFormProps) {
 
 function Reason({ value, onChange, error }: { value: string; onChange: (value: string) => void; error?: string }) {
   return (
-    <Field label="कारण" error={error}>
+    <Field label="Reason" error={error}>
       {(p) => <Textarea {...p} required rows={3} maxLength={500} value={value} onChange={(event) => onChange(event.target.value)} />}
     </Field>
   );
@@ -274,13 +274,13 @@ export function ChangeRole({ person, onDone, onBusyChange }: {
       {error && <Notice tone="error">{error}</Notice>}
       {override && <Notice tone="warning">{override}</Notice>}
       {person ? <p className="break-all">{person.email}</p> : (
-        <Field label="ईमेल" error={fields.email}>
+        <Field label="Email" error={fields.email}>
           {(p) => <Input {...p} type="email" required value={email} onChange={(event) => { setEmail(event.target.value); setOverride(""); }} />}
         </Field>
       )}
       <Reason value={reason} onChange={setReason} error={fields.reason} />
       <Button type="submit" busy={busy}>
-        {demote ? "व्यवस्थापक की भूमिका हटाएँ" : override ? "फिर भी व्यवस्थापक बनाएँ" : "व्यवस्थापक बनाएँ"}
+        {demote ? "Remove admin role" : override ? "Make admin anyway" : "Make admin"}
       </Button>
     </form>
   );

@@ -17,15 +17,15 @@ import { allows } from "@/lib/workflow";
 import type { Id, QueueRow, StaffOption, StoryAssignmentRole } from "@/types/api";
 
 const states = [
-  ["DRAFT", "मसौदे"], ["IN_REVIEW", "जाँच में"], ["CHANGES_REQUESTED", "वापस भेजी"],
-  ["APPROVED", "मंज़ूर"], ["REJECTED", "अस्वीकृत"], ["SCHEDULED", "समय तय"], ["RELEASED", "प्रकाशित"],
+  ["DRAFT", "Drafts"], ["IN_REVIEW", "In review"], ["CHANGES_REQUESTED", "Returned"],
+  ["APPROVED", "Approved"], ["REJECTED", "Rejected"], ["SCHEDULED", "Scheduled"], ["RELEASED", "Published"],
 ] as const;
 const dateFields = [
-  ["createdFrom", "बनने की पहली तारीख"], ["createdTo", "बनने की आखिरी तारीख"],
-  ["updatedFrom", "बदलाव की पहली तारीख"], ["updatedTo", "बदलाव की आखिरी तारीख"],
+  ["createdFrom", "Created from"], ["createdTo", "Created to"],
+  ["updatedFrom", "Updated from"], ["updatedTo", "Updated to"],
 ] as const;
-const tagFields = [["categoryId", "विषय", "categories", "categoryIds"],
-  ["communityId", "समाज", "communities", "communityIds"], ["regionId", "इलाका", "regions", "regionIds"]] as const;
+const tagFields = [["categoryId", "Category", "categories", "categoryIds"],
+  ["communityId", "Community", "communities", "communityIds"], ["regionId", "Region", "regions", "regionIds"]] as const;
 type Options = Record<(typeof tagFields)[number][2], { id: Id; name: string }[]>;
 type Page = { data: QueueRow[]; staff: StaffOption[]; counts: Record<string, number>; page: number; limit: number; total: number };
 type Saved = { id: Id; name: string; query: Record<string, string | number> };
@@ -40,7 +40,7 @@ const dateInput = (value: string | null, end: boolean) => {
   return Number.isFinite(ms) ? dayInIndia(ms - (end ? 86_400_000 : 0)) : "";
 };
 
-function DeskSelect({ label, name, value, options, all = "सभी", required }: {
+function DeskSelect({ label, name, value, options, all = "All", required }: {
   label: string; name: string; value?: string | null; options: readonly { value: string; label: string }[]; all?: string; required?: boolean;
 }) {
   return <Field label={label}>{(p) => <select {...p} name={name} defaultValue={value ?? ""} className={controlClass} required={required}>
@@ -122,21 +122,21 @@ function Queue({ params, bin }: { params: string; bin: boolean }) {
   const hasBulk = !bin && page?.data.some((a) => ["draft.submit", "approval.request", "article.assign", "article.classify"].some((p) => allows(a.allowedActions, p)));
   const columns: Column<QueueRow>[] = [
     ...(hasBulk ? [{
-      label: "चुनें", plain: true, inline: true, className: "order-last ml-auto", cell: (a: QueueRow) => <Checkbox label={<span className="sr-only">{a.title || "बिना शीर्षक की खबर"}</span>}
+      label: "Select", plain: true, inline: true, className: "order-last ml-auto", cell: (a: QueueRow) => <Checkbox label={<span className="sr-only">{a.title || "Untitled story"}</span>}
         checked={selection.includes(a.id)} disabled={busy}
         onCheckedChange={(on) => setSelection((old) => on ? [...old, a.id] : old.filter((id) => id !== a.id))} />,
     }] : []),
-    { label: "स्थिति", plain: true, inline: true, cell: (a) => {
+    { label: "Status", plain: true, inline: true, cell: (a) => {
       const [status, label] = a.publication === "WITHDRAWN" ? (["withdrawn", undefined] as const) : stateChip(a.state);
       return <StatusChip status={status}>{label}</StatusChip>;
     } },
-    { label: "खबर", plain: true, className: "order-first lg:w-full", cell: (a) => <Link href={`/admin/articles/${a.id}`} className="inline-flex min-h-11 items-center font-heading text-headline-list hover:text-newspaper-red">{a.title || "बिना शीर्षक की खबर"}</Link> },
-    { label: "ज़िम्मेदार", plain: true, inline: true, className: "text-meta lg:whitespace-nowrap", cell: (a) => <div>
-      {a.assignments.map((work) => <p key={work.id}>{work.user.name || `कर्मचारी ${work.userId}`}</p>)}
-      {!a.assignments.length && <p>तय नहीं</p>}
-      {a.needsOwner && <p className="text-newspaper-red">नया ज़िम्मेदार चुनें</p>}
+    { label: "Story", plain: true, className: "order-first lg:w-full", cell: (a) => <Link href={`/admin/articles/${a.id}`} className="inline-flex min-h-11 items-center font-heading text-headline-list hover:text-newspaper-red">{a.title || "Untitled story"}</Link> },
+    { label: "Assigned to", plain: true, inline: true, className: "text-meta lg:whitespace-nowrap", cell: (a) => <div>
+      {a.assignments.map((work) => <p key={work.id}>{work.user.name || `Staff member ${work.userId}`}</p>)}
+      {!a.assignments.length && <p>Not set</p>}
+      {a.needsOwner && <p className="text-newspaper-red">नया assignee चुनें।</p>}
     </div> },
-    { label: bin ? "कूड़ेदान में भेजी" : "बदलाव", plain: true, inline: true, className: "whitespace-nowrap text-meta", cell: (a) =>
+    { label: bin ? "Moved to trash" : "Changes", plain: true, inline: true, className: "whitespace-nowrap text-meta", cell: (a) =>
       formatDateTime(a.deletedAt || a.updatedAt) },
   ];
 
@@ -183,8 +183,8 @@ function Queue({ params, bin }: { params: string; bin: boolean }) {
     else next.delete("state");
     return next.size ? `${base}?${next}` : base;
   };
-  const tabs = !bin && <nav aria-label="खबरों की स्थिति" className="mb-4 flex gap-1 overflow-x-auto border-b border-border">
-    {[["", "सभी"] as const, ...states].map(([value, label]) => {
+  const tabs = !bin && <nav aria-label="Story status" className="mb-4 flex gap-1 overflow-x-auto border-b border-border">
+    {[["", "All"] as const, ...states].map(([value, label]) => {
       const active = (query.get("state") ?? "") === value;
       return <Link key={value} href={stateLink(value)} aria-current={active ? "page" : undefined}
         className={`inline-flex min-h-11 shrink-0 items-center gap-2 border-b-4 px-3 font-bold ${active ? "border-newspaper-red text-newspaper-red" : "border-transparent hover:border-border"}`}>
@@ -207,54 +207,54 @@ function Queue({ params, bin }: { params: string; bin: boolean }) {
   }}>
     {query.get("state") && <input type="hidden" name="state" value={query.get("state")!} />}
     <div className="flex items-end gap-2">
-      <div className="min-w-0 flex-1"><Field label="खबर खोजें">{(p) => <Input {...p} name="q" type="search" maxLength={200} placeholder="शीर्षक, लेखक या पाठ" defaultValue={query.get("q") ?? ""} />}</Field></div>
-      <Button type="submit">खोजें</Button>
+      <div className="min-w-0 flex-1"><Field label="Search stories">{(p) => <Input {...p} name="q" type="search" maxLength={200} placeholder="Headline, author or text" defaultValue={query.get("q") ?? ""} />}</Field></div>
+      <Button type="submit">Search</Button>
     </div>
     <details className="mt-3" open={extraFilters > 0}>
-      <summary className="inline-flex min-h-11 cursor-pointer items-center gap-2 font-bold"><SlidersHorizontal aria-hidden className="size-4" />और फ़िल्टर{extraFilters > 0 && ` (${extraFilters})`}</summary>
+      <summary className="inline-flex min-h-11 cursor-pointer items-center gap-2 font-bold"><SlidersHorizontal aria-hidden className="size-4" />More filters{extraFilters > 0 && ` (${extraFilters})`}</summary>
       <div className="mt-2 grid gap-3 border border-border p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <DeskSelect name="assignee" label="ज़िम्मेदार" value={query.get("assignee")} options={staffOptions(page?.staff ?? [])} />
-        <DeskSelect name="editionId" label="अंक" value={query.get("editionId")} options={optionsFor(editions.map((e) => ({ id: e.id, name: e.title })))} />
+        <DeskSelect name="assignee" label="Assigned to" value={query.get("assignee")} options={staffOptions(page?.staff ?? [])} />
+        <DeskSelect name="editionId" label="Issue" value={query.get("editionId")} options={optionsFor(editions.map((e) => ({ id: e.id, name: e.title })))} />
         {tagFields.map(([key, label, kind]) => <DeskSelect key={key} name={key} label={label} value={query.get(key)} options={optionsFor(options[kind])} />)}
-        <DeskSelect name="sort" label="क्रम" value={query.get("sort")} all="हाल के बदलाव"
-          options={[{ value: "created", label: "पहले नई खबरें" }, { value: "oldest", label: "पहले पुरानी खबरें" }, { value: "title", label: "शीर्षक से" }]} />
+        <DeskSelect name="sort" label="Sort by" value={query.get("sort")} all="Latest changes"
+          options={[{ value: "created", label: "Newest stories first" }, { value: "oldest", label: "Oldest stories first" }, { value: "title", label: "Headline" }]} />
         {dateFields.map(([key, label]) => <Field key={key} label={label}>
           {(p) => <Input {...p} name={key} type="date" defaultValue={dateInput(query.get(key), key.endsWith("To"))} />}
         </Field>)}
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-4">
-          <label className="inline-flex min-h-11 items-center gap-2"><input type="checkbox" name="mine" value="true" defaultChecked={query.get("mine") === "true"} className="size-5" /> सिर्फ़ मेरी खबरें</label>
-          <Button type="submit" variant="secondary">फ़िल्टर लगाएँ</Button>
-          <Link href={base} className="inline-flex min-h-11 items-center underline underline-offset-4">सब हटाएँ</Link>
+          <label className="inline-flex min-h-11 items-center gap-2"><input type="checkbox" name="mine" value="true" defaultChecked={query.get("mine") === "true"} className="size-5" /> My stories only</label>
+          <Button type="submit" variant="secondary">Apply filters</Button>
+          <Link href={base} className="inline-flex min-h-11 items-center underline underline-offset-4">Clear filters</Link>
         </div>
       </div>
     </details>
   </form>;
 
   return <>
-    <PageHeader title={bin ? "Story Bin" : "All Stories"}>
-      {bin ? <Link href="/admin/articles" className={buttonClass("secondary")}>कतार पर लौटें</Link> :
-        (can("draft.edit") || can("article.purge")) && <Link href="/admin/articles/bin" className={buttonClass("link")}>कूड़ेदान</Link>}
-      {!bin && can("draft.create") && <Link href="/admin/articles/new" className={buttonClass("primary")}><PenLine aria-hidden />नई खबर</Link>}
-      {!bin && can("edition.manage") && <Link href="/admin/editions/new" className={buttonClass("dark")}><FileUp aria-hidden />अंक अपलोड</Link>}
+    <PageHeader title={bin ? "Story trash" : "All stories"}>
+      {bin ? <Link href="/admin/articles" className={buttonClass("secondary")}>Back to stories</Link> :
+        (can("draft.edit") || can("article.purge")) && <Link href="/admin/articles/bin" className={buttonClass("link")}>Trash</Link>}
+      {!bin && can("draft.create") && <Link href="/admin/articles/new" className={buttonClass("primary")}><PenLine aria-hidden />Add story</Link>}
+      {!bin && can("edition.manage") && <Link href="/admin/editions/new" className={buttonClass("dark")}><FileUp aria-hidden />Upload issue</Link>}
     </PageHeader>
     {tabs}
     {form}
     {listControlsError && <Notice tone="warning">{listControlsError}</Notice>}
     {!bin && (saved.length > 0 || extraFilters > 0 || query.get("q")) && <details className="mb-4 border border-border p-3">
-      <summary className="flex min-h-11 cursor-pointer items-center font-bold">सहेजी हुई छँटाई</summary>
+      <summary className="flex min-h-11 cursor-pointer items-center font-bold">Saved filters</summary>
       <div className="grid items-end gap-3 sm:grid-cols-2">
-        <Field label="छँटाई का नाम">{(p) => <Input {...p} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />}</Field>
-        <div><Button variant="secondary" busy={busy} disabled={!name.trim()} onClick={() => void save(false)}>अभी की छँटाई सहेजें</Button></div>
+        <Field label="Filter name">{(p) => <Input {...p} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />}</Field>
+        <div><Button variant="secondary" busy={busy} disabled={!name.trim()} onClick={() => void save(false)}>Save current filters</Button></div>
         {saved.length > 0 && <>
-          <Field label="सहेजी हुई छँटाई चुनें">{(p) => <select {...p} className={controlClass} value={pickedFilter} onChange={(e) => setPickedFilter(e.target.value)}>
-            <option value="">चुनें</option>{saved.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          <Field label="Saved filter">{(p) => <select {...p} className={controlClass} value={pickedFilter} onChange={(e) => setPickedFilter(e.target.value)}>
+            <option value="">Select</option>{saved.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>}</Field>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" disabled={!pickedFilter || busy} onClick={() => {
               const filter = saved.find((s) => String(s.id) === pickedFilter);
               if (filter) open(new URLSearchParams(Object.entries(filter.query).map(([key, value]) => [key, String(value)])));
-            }}>लगाएँ</Button>
-            <Button variant="secondary" disabled={!pickedFilter || busy} onClick={() => void save(true)}>हटाएँ</Button>
+            }}>Apply</Button>
+            <Button variant="secondary" disabled={!pickedFilter || busy} onClick={() => void save(true)}>Remove</Button>
           </div>
         </>}
         {!saved.length && <p>अभी कोई छँटाई सहेजी नहीं गई है।</p>}
@@ -264,15 +264,15 @@ function Queue({ params, bin }: { params: string; bin: boolean }) {
     {notice && <p role="status">{notice}</p>}
     {selected.length > 0 && <BulkControls key={selected.map((a) => a.id).join(",")} rows={selected} options={options} busy={busy} run={bulk} />}
     {results.length > 0 && <div className="my-3"><Notice tone={results.every((r) => r.ok) ? "success" : "warning"}>
-      <ul>{results.map((result) => <li key={result.id}>{page?.data.find((row) => Number(row.id) === result.id)?.title || `खबर ${result.id}`}: {result.ok ? "काम हो गया" : result.error?.messageHi}</li>)}</ul>
+      <ul>{results.map((result) => <li key={result.id}>{page?.data.find((row) => Number(row.id) === result.id)?.title || `Story ${result.id}`}: {result.ok ? "बदलाव save हो गया है।" : result.error?.messageHi}</li>)}</ul>
     </Notice></div>}
     {error ? <ErrorState message={error} onRetry={() => void load()} /> : <>
-      {page && <p className="mb-2 text-meta">{page.total} खबरें</p>}
-      <DataTable caption="खबरें" columns={columns} rows={page?.data ?? []} rowKey={(a) => a.id}
-        state={loading ? "loading" : "ready"} empty={{ title: "यहाँ कोई खबर नहीं है" }} />
-      {page && <nav aria-label="खबरों के पन्ने" className="mt-4 flex flex-wrap gap-2">
-        {page.page > 1 && <Button variant="secondary" onClick={() => { query.set("page", String(page.page - 1)); open(query); }}>पिछला पन्ना</Button>}
-        {page.page * page.limit < page.total && <Button variant="secondary" onClick={() => { query.set("page", String(page.page + 1)); open(query); }}>अगला पन्ना</Button>}
+      {page && <p className="mb-2 text-meta">{page.total} Stories</p>}
+      <DataTable caption="Stories" columns={columns} rows={page?.data ?? []} rowKey={(a) => a.id}
+        state={loading ? "loading" : "ready"} empty={{ title: "No stories found" }} />
+      {page && <nav aria-label="Story pages" className="mt-4 flex flex-wrap gap-2">
+        {page.page > 1 && <Button variant="secondary" onClick={() => { query.set("page", String(page.page - 1)); open(query); }}>Previous page</Button>}
+        {page.page * page.limit < page.total && <Button variant="secondary" onClick={() => { query.set("page", String(page.page + 1)); open(query); }}>Next page</Button>}
       </nav>}
     </>}
   </>;
@@ -285,9 +285,9 @@ function BulkControls({ rows, options, busy, run }: { rows: QueueRow[]; options:
   const [error, setError] = useState("");
   const allowed = (p: string) => rows.some((r) => allows(r.allowedActions, p));
   const available = [
-    ...(allowed("article.assign") ? [{ value: "assign", label: "काम सौंपें" }] : []),
-    ...(allowed("article.classify") ? [{ value: "tag", label: "विषय, समाज या इलाका जोड़ें" }] : []),
-    ...(allowed("draft.submit") || allowed("approval.request") ? [{ value: "submit", label: "जाँच में भेजें" }] : []),
+    ...(allowed("article.assign") ? [{ value: "assign", label: "Assign" }] : []),
+    ...(allowed("article.classify") ? [{ value: "tag", label: "Add category, community or region" }] : []),
+    ...(allowed("draft.submit") || allowed("approval.request") ? [{ value: "submit", label: "Send for review" }] : []),
   ];
   async function load() {
     setError("");
@@ -308,21 +308,21 @@ function BulkControls({ rows, options, busy, run }: { rows: QueueRow[]; options:
     }
     if (kind === "submit") void run({ kind });
   }}>
-    <Field label={`${rows.length} चुनी खबरों का काम`}>{(p) => <select {...p} className={controlClass} value={kind} onChange={(e) => {
+    <Field label={`Action for ${rows.length} selected stories`}>{(p) => <select {...p} className={controlClass} value={kind} onChange={(e) => {
       setKind(e.target.value);
       setError("");
       if (e.target.value === "assign" && !staff) void load();
-    }}><option value="">चुनें</option>{available.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}</select>}</Field>
+    }}><option value="">Select</option>{available.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}</select>}</Field>
     {kind === "assign" && <>
-      <Field label="भूमिका">{(p) => <select {...p} className={controlClass} value={role} onChange={(e) => setRole(e.target.value as StoryAssignmentRole)}>
+      <Field label="Role">{(p) => <select {...p} className={controlClass} value={role} onChange={(e) => setRole(e.target.value as StoryAssignmentRole)}>
         {roleOptions.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
       </select>}</Field>
-      {staff ? <DeskSelect key={role} name="userId" label="कर्मचारी" options={staffOptions(staff[role])} all="चुनें" required /> :
-        error ? <Button variant="secondary" onClick={() => void load()}>दोबारा कोशिश करें</Button> : <p role="status">कर्मचारी लोड हो रहे हैं…</p>}
+      {staff ? <DeskSelect key={role} name="userId" label="Staff member" options={staffOptions(staff[role])} all="Select" required /> :
+        error ? <Button variant="secondary" onClick={() => void load()}>Try again</Button> : <p role="status">कर्मचारी लोड हो रहे हैं…</p>}
       {staff && !staff[role].length && <p>इन खबरों के लिए कोई सक्रिय कर्मचारी उपलब्ध नहीं है।</p>}
     </>}
-    {kind === "tag" && tagFields.map(([, label, taxonomy, field]) => <DeskSelect key={field} name={field} label={label} options={optionsFor(options[taxonomy])} all="चुनें" />)}
+    {kind === "tag" && tagFields.map(([, label, taxonomy, field]) => <DeskSelect key={field} name={field} label={label} options={optionsFor(options[taxonomy])} all="Select" />)}
     {error && <Notice tone="error">{error}</Notice>}
-    {!!kind && <div><Button type="submit" busy={busy} disabled={kind === "assign" && !staff?.[role].length}>लागू करें</Button></div>}
+    {!!kind && <div><Button type="submit" busy={busy} disabled={kind === "assign" && !staff?.[role].length}>Apply</Button></div>}
   </form>;
 }

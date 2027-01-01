@@ -19,7 +19,7 @@ import { issueRange } from "@/lib/issues";
 import { allows } from "@/lib/workflow";
 import type { AdminEdition, EditionFile, Id } from "@/types/api";
 
-const publication = { UNRELEASED: ["draft", "अप्रकाशित"], LIVE: ["published", "वेबसाइट पर है"], WITHDRAWN: ["withdrawn", "हटाया गया"] } as const;
+const publication = { UNRELEASED: ["draft", "Unpublished"], LIVE: ["published", "Published"], WITHDRAWN: ["withdrawn", "Removed"] } as const;
 
 export default function AdminEditionPage() {
   const { id } = useParams<{ id: string }>();
@@ -94,7 +94,7 @@ export default function AdminEditionPage() {
   const publishing = approved || (live && !isNew);
   const abovePages = target?.id === fileId && edition.pages?.some((p) => p.state === "READY");
   const coverOptions = (edition.pages ?? []).filter((p) => p.state === "READY")
-    .map((p) => ({ value: String(p.pageNumber), label: "पेज " + p.pageNumber }));
+    .map((p) => ({ value: String(p.pageNumber), label: "Page " + p.pageNumber }));
 
   async function run(work: () => Promise<unknown>, done: string) {
     setBusy(true);
@@ -114,7 +114,7 @@ export default function AdminEditionPage() {
         <StatusChip status={chip}>{chipText}</StatusChip>
         {live && (
           <Link href={`/digital-paper/${edition.slug}`} className={buttonClass("secondary")}>
-            वेबसाइट पर देखें
+            View on website
           </Link>
         )}
       </PageHeader>
@@ -122,21 +122,21 @@ export default function AdminEditionPage() {
       <div className="flex max-w-4xl flex-col gap-6">
         {error && <Notice tone="error">{error}</Notice>}
         {checking ? <p role="status" className="font-bold">
-          पन्ने{checking.pageCount ? " · " + checking.pageCount + " में से " + (checking.pagesRead ?? 0) + " पन्ने पढ़े गए।" : " · पेज तैयार हो रहे हैं।"}
-          {abovePages && <a href="#pages" className={buttonClass("link")}>पेज देखें</a>}
+          Pages{checking.pageCount ? " · " + checking.pageCount + " of " + (checking.pagesRead ?? 0) + " पन्ने पढ़े गए।" : " · पेज तैयार हो रहे हैं।"}
+          {abovePages && <a href="#pages" className={buttonClass("link")}>View pages</a>}
         </p> : ready && !publishing ? <ExtractionRuns key={ready.id} fileId={ready.id} actions={edition.allowedActions} reasons={edition.deniedActions} onSettled={load} /> :
           <div className="flex flex-wrap items-center gap-2">
-            <p className="font-bold">{publishing ? "प्रकाशन" : "अपलोड"}</p>
-            {pending && publishing && can("publication.publish") && <a href="#issue-publication" className={buttonClass("link")}>प्रकाशन पर जाएँ</a>}
+            <p className="font-bold">{publishing ? "Publication" : "Upload"}</p>
+            {pending && publishing && can("publication.publish") && <a href="#issue-publication" className={buttonClass("link")}>Go to publication</a>}
           </div>}
         {can("file.manage") && <details open={!ready || !!checking}>
-          <summary className="min-h-11 cursor-pointer focus-visible:outline">{ready && !checking ? "नई फ़ाइल और दूसरे विकल्प" : "फ़ाइल अपलोड"}</summary>
+          <summary className="min-h-11 cursor-pointer focus-visible:outline">{ready && !checking ? "New file and more options" : "File upload"}</summary>
           {uploadForm}
           {ready && publishing && <ExtractionRuns key={ready.id} fileId={ready.id} actions={edition.allowedActions} reasons={edition.deniedActions} />}
         </details>}
         {isNew && (
           <Notice tone="warning">
-            <p className="font-bold">नई फ़ाइल, अभी प्रकाशित नहीं</p>
+            <p className="font-bold">New file awaiting publication</p>
             <p>पढ़ने वालों को अभी पुरानी फ़ाइल दिख रही है। नीचे के पन्ने नई फ़ाइल के हैं।</p>
           </Notice>
         )}
@@ -144,11 +144,11 @@ export default function AdminEditionPage() {
         {!!edition.pages?.length && (
           <section id="pages" aria-labelledby="pages-title">
             <h2 id="pages-title" className="mb-2 font-heading text-section">
-              Pages and Cover
+              Pages and cover
             </h2>
             {ready && can("file.manage") && (
               <details className="mb-3 border border-border p-3">
-                <summary className="min-h-11 cursor-pointer focus-visible:outline">छपे पृष्ठ क्रमांक बदलें</summary>
+                <summary className="min-h-11 cursor-pointer focus-visible:outline">Edit printed page numbers</summary>
                 <form key={`${ready.id}:${edition.version}`} className="flex flex-col gap-3" onSubmit={(event) => {
                   event.preventDefault();
                   const values = new FormData(event.currentTarget);
@@ -159,12 +159,12 @@ export default function AdminEditionPage() {
                 }}>
                   <div className="grid gap-2 sm:grid-cols-4">
                     {edition.pages.map((p) => (
-                      <Field key={p.pageNumber} label={`PDF पृष्ठ ${p.pageNumber}`}>
+                      <Field key={p.pageNumber} label={`PDF page ${p.pageNumber}`}>
                         {(props) => <Input {...props} name={`page-${p.pageNumber}`} defaultValue={p.printLabel ?? ""} maxLength={32} />}
                       </Field>
                     ))}
                   </div>
-                  <Button type="submit" busy={busy} className="self-start">क्रमांक सहेजें</Button>
+                  <Button type="submit" busy={busy} className="self-start">Save page numbers</Button>
                 </form>
               </details>
             )}
@@ -172,8 +172,8 @@ export default function AdminEditionPage() {
               event.preventDefault();
               void run(() => api.post("/api/editions/" + edition.id + "/cover", { pageNumber: Number(cover), expectedVersion: edition.version }), "मुखपृष्ठ बदल दिया।");
             }}>
-              <Field label="मुखपृष्ठ">{(props) => <Select {...props} value={cover ?? String(edition.coverPage ?? 1)} onValueChange={setCover} options={coverOptions} />}</Field>
-              <Button type="submit" variant="secondary" disabled={cover == null || Number(cover) === (edition.coverPage ?? 1)} busy={busy}>मुखपृष्ठ बदलें</Button>
+              <Field label="Cover">{(props) => <Select {...props} value={cover ?? String(edition.coverPage ?? 1)} onValueChange={setCover} options={coverOptions} />}</Field>
+              <Button type="submit" variant="secondary" disabled={cover == null || Number(cover) === (edition.coverPage ?? 1)} busy={busy}>Change cover</Button>
             </form>}
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
               {edition.pages.map((p) => {
@@ -183,7 +183,7 @@ export default function AdminEditionPage() {
                     {p.state === "FAILED" ? (
                       <span className="aspect-[212/288] w-full border border-border-dark bg-cream-dark" />
                     ) : (
-                      <a href={`${assets}/pages/${p.pageNumber}/preview`} target="_blank" rel="noreferrer" aria-label={`पृष्ठ ${p.pageNumber} बड़ा देखें`}>
+                      <a href={`${assets}/pages/${p.pageNumber}/preview`} target="_blank" rel="noreferrer" aria-label={`Enlarge page ${p.pageNumber}`}>
                         {/* eslint-disable-next-line @next/next/no-img-element -- access-checked by the API per request */}
                         <img
                           src={`${assets}/pages/${p.pageNumber}/thumb`}
@@ -196,12 +196,12 @@ export default function AdminEditionPage() {
                       </a>
                     )}
                     <span className="text-meta">
-                      पृष्ठ {p.pageNumber}
-                      {p.state === "FAILED" && " (नहीं बना)"}
+                      Page {p.pageNumber}
+                      {p.state === "FAILED" && " (unavailable)"}
                     </span>
-                    {isCover && <span className="text-meta font-bold text-newspaper-red">मुखपृष्ठ</span>}
+                    {isCover && <span className="text-meta font-bold text-newspaper-red">Cover</span>}
                     {ready && p.state === "READY" && can("approval.grant") && <Button variant="text" onClick={() => setTextPage({ fileId: ready.id, page: p.pageNumber })}>
-                      पाठ जाँचें
+                      Check text
                     </Button>}
                   </li>
                 );
@@ -212,8 +212,8 @@ export default function AdminEditionPage() {
               const page = Number(new FormData(event.currentTarget).get("publicPage"));
               if (page > 0) setTextPage({ fileId: liveFileId, page });
             }}>
-              <Field label="वेबसाइट पर खुले अंक का पन्ना">{(p) => <Input {...p} name="publicPage" type="number" inputMode="numeric" required min={1} />}</Field>
-              <Button type="submit" variant="secondary">पाठ जाँचें</Button>
+              <Field label="Published page">{(p) => <Input {...p} name="publicPage" type="number" inputMode="numeric" required min={1} />}</Field>
+              <Button type="submit" variant="secondary">Check text</Button>
             </form>}
             {textPage && can("approval.grant") && <PageText key={`${textPage.fileId}-${textPage.page}`} page={textPage.page}
               path={`/api/admin/issue-text/${edition.id}/${textPage.fileId}/${textPage.page}`} close={() => setTextPage(null)} onSave={load} />}
@@ -230,9 +230,9 @@ export default function AdminEditionPage() {
                 } finally {
                   setPreviewBusy(false);
                 }
-              }}>{preview?.file === fileId ? "नया लिंक बनाएँ" : "PDF देखने का लिंक बनाएँ"}</Button>
+              }}>{preview?.file === fileId ? "Create new link" : "Create PDF preview link"}</Button>
               {preview && preview.file === fileId && <>
-                <a href={preview.url} target="_blank" rel="noreferrer" className={buttonClass("secondary")}>पूरी PDF खोलें</a>
+                <a href={preview.url} target="_blank" rel="noreferrer" className={buttonClass("secondary")}>Open full PDF</a>
                 <span role="status">लिंक पाँच मिनट तक खुलेगा।</span>
               </>}
             </div>
@@ -247,7 +247,7 @@ export default function AdminEditionPage() {
           }} />
         {blockers.length > 0 && (
           <Notice tone="warning">
-            <p className="font-bold">प्रकाशन से पहले ठीक करें:</p>
+            <p className="font-bold">Publication checks</p>
             <ul className="list-disc pl-5">
               {blockers.map((b) => (
                 <li key={b.code}>{b.messageHi || b.message}</li>
@@ -257,10 +257,10 @@ export default function AdminEditionPage() {
         )}
 
         {ready && pending && can("approval.grant") && !approved && (
-          <section aria-label="मंज़ूरी" className="flex flex-col gap-3 border-t-2 border-charcoal pt-3">
+          <section aria-label="Approval" className="flex flex-col gap-3 border-t-2 border-charcoal pt-3">
             <IssueStorySelection key={fileId} issueId={edition.id} selected={selectedStories} onChange={setSelectedStories} />
             <Checkbox
-              label="मैंने पूरी फ़ाइल के सभी पन्ने देख लिए हैं। इसमें छपा हर समाचार, तस्वीर और विज्ञापन सबको दिखाया जा सकता है।"
+              label="Clear the complete PDF for publication"
               checked={cleared === fileId}
               onCheckedChange={(v) => setCleared(v === true ? (fileId ?? null) : null)}
             />
@@ -269,16 +269,16 @@ export default function AdminEditionPage() {
               busy={busy}
               disabled={cleared !== fileId || blockers.length > 0}
               onClick={() => setAsk({
-                title: "अंक मंज़ूर करें?",
+                title: "Approve issue",
                 text: selectedStories.length ? `PDF के साथ ये खबरें मंज़ूरी में जुड़ेंगी। ${selectedStories.map(({ title }) => title).join(" • ")}` : "इस मंज़ूरी में पूरी PDF शामिल है।",
-                confirm: "मंज़ूर करें",
+                confirm: "Approve issue",
                 run: () => void run(() => api.post(`/api/editions/${edition.id}/approve`, {
                   fileId: ready.id, sha256: ready.sha256, clearedWholeFile: true, expectedVersion: edition.version,
                   stories: selectedStories.map(({ id, revisionId, expectedVersion }) => ({ id, revisionId, expectedVersion })),
-                }), "अंक मंज़ूर हुआ"),
+                }), "Issue approve हो गया है।"),
               })}
             >
-              अंक मंज़ूर करें
+              Approve issue
             </Button>
           </section>
         )}
@@ -292,18 +292,18 @@ export default function AdminEditionPage() {
               busy={busy}
               onClick={() =>
                 setAsk({
-                  title: "अंक प्रकाशित करें?",
+                  title: "Publish now",
                   text: isNew && live && impact
                     ? `नई PDF लगेगी। पिछली PDF के ${impact.pages} पन्ने, ${impact.clips} कटे हिस्से और खोज के ${impact.searchPages} पन्ने हटेंगे।`
                     : edition.approval?.storyCount
                     ? `PDF और चुनी गई ${edition.approval.storyCount} खबरें एक साथ प्रकाशित होंगी।`
                     : "पूरा अंक और उसकी PDF सबको दिखने लगेंगे।",
-                  confirm: "प्रकाशित करें",
-                  run: () => void run(() => api.post(`/api/editions/${edition.id}/release`, { expectedVersion: edition.version, stories: edition.approval?.stories ?? [] }), "अंक प्रकाशित हुआ"),
+                  confirm: "Publish now",
+                  run: () => void run(() => api.post(`/api/editions/${edition.id}/release`, { expectedVersion: edition.version, stories: edition.approval?.stories ?? [] }), "Issue publish हो गया है।"),
                 })
               }
             >
-              अभी प्रकाशित करें
+              Publish now
             </Button>
           )}
           {live && can("publication.withdraw") && impact && (
@@ -312,15 +312,15 @@ export default function AdminEditionPage() {
               busy={busy}
               onClick={() =>
                 setAsk({
-                  title: "अंक वेबसाइट से हटाएँ?",
+                  title: "Withdraw",
                   text: `PDF, ${impact.pages} पन्ने, ${impact.clips} कटे हिस्से और खोज के ${impact.searchPages} पन्ने तुरंत हटेंगे। पहले से डाउनलोड की गई प्रतियाँ लोगों के पास रहेंगी।${impact.legacyCopies ? " पुरानी PDF के सीधे लिंक की जाँच करें।" : ""}`,
-                  confirm: "हटाएँ",
-                  field: { label: "हटाने की वजह", type: "text" },
-                  run: (reason) => void run(() => api.post(`/api/editions/${edition.id}/withdraw`, { reason, expectedVersion: edition.version }), "अंक हटा दिया गया"),
+                  confirm: "Withdraw",
+                  field: { label: "Reason for withdrawal", type: "text" },
+                  run: (reason) => void run(() => api.post(`/api/editions/${edition.id}/withdraw`, { reason, expectedVersion: edition.version }), "Issue withdraw हो गया है।"),
                 })
               }
             >
-              वेबसाइट से हटाएँ
+              Withdraw
             </Button>
           )}
         </div>

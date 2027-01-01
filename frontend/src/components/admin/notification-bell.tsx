@@ -12,8 +12,8 @@ import { Checkbox } from "@/components/ui/fields";
 import { api, errorMessage } from "@/lib/api";
 
 const path = `${adminApi}/notifications`;
-const labels = { ASSIGNED: "काम सौंपा गया", RETURNED: "सुधार के लिए लौटा", APPROVED: "मंज़ूरी मिली",
-  JOB_FAILED: "काम रुक गया", SCHEDULE_FAILED: "तय समय पर प्रकाशित नहीं हुआ" };
+const labels = { ASSIGNED: "Work assigned", RETURNED: "Changes requested", APPROVED: "Approved",
+  JOB_FAILED: "Job stopped", SCHEDULE_FAILED: "Scheduled publication failed" };
 type Kind = keyof typeof labels;
 type Note = { id: number; kind: Kind; resourceType: string; resourceId: number; createdAt: string; readAt: string | null };
 type Notes = { enabled: boolean; unread: number; data: Note[]; preferences: { kind: Kind; enabled: boolean }[] };
@@ -40,31 +40,31 @@ export default function NotificationBell() {
   }
   const unread = request.data?.unread;
   return <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (next) reload(); }}>
-    <DialogTrigger className="on-dark fixed top-1.5 right-13 z-30 flex size-11 items-center justify-center rounded-control text-white hover:bg-white/10 md:top-1 md:right-auto md:left-[11.25rem]" aria-label={unread ? `सूचनाएँ, ${unread} नई` : "सूचनाएँ"}>
+    <DialogTrigger className="on-dark fixed top-1.5 right-13 z-30 flex size-11 items-center justify-center rounded-control text-white hover:bg-white/10 md:top-1 md:right-auto md:left-[11.25rem]" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}>
       <Bell aria-hidden className="size-5" />
       {unread ? <span aria-hidden className="absolute top-0.5 right-0 min-w-5 rounded-full bg-newspaper-red px-1 text-center text-xs font-bold">{unread > 99 ? "99+" : numberText(unread)}</span> : null}
     </DialogTrigger>
-    <DialogContent title="सूचनाएँ">
+    <DialogContent title="Notifications">
       {update.error && <Notice tone="error">{update.error}</Notice>}
       {update.done && <span className="sr-only" role="status">बदलाव सहेज दिया गया।</span>}
       <State request={request}>{(notes) => <>
-        {!notes.enabled ? <EmptyState title="सूचनाएँ बंद हैं" /> : notes.data.length ? <ul className="divide-y divide-border">
+        {!notes.enabled ? <EmptyState title="Notifications off" /> : notes.data.length ? <ul className="divide-y divide-border">
           {notes.data.map((note) => {
             const href = resourceLink(note.resourceType, note.resourceId);
             return <li key={note.id} className="space-y-1 py-2">
               <p className={note.readAt ? undefined : "font-bold"}>{resourceLabel(note.resourceType)}: {labels[note.kind]}</p>
               <p className="text-meta">{timeText(note.createdAt)}</p>
               <div className="flex flex-wrap items-center gap-2">
-                {href && <Link className="inline-flex min-h-11 items-center px-2 underline" href={href} onClick={() => setOpen(false)}>खोलें</Link>}
+                {href && <Link className="inline-flex min-h-11 items-center px-2 underline" href={href} onClick={() => setOpen(false)}>Open</Link>}
                 <Button variant="secondary" disabled={update.busy} onClick={() => void save(`${path}/${note.id}`, { read: !note.readAt })}>
-                  {note.readAt ? "फिर नया करें" : "पढ़ लिया"}
+                  {note.readAt ? "Mark as unread" : "Mark as read"}
                 </Button>
               </div>
             </li>;
           })}
-        </ul> : <EmptyState title="कोई सूचना नहीं है" />}
+        </ul> : <EmptyState title="No notifications" />}
         <details className="mt-3 border-t border-border">
-          <summary className="min-h-11 cursor-pointer py-2">कौन सी सूचनाएँ चाहिए</summary>
+          <summary className="min-h-11 cursor-pointer py-2">Notification preferences</summary>
           {notes.preferences.map(({ kind, enabled }) => <Checkbox key={kind} label={labels[kind]} checked={enabled} disabled={update.busy}
             onCheckedChange={(value) => void save(`${path}/preferences/${kind}`, { enabled: value === true }, true)} />)}
         </details>
