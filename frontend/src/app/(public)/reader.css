@@ -509,7 +509,7 @@
     line-height: 1.2;
   }
   .public-dock [aria-current=page] { color: var(--public-red); }
-  .public-dock > :nth-child(3) { background: var(--public-red); color: #fff; }
+  .public-dock > :nth-child(3) svg { color: var(--public-red); }
   .public-menu-groups { grid-template-columns: 1fr; }
   .public-menu-groups ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
   .public-site .public-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -5,8 +5,8 @@ import { buttonClass } from "@/components/ui/button";
 export default function NotFound() {
   return (
     <main className="page-wrap py-8">
-      <EmptyState as="h1" title="पेज नहीं मिला">
-        <Link href="/" className={buttonClass()}>मुखपृष्ठ पर लौटें</Link>
+      <EmptyState as="h1" title="Page not found">
+        <Link href="/" className={buttonClass()}>Go to Home</Link>
       </EmptyState>
     </main>
   );

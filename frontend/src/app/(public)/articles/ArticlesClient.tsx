@@ -273,8 +273,8 @@ export default function ArticlesClient() {
         {chipRows.map(
           (row) =>
             (row.items.length > 0 || row.key === "regionIds") && (
-              <div key={row.key} role="group" aria-label={row.label} className="flex flex-wrap items-center gap-2">
-                <span className="w-14 text-meta font-semibold text-muted">{row.label}</span>
+              <div key={row.key} role="group" aria-label={row.label} className="flex items-center gap-2 overflow-x-auto overscroll-x-contain p-1 *:shrink-0 md:flex-wrap">
+                <span className="w-24 text-meta font-semibold text-muted">{row.label}</span>
                 {row.items.map((item) => (
                   <FilterChip key={item.id} selected={filters[row.key].includes(item.id)} onClick={() => toggle(row.key, item.id)}>
                     {item.name}
