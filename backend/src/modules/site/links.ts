@@ -42,7 +42,7 @@ const htmlLinks = (html: unknown) => typeof html === "string" ? [...html.matchAl
 export async function checkLinks(tx: Tx) {
   const [revisions, articles, editions, events, collections, galleries, categories] = await Promise.all([
     tx.siteRevision.findMany({ where: liveRevision(), select: { documentKey: true, pageSlug: true, payload: true } }),
-    tx.article.findMany({ where: publicStoryWhere, select: { slug: true, content: true } }),
+    tx.article.findMany({ where: publicStoryWhere, select: { id: true, slug: true, content: true } }),
     tx.edition.findMany({ where: { publication: "LIVE" }, select: { slug: true } }),
     tx.event.findMany({ where: { deletedAt: null, state: { in: ["PUBLISHED", "POSTPONED", "CANCELLED", "COMPLETED"] } }, select: { slug: true } }),
     tx.collection.findMany({ where: { hidden: false }, select: { slug: true, type: true } }),
@@ -51,7 +51,7 @@ export async function checkLinks(tx: Tx) {
   ]);
   const paths = new Set(fixed);
   const add = (prefix: string, rows: { slug: string }[]) => rows.forEach(({ slug }) => paths.add(`/${prefix}/${slug}`));
-  add("articles", articles); add("epaper", editions); add("digital-paper", editions); add("topics", collections);
+  add("articles", articles); add("articles", articles.map(({ id }) => ({ slug: String(id) }))); add("epaper", editions); add("digital-paper", editions); add("topics", collections);
   add("gallery", galleries); add("gallery", collections.filter((row) => row.type === "GALLERY")); add("events", events);
   add("categories", categories); add("pages", revisions.flatMap((row) => row.pageSlug ? [{ slug: row.pageSlug }] : []));
   add("topics", [...legacyTopics].map((slug) => ({ slug })));

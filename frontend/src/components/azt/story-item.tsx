@@ -50,7 +50,7 @@ export default function StoryItem({
       )}
       {kicker && <p className="text-meta font-bold text-newspaper-red">{kicker}</p>}
       <Heading className={cn("font-heading", headline[variant])}>
-        <Link href={`/articles/${article.slug}`} className="underline-offset-4 after:absolute after:inset-0 group-hover:underline">
+        <Link href={storyPath(article.id)} className="underline-offset-4 after:absolute after:inset-0 group-hover:underline">
           {article.title}
         </Link>
       </Heading>
@@ -81,14 +81,14 @@ export function storyCardData({ id, slug, title, excerpt, featuredImage, imageAl
 export function StoryCard({ article, deck, level = 3 }: { article: StoryCardData; deck?: boolean; level?: 2 | 3 }) {
   const Heading = `h${level}` as const;
   const kicker = storyKicker(article);
-  return <Link href={storyPath(article.slug)} className="public-card">
+  return <Link href={storyPath(article.id)} className="public-card">
     {article.featuredImage && <div className="public-card-media">
       <ReaderImage src={getImageUrl(article.featuredImage)} alt={article.imageAlt ?? ""} width={600} height={400} loading="lazy" />
     </div>}
     <div>
       {kicker && <p className="text-meta font-bold text-newspaper-red">{kicker}</p>}
       <Heading>{article.title}</Heading>
-      {deck && article.excerpt && <p className="line-clamp-3 text-muted">{article.excerpt}</p>}
+      {(deck || !article.featuredImage) && article.excerpt && <p className="line-clamp-3 text-muted">{article.excerpt}</p>}
       <p className="text-meta text-muted">{storyMeta(article)}</p>
     </div>
   </Link>;

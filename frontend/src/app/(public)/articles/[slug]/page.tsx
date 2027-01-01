@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowRight, Clock, Newspaper } from "lucide-react";
+import { ArrowLeft, ArrowRight, Clock, Newspaper } from "lucide-react";
 import Link from "next/link";
 import { notFound, permanentRedirect, unstable_rethrow } from "next/navigation";
 import Highlight from "@/components/azt/highlight";
@@ -51,7 +51,7 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
   if (typeof article === "string") return { title: "Story not found", robots: { index: false } };
 
   const picture = article.shareImage ?? (seo?.picture ? mediaUrl(seo.picture) : undefined);
-  const metadata = await publicMetadata(storyPath(article.slug), article.title, article.excerpt, picture);
+  const metadata = await publicMetadata(storyPath(article.id), article.title, article.excerpt, picture);
   return {
     ...metadata,
     openGraph: {
@@ -94,7 +94,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
 
   const query = await searchParams;
   const highlights = readHighlights(query.highlight);
-  if (article.slug !== decodeURIComponent(slug)) permanentRedirect(resultHref(`/articles/${encodeURIComponent(article.slug)}`, highlights));
+  if (String(article.id) !== slug) permanentRedirect(resultHref(storyPath(article.id), highlights));
   const canOpenPrint = article.edition?.printAvailable !== false;
   const returnToPaper = canOpenPrint && typeof query.paper === "string" && query.paper.startsWith("/digital-paper/") && !query.paper.includes("\\")
     ? query.paper : undefined;
@@ -106,7 +106,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
   const { next, related } = articleFollowups(article, candidates ?? []);
   const html = articleHtml(article.content ?? "", highlights);
   const minutes = readingMinutes(html);
-  const share = { storyId: Number(article.id), title: article.title, shareText: seo?.shareText, url: canonicalUrl(storyPath(article.slug)) };
+  const share = { storyId: Number(article.id), title: article.title, shareText: seo?.shareText, url: canonicalUrl(storyPath(article.id)) };
   const kicker = storyKicker(article);
   const modified = article.releasedAt ?? article.updatedAt;
   const updated = formatDate(modified) !== formatDate(article.createdAt);
@@ -116,8 +116,8 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
     "@type": "NewsArticle",
     headline: article.title,
     description: article.excerpt,
-    url: canonicalUrl(storyPath(article.slug)),
-    mainEntityOfPage: canonicalUrl(storyPath(article.slug)),
+    url: canonicalUrl(storyPath(article.id)),
+    mainEntityOfPage: canonicalUrl(storyPath(article.id)),
     datePublished: article.firstPublishedAt ?? undefined,
     dateModified: article.releasedAt ?? undefined,
     author: article.author ? { name: article.author } : undefined,
@@ -132,8 +132,8 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
       <article className="public-story">
         <ReadingProgress />
         <header>
-          <Link href="/articles" className="inline-flex min-h-11 items-center font-bold text-newspaper-red hover:underline" lang="en">
-            ← Latest News
+          <Link href="/articles" className="public-back" lang="en">
+            <ArrowLeft aria-hidden size={18} /> Latest News
           </Link>
           {kicker && <p className="my-2 font-semibold text-muted">{kicker}</p>}
           <h1><Highlight text={article.title} terms={highlights} /></h1>
@@ -191,7 +191,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
                 {returnToPaper ? "Back to page" : "Print page"}
               </Link>
             )}
-            <Link href={`${correction.href}?article=${encodeURIComponent(article.slug)}`} className="public-button public-button-outline">
+            <Link href={`${correction.href}?article=${article.id}`} className="public-button public-button-outline">
               Report an error
             </Link>
           </div>

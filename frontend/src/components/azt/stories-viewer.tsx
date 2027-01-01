@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play, X, ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { Dialog as RadixDialog } from "radix-ui";
 import { useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
@@ -204,8 +204,8 @@ export function StoriesViewer({ groups, container }: { groups: StoryGroup[]; con
               <span className="sr-only">{group.label}. Story {index + 1} of {group.stories.length}. </span>{story.title}
             </h2>
             {story.excerpt && <p>{story.excerpt}</p>}
-            <Link className="public-button" href={storyPath(story.slug)} onNavigate={() => { trigger.current = null; dismiss(); }}>
-              Read full story <span aria-hidden>→</span>
+            <Link className="public-button" href={storyPath(story.id)} onNavigate={() => { trigger.current = null; dismiss(); }}>
+              Read full story <ArrowRight aria-hidden size={16} />
             </Link>
           </div>
         </div>}

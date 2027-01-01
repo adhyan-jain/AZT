@@ -25,7 +25,7 @@ export async function loadHomeData(blocks: HomeBlock[], circles: StoryCircle[] =
   const [articles, pins, topics, issue, archive, events, gallery, videos, introduction, achievements] = await Promise.all([
     loadArticles(), pinsRequest, topicsRequest,
     contains("issue") ? loadCurrentIssue() : undefined,
-    contains("archive") ? loadEditions() : undefined,
+    contains("archive") || contains("issue") ? loadEditions() : undefined,
     contains("events") ? (typeof window === "undefined" ? publicEvents(eventParams) : api.get<List<EventListItem>>(`/api/events?${eventParams}`, { anonymous: true })).then((result) => result.data, (error) => { unstable_rethrow(error); return null; }) : undefined,
     contains("gallery") ? loadSiteList<GalleryCard>("/galleries?limit=30") : undefined,
     contains("videos") ? loadSiteList<Video>("/videos?limit=30") : undefined,

@@ -1,5 +1,6 @@
 "use client";
 
+import { storyPath } from "@/lib/metadata";
 import { ArrowLeft, BookOpen, Download, Maximize, Minus, Plus, RotateCw, Share2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -114,14 +115,14 @@ function Viewer({ edition, stories, editions }: { edition: Edition; stories: Pag
     }
   }
 
-  const storyHref = (slug: string) => resultHref(`/articles/${encodeURIComponent(slug)}?${new URLSearchParams({ paper: href })}`, terms);
+  const storyHref = (id: number | string) => resultHref(`${storyPath(id)}?${new URLSearchParams({ paper: href })}`, terms);
   const shown = step === 2 ? [page, page + 1] : [page];
   const onPage = stories.filter((story) => shown.some((n) => story.pageLinks?.some((link) => link.pageNumber === n) || story.pdfPageNumber === n));
   // Nothing is shown for a page with no web article, such as a page of advertisements.
   const aside = onPage.length ? <section aria-labelledby="page-stories" className="public-paper-stories w-full bg-paper p-4 text-charcoal">
     <h2 id="page-stories" className="border-b border-border pb-1 text-headline-list font-bold" lang="en">Read as articles</h2>
     <ol className="divide-y divide-border">{onPage.map((story) => <li key={story.id}>
-      <Link href={storyHref(story.slug)} className="flex min-h-11 items-center py-2 font-heading underline-offset-4 hover:underline">{story.title}</Link>
+      <Link href={storyHref(story.id)} className="flex min-h-11 items-center py-2 font-heading underline-offset-4 hover:underline">{story.title}</Link>
     </li>)}</ol>
   </section> : null;
 
@@ -129,7 +130,7 @@ function Viewer({ edition, stories, editions }: { edition: Edition; stories: Pag
 
   return <div ref={reader} className="page-wrap public-page public-reader">
     <AnalyticsView issueId={issueId} />
-    <Link href="/archive" className="inline-flex min-h-11 items-center gap-2 font-bold text-newspaper-red hover:underline" lang="en">
+    <Link href="/archive" className="public-back" lang="en">
       <ArrowLeft aria-hidden size={18} /> Past Papers
     </Link>
     <h1><Highlight text={issueRange(edition)} terms={terms} /></h1>

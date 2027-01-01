@@ -61,7 +61,7 @@ export function PublicHome({ blocks, circles = [], data, now, groups = navGroups
           break;
         case "issue":
           if (!data.issue && block.fallback === "hide" && data.issue !== null) return null;
-          content = <PaperBand title={title} edition={data.issue} editions={editorial ? undefined : data.archive} late={data.late} failed={data.issue === null} />;
+          content = <PaperBand title={title} edition={data.issue} editions={data.archive} late={data.late} failed={data.issue === null} />;
           break;
         case "topic":
           if (!cards.length && !editorial && !storyFailure) return null;

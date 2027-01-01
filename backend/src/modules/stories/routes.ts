@@ -26,6 +26,8 @@ router.get("/:slug", optionalAuthenticate, asyncHandler(async (req, res) => {
   });
   if (result.redirect) return res.redirect(308, `/api/articles/${encodeURIComponent(result.redirect)}`);
   if (result.data && !result.data.isPublished) res.set("X-Robots-Tag", "noindex");
+  // The site moves a headline address to the numbered one.
+  if (result.data?.isPublished) res.set("X-Story-Id", String(result.data.id));
   res.json(result);
 }));
 

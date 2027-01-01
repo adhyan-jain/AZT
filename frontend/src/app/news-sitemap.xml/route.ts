@@ -7,8 +7,8 @@ export async function GET() {
   const articles = await loadAllArticles({ order: "published", recent: "true" }, 1000);
   if (!articles) return syndicationUnavailable();
   const brand = await loadPublicationBrand();
-  const items = articles.flatMap(({ slug, title, firstPublishedAt, isPublished }) =>
-    !isPublished || !firstPublishedAt ? [] : [`<url><loc>${xmlText(canonicalUrl(storyPath(slug)))}</loc><news:news>
+  const items = articles.flatMap(({ id, title, firstPublishedAt, isPublished }) =>
+    !isPublished || !firstPublishedAt ? [] : [`<url><loc>${xmlText(canonicalUrl(storyPath(id)))}</loc><news:news>
       <news:publication><news:name>${xmlText(brand.name)}</news:name><news:language>hi</news:language></news:publication>
       <news:publication_date>${xmlText(firstPublishedAt)}</news:publication_date><news:title>${xmlText(title)}</news:title>
     </news:news></url>`]);

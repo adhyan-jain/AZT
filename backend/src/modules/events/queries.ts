@@ -69,7 +69,7 @@ export async function detailPublic(slug: string) {
     where: { ...publicEvent, slug },
     include: {
       ...eventRelations,
-      story: { where: publicStoryWhere, select: { slug: true, title: true } },
+      story: { where: publicStoryWhere, select: { id: true, slug: true, title: true } },
       entries: {
         where: {
           AND: [hasResult, resultConsent()],

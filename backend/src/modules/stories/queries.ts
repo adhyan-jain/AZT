@@ -9,7 +9,7 @@ import { ApiError } from "@/lib/errors";
 import { clock } from "@/lib/clock";
 import { publicIssue } from "@/modules/issues/queries";
 import { can, Permission, UserActor } from "@/policy";
-import { blockers, publicStoryWhere, purgeAfter, removalReferences, storyNotFound, storyResource, storyScopeInclude } from "./model";
+import { blockers, publicStoryWhere, purgeAfter, removalReferences, storyKey, storyNotFound, storyResource, storyScopeInclude } from "./model";
 import { editionAccessWhere, storyAccessWhere, storyAssignmentWhere } from "./access";
 import { queueQuery } from "./schemas";
 
@@ -128,7 +128,7 @@ class Gone extends ApiError {
 
 export async function getArticle(req: Request) {
   const slug = req.params.slug as string;
-  const article = await prisma.article.findUnique({ where: { slug }, include });
+  const article = await prisma.article.findUnique({ where: storyKey(slug), include });
   if (!article) {
     const alias = await prisma.storySlug.findUnique({
       where: { slug },

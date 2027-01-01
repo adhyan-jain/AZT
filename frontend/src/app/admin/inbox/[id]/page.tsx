@@ -1,5 +1,6 @@
 "use client";
 
+import { storyPath } from "@/lib/metadata";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -18,7 +19,7 @@ type Item = InboxRow & {
   body: string; locality: string | null; eventDate: string | null; page: number | null; listingReference: string | null;
   whatsappOk: boolean; contactPermission: boolean; consentAt: string; consentText: string;
   redactedAt: string | null;
-  article: { slug: string } | null; convertedArticle: { id: number } | null; duplicateOfId: number | null;
+  article: { id: number; slug: string } | null; convertedArticle: { id: number } | null; duplicateOfId: number | null;
   messages: (Message & { id: number })[];
   attachments: { id: number; contentType: string; size: number }[];
   actions: (Action | "transition")[]; transitions: Transition[]; conversionWhy: string | null; assignees: Assignee[];
@@ -176,7 +177,7 @@ export default function InboxDetailPage() {
       <dl className="grid gap-3 sm:grid-cols-2">
         {values.filter(([, value]) => value !== null).map(([key, value]) => <div key={key}><dt className="text-meta text-muted">{key}</dt><dd>{value}</dd></div>)}
       </dl>
-      {item.article && <Link href={`/articles/${encodeURIComponent(item.article.slug)}`} className="inline-flex min-h-11 items-center text-newspaper-red underline">View story for correction</Link>}
+      {item.article && <Link href={storyPath(item.article.id)} className="inline-flex min-h-11 items-center text-newspaper-red underline">View story for correction</Link>}
       {item.duplicateOfId && <Link href={`/admin/inbox/${item.duplicateOfId}`} className="inline-flex min-h-11 items-center text-newspaper-red underline">View original message</Link>}
       <p className="whitespace-pre-wrap break-words border border-border-dark bg-paper p-4">{item.body}</p>
     </section>

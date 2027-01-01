@@ -10,7 +10,7 @@ import { buttonClass } from "@/components/ui/button";
 import { errorStatus } from "@/lib/api";
 import { eventHref, eventKinds, localEventDate, showEventDate } from "@/lib/events";
 import { publicEvent } from "@/lib/events-api";
-import { canonicalUrl, jsonLdText } from "@/lib/metadata";
+import { canonicalUrl, jsonLdText, storyPath } from "@/lib/metadata";
 import { publicMetadata } from "@/lib/public-metadata";
 import { articleHtml } from "@/lib/sanitize";
 
@@ -87,7 +87,7 @@ export default async function EventPage({ params, searchParams }: Props) {
         )}
       </div>
       {event.body && <div className="story-body max-w-prose" dangerouslySetInnerHTML={{ __html: articleHtml(event.body) }} />}
-      {event.story && <TextLink href={`/articles/${encodeURIComponent(event.story.slug)}`}>{event.story.title}</TextLink>}
+      {event.story && <TextLink href={storyPath(event.story.id)}>{event.story.title}</TextLink>}
       {(event.rules || event.ageBands.length > 0) && (
         <section>
           <SectionTitle>Rules and Eligibility</SectionTitle>

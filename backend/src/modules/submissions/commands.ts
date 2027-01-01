@@ -14,7 +14,7 @@ import { reloadSession, type SessionInfo } from "@/modules/auth/session";
 import { assertVersion } from "@/modules/issues/model";
 import { imageUrl } from "@/modules/media/store";
 import { newArticle } from "@/modules/stories/commands";
-import { contentOf } from "@/modules/stories/model";
+import { contentOf, storyKey } from "@/modules/stories/model";
 import { type UserActor } from "@/policy";
 import prisma from "@/utils/prisma";
 import { copyStoryPhotos, deleteFiles, prepareFiles, storeFiles } from "./files";
@@ -58,7 +58,7 @@ export async function create(raw: unknown, files: Express.Multer.File[], ctx: Co
         });
       }
       const article = data.kind === "CORRECTION" && data.articleSlug
-        ? await tx.article.findFirst({ where: { slug: data.articleSlug, publication: "LIVE", liveRevisionId: { not: null } }, select: { id: true } })
+        ? await tx.article.findFirst({ where: { ...storyKey(data.articleSlug), publication: "LIVE", liveRevisionId: { not: null } }, select: { id: true } })
         : null;
       if (data.kind === "CORRECTION" && data.articleSlug && !article) {
         throw new ApiError("NOT_FOUND", "Article not found", "यह खबर नहीं मिली।", [{ path: "articleSlug", message: "प्रकाशित खबर का सही लिंक लिखें।" }]);

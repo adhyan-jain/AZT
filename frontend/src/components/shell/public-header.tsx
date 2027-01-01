@@ -64,7 +64,7 @@ export default function PublicHeader({ groups, fontClass, container, name = site
       <header className="public-header" data-scrolled={scrolled} data-hidden={hidden}>
         <div className="page-wrap public-header-inner">
           <Link className="public-brand" href="/">
-            <span>{name}<span lang="en" className="block text-xs font-medium text-muted">{tagline}</span></span>
+            <span>{name}</span>
           </Link>
           <nav className="public-nav" aria-label="Main" lang="en">
             <ul>
@@ -111,6 +111,7 @@ export default function PublicHeader({ groups, fontClass, container, name = site
               <RadixDialog.Title lang="en" className="text-2xl font-bold">Menu</RadixDialog.Title>
               <DialogClose aria-label="Close" className="public-icon"><X aria-hidden /></DialogClose>
             </div>
+            <p lang="en">{tagline}</p>
             <div className="flex flex-wrap gap-3">
               <DialogClose asChild><Link href={issueLinks.current.href} className="public-button public-button-white" lang="en">Read the Paper</Link></DialogClose>
               <DialogClose asChild><Link href={submitNews.href} className="public-button public-button-outline" lang="en">{submitNews.label}</Link></DialogClose>

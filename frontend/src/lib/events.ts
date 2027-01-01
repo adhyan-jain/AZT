@@ -24,7 +24,7 @@ export type EventListItem = {
 export type PublicEvent = EventListItem & {
   body: string; mapUrl: string | null; rules: string; contact: string | null; ageBands: Band[];
   registration: { open: boolean; reason: string | null; opensAt: string | null; closesAt: string | null; waitlistEnabled: boolean; seatsLeft?: number };
-  story: { slug: string; title: string } | null;
+  story: { id: number; slug: string; title: string } | null;
   communities: Omit<Taxon, "id">[]; regions: Omit<Taxon, "id">[];
   results: { name: string; ageBand: string | null; rank: number | null; locality: string }[];
   gallery: { caption: string; credit: string; altText: string; url: string }[];

@@ -112,7 +112,7 @@ export async function detail(actor: UserActor, id: number) {
       listingReference: true, whatsappOk: true, contactPermission: true, consentAt: true, consentText: true,
       convertedAt: true, redactedAt: true, version: true,
       duplicateOf: { select: { id: true, kind: true, state: true, assignedToId: true } },
-      article: { select: { slug: true } },
+      article: { select: { id: true, slug: true } },
       convertedArticle: { select: { id: true } },
       attachments: { orderBy: { id: "asc" }, select: { id: true, contentType: true, size: true } },
       messages: { orderBy: { id: "asc" }, select: messages },

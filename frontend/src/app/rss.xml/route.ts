@@ -12,8 +12,8 @@ export async function GET() {
   } catch {
     return syndicationUnavailable();
   }
-  const items = articles.filter(({ isPublished }) => isPublished).map(({ id, slug, title, excerpt, firstPublishedAt }) =>
-    `<item><title>${xmlText(title)}</title><link>${xmlText(canonicalUrl(storyPath(slug)))}</link>
+  const items = articles.filter(({ isPublished }) => isPublished).map(({ id, title, excerpt, firstPublishedAt }) =>
+    `<item><title>${xmlText(title)}</title><link>${xmlText(canonicalUrl(storyPath(id)))}</link>
       <guid isPermaLink="false">${xmlText(canonicalUrl(`/#story-${id}`))}</guid>
       ${excerpt ? `<description>${xmlText(excerpt)}</description>` : ""}
       ${firstPublishedAt ? `<pubDate>${new Date(firstPublishedAt).toUTCString()}</pubDate>` : ""}</item>`);

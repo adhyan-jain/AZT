@@ -17,6 +17,9 @@ import { can, Resource, UserActor } from "@/policy";
 export const storyNotFound = () => new ApiError("NOT_FOUND", "Article not found", "लेख नहीं मिला");
 
 // The reader columns also carry legacy releases with no revision pointer.
+/** A public story address is its number; the older headline slug still works. */
+export const storyKey = (key: string) => /^\d{1,9}$/.test(key) ? { id: Number(key) } : { slug: key };
+
 export const publicStoryWhere = {
   isPublished: true, publication: { not: "WITHDRAWN" }, deletedAt: null,
 } satisfies Prisma.ArticleWhereInput;

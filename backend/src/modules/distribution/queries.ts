@@ -78,7 +78,7 @@ async function project(tx: Tx, stories: Story[], issues: Issue[]) {
   return [
     ...stories.map((row) => ({
       id: row.id, kind: "STORY" as const, status: "LIVE" as const, title: row.title, summary: row.excerpt,
-      canonicalUrl: absolute(`/articles/${encodeURIComponent(row.slug)}`), publishedAt: iso(row.releasedAt),
+      canonicalUrl: absolute(`/articles/${row.id}`), publishedAt: iso(row.releasedAt),
       revision: row.liveRevisionId, corrected: !!row.correctionNote, media: media(storyPictureNames(row)),
       classification: {
         regions: ascending(row.regions.map(({ regionId }) => regionId)),

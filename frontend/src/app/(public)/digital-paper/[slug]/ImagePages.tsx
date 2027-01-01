@@ -19,7 +19,7 @@ function hotspots(stories: PageStory[], page: number) {
       if (!area || ![area.x, area.y, area.w, area.h].every((v) => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1)) return;
       const id = `${story.id}-${i}`;
       regions.push({ id, kind: "story", label: story.title, x: area.x * 100, y: area.y * 100, w: area.w * 100, h: area.h * 100 });
-      slugs.set(id, story.slug);
+      slugs.set(id, String(story.id));
     });
   }
   return { regions, slugs };

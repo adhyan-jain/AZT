@@ -28,6 +28,6 @@ export default async function CorrectionPage({ searchParams }: { searchParams: P
     {slug && !article && <div className="mb-4">
       {unavailable ? <LoadError message="Could not load story details." /> : <Notice tone="warning">This story was not found. You can enter the correct link below.</Notice>}
     </div>}
-    <SubmissionForm mode="CORRECTION" key={article?.slug ?? ""} article={article ? { slug: article.slug, title: article.title, date: article.createdAt, pages } : undefined} />
+    <SubmissionForm mode="CORRECTION" key={article?.slug ?? ""} article={article ? { slug: String(article.id), title: article.title, date: article.createdAt, pages } : undefined} />
   </div>;
 }

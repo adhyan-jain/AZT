@@ -16,7 +16,7 @@ export async function GET() {
     ...collections.flatMap(({ slug, type }) => type === "GALLERY" ? [`/gallery/${encodeURIComponent(slug)}`]
       : !legacy.has(slug) ? [`/topics/${encodeURIComponent(slug)}`] : []),
     ...galleries.map(({ slug }) => `/gallery/${encodeURIComponent(slug)}`),
-    ...articles.filter(({ isPublished }) => isPublished).map(({ slug }) => storyPath(slug)),
+    ...articles.filter(({ isPublished }) => isPublished).map(({ id }) => storyPath(id)),
     ...editions.filter(hasDigitalCopy).map(({ slug }) => issuePath(slug)),
   ]);
   return xml(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${Array.from(pages, (path) =>

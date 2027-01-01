@@ -43,7 +43,7 @@ export function TopStories({ stories, title, reader = false }: { stories: StoryC
       style={{ "--stage-color": palette[active % palette.length] } as CSSProperties}
       onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovered(true); }}
       onPointerLeave={() => setHovered(false)}>
-      <Link href={storyPath(article.slug)} className="public-stage-copy">
+      <Link href={storyPath(article.id)} className="public-stage-copy">
         {reader && kicker && <p className="public-stage-kicker">{kicker}</p>}
         <div key={article.id}><h2>{article.title}</h2></div>
         {article.excerpt && <p key={`excerpt-${article.id}`} className="line-clamp-4">{article.excerpt}</p>}
@@ -53,7 +53,7 @@ export function TopStories({ stories, title, reader = false }: { stories: StoryC
         {!reader && oldImage && <img src={getImageUrl(oldImage)} alt="" aria-hidden />}
         <ReaderImage key={article.id} src={getImageUrl(article.featuredImage)} alt={article.imageAlt ?? ""}
           width={1200} height={800} fetchPriority={active === 0 ? "high" : "auto"} className="public-stage-image" />
-        <Link href={storyPath(article.slug)} aria-label={article.title} tabIndex={-1} aria-hidden className="absolute inset-0" />
+        <Link href={storyPath(article.id)} aria-label={article.title} tabIndex={-1} aria-hidden className="absolute inset-0" />
       </div>}
     </div>
     {stories.length > 1 && <div className="page-wrap public-stage-picker" style={{ "--slide-count": stories.length } as CSSProperties}>
@@ -91,7 +91,7 @@ export function DelhiPanels({ stories, reader = false }: { stories: StoryCardDat
   const [active, setActive] = useState(0);
   const [touchStart, setTouchStart] = useState<number>();
   return <div className="public-panels">
-    {stories.map((story, i) => <Link key={story.id} data-active={active === i} href={storyPath(story.slug)}
+    {stories.map((story, i) => <Link key={story.id} data-active={active === i} href={storyPath(story.id)}
       onFocus={reader ? undefined : () => setActive(i)}
       onPointerEnter={reader ? undefined : (event) => { if (event.pointerType === "mouse") setActive(i); }}
       onPointerDown={reader ? undefined : (event) => { setTouchStart(event.pointerType === "touch" && active !== i ? i : undefined); }}

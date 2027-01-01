@@ -1,43 +1,28 @@
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import type { CSSProperties, ReactNode } from "react";
-import IssueCover from "./issue-cover";
+import type { ReactNode } from "react";
+import IssueCarousel from "./issue-carousel";
 import { ContentBody, CounterpartTabs, Picture } from "./site-content";
-import { coverUrl, hasDigitalCopy, issueRange } from "@/lib/issues";
-import { issueLinks } from "@/lib/nav";
+import { coverUrl, hasDigitalCopy } from "@/lib/issues";
 import type { GalleryCard, StaticPage, Timeline } from "@/lib/site-content";
 import type { Edition } from "@/types";
 
 export function PublicSectionTitle({ title, href, label = "See All" }: { title: string; href?: string; label?: string }) {
   return <div className="public-section-head">
     <h2>{title}</h2>
-    {href && <Link href={href} lang="en">{label} <span aria-hidden>→</span></Link>}
+    {href && <Link href={href} lang="en">{label} <ArrowRight aria-hidden size={16} /></Link>}
   </div>;
 }
 
 export function PaperBand({ title, edition, editions, late, failed }: {
   title: string; edition?: Edition | null; editions?: Edition[] | null; late?: boolean; failed?: boolean;
 }) {
-  const covers = [...new Map([...(edition ? [edition] : []), ...(editions ?? [])].map((row) => [row.slug, row])).values()]
-    .filter((row) => hasDigitalCopy(row) && coverUrl(row)).slice(0, 7);
-  const [first, ...rest] = covers;
-  const left = rest.filter((_, i) => i % 2 === 0).reverse();
-  const fan = first ? [...left, first, ...rest.filter((_, i) => i % 2 !== 0)] : [];
-  return <section className="public-paper public-section" data-covers={!!fan.length}>
-    <div className="page-wrap">
-      <h2 className="public-section-title">{title}</h2>
-      <p>{edition ? `${late ? "Latest available issue · " : ""}${issueRange(edition)}` : failed ? "Could not load issue details right now." : "No issue available yet."}</p>
-      <div className="flex flex-wrap justify-center gap-3">
-        {(edition || failed) && <Link className="public-button public-button-white"
-          href={edition ? `/digital-paper/${edition.slug}` : issueLinks.current.href}>Read the Paper</Link>}
-        <Link className="public-button public-button-outline" href="/archive">Past Papers</Link>
-      </div>
-    </div>
-    {fan.length > 0 && <ul className="public-fan" aria-label="Newspaper covers">
-      {fan.map((row, index) => <li key={row.slug}
-        style={{ "--fan-position": index - left.length, zIndex: 9 - Math.abs(index - left.length) } as CSSProperties}>
-        <IssueCover edition={row} />
-      </li>)}
-    </ul>}
+  // Date order, so older issues sit to the left of the newest.
+  const covers = [...new Map([...(editions ?? []), ...(edition ? [edition] : [])].map((row) => [row.slug, row])).values()]
+    .filter((row) => hasDigitalCopy(row) && coverUrl(row))
+    .sort((x, y) => String(x.startDate).localeCompare(String(y.startDate)));
+  return <section className="public-paper public-section">
+    <IssueCarousel title={title} editions={covers} late={late} failed={failed} />
   </section>;
 }
 

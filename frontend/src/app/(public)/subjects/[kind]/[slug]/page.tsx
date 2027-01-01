@@ -1,3 +1,4 @@
+import { storyPath } from "@/lib/metadata";
 import Link from "next/link";
 import { notFound, permanentRedirect, unstable_rethrow } from "next/navigation";
 import Highlight from "@/components/azt/highlight";
@@ -60,7 +61,7 @@ export default async function SubjectPage({ params, searchParams }: {
         {item.descriptionEn && <p className="whitespace-pre-wrap"><Highlight text={item.descriptionEn} terms={terms} /></p>}</div>
     </details>}
     {item.stories.length ? <ul className="public-story-grid public-grid-feature">{item.stories.map((story) => <li key={story.id} className="py-2">
-      <Link className="public-card" href={resultHref(`/articles/${encodeURIComponent(story.slug)}`, terms)}>
+      <Link className="public-card" href={resultHref(storyPath(story.id), terms)}>
         <h2>{story.title}</h2>
         {story.excerpt && <p className="text-muted">{story.excerpt}</p>}
       </Link>

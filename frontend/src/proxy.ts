@@ -51,6 +51,8 @@ export async function proxy(request: NextRequest) {
         method: "HEAD", cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(5000),
       });
       if (result.status === 410) return withdrawnResponse(request.method === "HEAD");
+      const id = result.headers.get("x-story-id");
+      if (id && slug !== id) return NextResponse.redirect(new URL(`/articles/${id}${request.nextUrl.search}`, request.url), 308);
       if (result.status === 308) {
         const location = oldStoryLocation(result.headers.get("location"));
         if (location) return NextResponse.redirect(new URL(location + request.nextUrl.search, request.url), 308);
