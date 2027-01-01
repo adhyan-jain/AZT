@@ -21,7 +21,7 @@ import { authRouter } from "@/modules/auth/routes";
 import usersRouter from "@/modules/users/routes";
 import { notFound, errorHandler } from "@/middleware/errorHandler";
 import { ApiError } from "@/lib/errors";
-import { isRead, limitRequests } from "@/lib/rateLimit";
+import { fromWebServer, isRead, limitRequests } from "@/lib/rateLimit";
 import { readToken } from "@/modules/auth/session";
 import { adminAnalyticsRouter, analyticsRouter } from "@/modules/analytics/routes";
 import { notificationsRouter } from "@/modules/notifications/routes";
@@ -66,11 +66,11 @@ export function createApp() {
     }),
   );
   app.use("/api", limitRequests("writes", 600, { skip: (req) => isRead(req.method) || /^\/analytics\/?$/i.test(req.path) }));
-  app.use("/api/search", limitRequests("search", 600, { skip: (req) => !isRead(req.method), passOnStoreError: true }));
+  app.use("/api/search", limitRequests("search", 600, { skip: (req) => !isRead(req.method) || fromWebServer(req), passOnStoreError: true }));
   app.use(
     ["/api/articles", "/api/editions", "/api/media", "/api/regions", "/api/communities", "/api/categories", "/api/directory"],
     // Pages rendered by the website all come from its one address, so this only stops floods.
-    limitRequests("public-reads", 3000, { skip: (req) => !isRead(req.method), store: new MemoryStore() }),
+    limitRequests("public-reads", 3000, { skip: (req) => !isRead(req.method) || fromWebServer(req), store: new MemoryStore() }),
   );
   app.use(express.json({ limit: "1mb" }));
 

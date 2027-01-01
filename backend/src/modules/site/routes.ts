@@ -4,7 +4,7 @@ import { assertCan } from "@/lib/authorise";
 import { commandContext } from "@/lib/command";
 import { ApiError } from "@/lib/errors";
 import { asyncHandler } from "@/lib/http";
-import { limitRequests } from "@/lib/rateLimit";
+import { fromWebServer, limitRequests } from "@/lib/rateLimit";
 import { authenticate, requireStaff } from "@/middleware/auth";
 import prisma from "@/utils/prisma";
 import { sessionAccess } from "@/policy";
@@ -15,7 +15,7 @@ import { activate, history, saveDraft, type Target } from "./revisions";
 import { kind, previewInput, slug } from "./schemas";
 
 export const publicSiteRouter = Router();
-publicSiteRouter.use(limitRequests("site-reads", 600, { passOnStoreError: true }), (_req, res, next) => {
+publicSiteRouter.use(limitRequests("site-reads", 600, { passOnStoreError: true, skip: fromWebServer }), (_req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });

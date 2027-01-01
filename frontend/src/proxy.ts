@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { oldStoryLocation, withdrawnResponse } from "@/lib/withdrawn-story";
 import { decide } from "@/lib/admin-access";
+import { webServerHeaders } from "@/lib/backend-fetch";
 
 const backend = process.env.BACKEND_URL || "http://localhost:4000";
 // Production uses the __Host- name, which only a secure same-host response can set.
@@ -48,7 +49,7 @@ export async function proxy(request: NextRequest) {
     try {
       const slug = request.nextUrl.pathname.slice("/articles/".length);
       const result = await fetch(`${backend}/api/articles/${slug}`, {
-        method: "HEAD", cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(5000),
+        method: "HEAD", headers: webServerHeaders(), cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(5000),
       });
       if (result.status === 410) return withdrawnResponse(request.method === "HEAD");
       const id = result.headers.get("x-story-id");

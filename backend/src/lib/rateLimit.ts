@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { log } from "@/lib/logger";
 import { ipKeyGenerator, rateLimit, type Options, type Store } from "express-rate-limit";
 import prisma from "@/utils/prisma";
@@ -50,6 +51,17 @@ export function limitRequests(bucket: string, limit: number, options: Partial<Op
     },
     handler: (req, res, next) => next(new ApiError("RATE_LIMITED")),
   });
+}
+
+/**
+ * Pages are rendered by our own web server, so to the API all their visitors
+ * look like one address. It proves who it is with a shared key; without the
+ * key set, nobody is exempt.
+ */
+export function fromWebServer(req: { get(name: string): string | undefined }) {
+  const key = process.env.WEB_SERVER_KEY ?? "";
+  const sent = req.get("x-web-server-key") ?? "";
+  return key.length >= 32 && sent.length === key.length && timingSafeEqual(Buffer.from(sent), Buffer.from(key));
 }
 
 export const isRead = (method: string) => method === "GET" || method === "HEAD" || method === "OPTIONS";

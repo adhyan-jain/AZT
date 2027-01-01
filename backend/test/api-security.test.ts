@@ -1,3 +1,4 @@
+import { fromWebServer } from "@/lib/rateLimit";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "@/app";
@@ -74,6 +75,17 @@ describe("API security and sessions", () => {
 });
 
 describe("shared rate limits", () => {
+  it("recognises our own web server only by the full shared key", () => {
+    const from = (key: string) => fromWebServer({ get: () => key });
+    const key = "k".repeat(32);
+    expect(from(key)).toBe(false);
+    vi.stubEnv("WEB_SERVER_KEY", key);
+    expect([from(key), from("x".repeat(32)), from("")]).toEqual([true, false, false]);
+    vi.stubEnv("WEB_SERVER_KEY", "short");
+    expect(from("short")).toBe(false);
+    vi.unstubAllEnvs();
+  });
+
   it("shares an account's failed login counter across app instances", async () => {
     const start = Date.now();
     clock.now = () => new Date(start);

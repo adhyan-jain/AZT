@@ -34,3 +34,5 @@ Plan for Postgres with backups and sufficient connections for API replicas and w
 | Uploads, media, backups and logs | Retain approved originals and derivatives needed to reproduce public issues. Choose storage version and backup expiry explicitly. Review unreferenced media in operations before removing it. Limit production log access and retention. |
 
 See [local setup](run-local.md) and [recovery procedures](operations-recovery.md).
+
+Set the same random `WEB_SERVER_KEY` (32 or more characters) on the API and the web server. Page rendering reaches the API from one address; the key exempts it from public read limits. Do not prefix it with `NEXT_PUBLIC_`.
