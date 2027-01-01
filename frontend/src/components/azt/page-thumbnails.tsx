@@ -18,7 +18,7 @@ export default function PageThumbnails({
   vertical?: boolean;
 }) {
   return (
-    <ul aria-label="पन्ने" className={cn("on-dark flex gap-2 bg-charcoal p-2", vertical ? "flex-col" : "overflow-x-auto")}>
+    <ul aria-label="पन्ने" className={cn("public-thumbnails on-dark flex gap-2 bg-charcoal p-2", vertical ? "flex-col" : "overflow-x-auto")}>
       {pages.map((p) => (
         <li key={p} className="shrink-0">
           <button

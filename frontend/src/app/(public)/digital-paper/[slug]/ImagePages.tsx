@@ -62,20 +62,17 @@ export default function ImagePages({ slug, count = 0, pageNumber, zoom, rotation
   const width = Math.max(1, double ? (available - 8) / 2 : available);
   const size = (fit ? width : Math.min(700, width)) * zoom;
 
-  return <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-    <div className="order-2 lg:order-none lg:overflow-y-auto">
-      <div className="lg:hidden"><PageThumbnails pages={nearby} current={pageNumber} onSelect={onSelectPage} render={thumbnail} /></div>
-      <div className="hidden lg:block"><PageThumbnails vertical pages={nearby} current={pageNumber} onSelect={onSelectPage} render={thumbnail} /></div>
-    </div>
+  return <div className="public-reader-pages">
     <div ref={canvas} {...gesture} tabIndex={0} role="region" aria-label={`पन्ना ${pageNumber}`} style={{ touchAction: zoom > 1 ? "pan-x pan-y" : "pan-y" }}
-      className="order-1 flex min-h-[60dvh] min-w-0 flex-1 touch-pan-y overflow-auto bg-charcoal-light p-3 lg:order-none lg:min-h-0">
-      <div className="m-auto flex h-fit gap-2">
+      className="public-reader-canvas on-dark">
+      <div className="mx-auto flex w-max gap-2">
         {(double ? [pageNumber, pageNumber + 1] : [pageNumber]).map((page) =>
           <PageImage key={page} src={src(page, low ? "thumb" : "preview")} page={page} width={size} rotation={rotation}
             stories={stories} openStory={openStory} onReady={() => onPageReady(pageNumber)} onError={onLoadError} />,
         )}
       </div>
     </div>
-    <div className="order-3 flex lg:order-none">{aside}</div>
+    <PageThumbnails pages={nearby} current={pageNumber} onSelect={onSelectPage} render={thumbnail} />
+    {aside}
   </div>;
 }

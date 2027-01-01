@@ -21,7 +21,7 @@ export default async function CorrectionPage({ searchParams }: { searchParams: P
   }
   const pages = article?.pages?.map(({ pageNumber }) => pageNumber) ?? [];
   if (!pages.length && article?.pdfPageNumber) pages.push(article.pdfPageNumber);
-  return <div className="mx-auto max-w-[44rem] px-4 py-7">
+  return <div className="page-wrap public-page">
     <FormHeading title={copy.CORRECTION.heading} intro={copy.CORRECTION.intro} />
     {slug && !article && <div className="mb-4">
       {unavailable ? <LoadError message="खबर की जानकारी लोड नहीं हो सकी।" /> : <Notice tone="warning">यह खबर नहीं मिली। सही लिंक नीचे लिख सकते हैं।</Notice>}

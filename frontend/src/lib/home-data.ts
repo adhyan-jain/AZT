@@ -1,5 +1,5 @@
 import { unstable_rethrow } from "next/navigation";
-import type { HomeData } from "@/components/azt/home-blocks";
+import type { HomeData } from "@/lib/home-content";
 import { api, fetchArticles } from "./api";
 import { loadArticles, loadCurrentIssue, loadEditions } from "./content";
 import { publicEvents } from "./events-api";

@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "My Registration", robots: { index: f
 
 export default function EntryPage() {
   return (
-    <div className="page-wrap space-y-4 py-4">
+    <div className="page-wrap public-page space-y-4">
       <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Events", href: "/events" }, { label: "My Registration" }]} />
       <h1 className="border-b-2 border-charcoal pb-2 font-heading text-headline-story">My Registration</h1>
       <EntryClient />

@@ -34,7 +34,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function EventPage({ params, searchParams }: Props) {
   const event = await getEvent((await params).slug);
   const terms = readHighlights((await searchParams).highlight);
-  if (!event) return <div className="page-wrap py-6"><LoadError message="यह कार्यक्रम अभी नहीं खुल सका।" /></div>;
+  if (!event) return <div className="page-wrap public-page"><LoadError message="यह कार्यक्रम अभी नहीं खुल सका।" /></div>;
   const href = eventHref(event.slug);
   const time = (value: string) => event.allDay ? localEventDate(value) : value;
   const note = event.state === "CANCELLED" ? "कार्यक्रम रद्द है।" : event.state === "POSTPONED" ? "कार्यक्रम स्थगित है।" : null;
@@ -56,7 +56,7 @@ export default async function EventPage({ params, searchParams }: Props) {
   };
 
   return (
-    <article className="page-wrap space-y-6 py-4">
+    <article className="page-wrap public-page space-y-6">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(jsonLd) }} />
       <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Events", href: "/events" }, { label: event.title }]} />
       <header className="border-b-2 border-charcoal pb-3">

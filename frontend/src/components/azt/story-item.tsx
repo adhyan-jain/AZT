@@ -10,12 +10,12 @@ const headline = {
   list: "text-headline-list",
 };
 
-export function storyMeta(article: Article) {
+export function storyMeta(article: StoryCardData) {
   const date = formatDate(article.createdAt);
   return article.pdfPageNumber ? `${date} · छपा: पृष्ठ ${article.pdfPageNumber}` : date;
 }
 
-export const storyKicker = (article: Article) =>
+export const storyKicker = (article: StoryCardData) =>
   article.regions?.[0]?.name ?? article.communities?.[0]?.name ?? article.categories?.[0]?.name;
 
 export default function StoryItem({
@@ -68,4 +68,35 @@ export function StoryList({ articles, level }: { articles: Article[]; level?: 2 
       ))}
     </ul>
   );
+}
+
+export type StoryCardData = Pick<Article, "id" | "slug" | "title" | "excerpt" | "featuredImage" | "imageAlt" | "communities" | "regions" | "categories" | "createdAt" | "pdfPageNumber">;
+
+export function storyCardData({ id, slug, title, excerpt, featuredImage, imageAlt, communities, regions, categories, createdAt, pdfPageNumber }: Article): StoryCardData {
+  return { id, slug, title, excerpt, featuredImage, imageAlt, communities, regions, categories, createdAt, pdfPageNumber };
+}
+
+export function StoryCard({ article, deck, level = 3 }: { article: StoryCardData; deck?: boolean; level?: 2 | 3 }) {
+  const Heading = `h${level}` as const;
+  const kicker = storyKicker(article);
+  return <Link href={`/articles/${article.slug}`} className="public-card">
+    {article.featuredImage && <div className="public-card-media">
+      {/* eslint-disable-next-line @next/next/no-img-element -- media hosts are deployment config */}
+      <img src={getImageUrl(article.featuredImage)} alt={article.imageAlt ?? ""} width={600} height={400} loading="lazy" />
+    </div>}
+    <div>
+      {kicker && <p className="text-meta font-bold text-newspaper-red">{kicker}</p>}
+      <Heading>{article.title}</Heading>
+      {deck && article.excerpt && <p className="line-clamp-3 text-muted">{article.excerpt}</p>}
+      <p className="text-meta text-muted">{storyMeta(article)}</p>
+    </div>
+  </Link>;
+}
+
+export function StoryGrid({ articles, featured = false, level }: { articles: Article[]; featured?: boolean; level?: 2 | 3 }) {
+  return <ul className={cn("public-story-grid", featured && "public-grid-feature")}>
+    {articles.map((article, index) => <li key={article.id}>
+      <StoryCard article={article} deck={featured && index === 0} level={level} />
+    </li>)}
+  </ul>;
 }

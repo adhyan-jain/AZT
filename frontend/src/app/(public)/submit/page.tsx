@@ -5,7 +5,7 @@ import { copy } from "@/lib/submissions";
 export const metadata = publicMetadata("/submit", copy.NEWS.heading);
 
 export default function SubmitPage() {
-  return <div className="mx-auto max-w-[44rem] px-4 py-7">
+  return <div className="page-wrap public-page">
     <FormHeading title={copy.NEWS.heading} intro={copy.NEWS.intro} />
     <SubmissionForm mode="NEWS" />
   </div>;

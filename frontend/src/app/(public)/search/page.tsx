@@ -52,7 +52,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   }
 
   return (
-    <div className="page-wrap py-4">
+    <div className="page-wrap public-page">
       <h1 className="font-heading text-headline-story md:text-headline-lead">Search</h1>
       <SearchForm key={new URLSearchParams(query).toString()} query={query} categories={combine(categories, topics)} communities={combine(communities, societies)}
         regions={placesList} people={people} organisations={organisations} />
@@ -70,7 +70,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         </EmptyState>
       ) : (
         <>
-          <ol aria-label="नतीजे" className="max-w-3xl divide-y divide-border">
+          <ol aria-label="नतीजे" className="public-search-results divide-y divide-border">
             {found.data.map((r, i) => (
               <li key={`${r.url}-${i}`} className="break-words py-3">
                 <p className="text-meta text-muted">{[kinds[r.type], r.editionLabel, r.pageNumber && `पृष्ठ ${r.pageNumber}`, r.date && formatDate(r.date)].filter(Boolean).join(" · ")}</p>

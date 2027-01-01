@@ -12,9 +12,9 @@ export default async function GalleriesPage() {
   ]);
   const groups = collections?.filter((row) => row.type === "GALLERY" && row.slug !== "photo-gallery");
   return <ContentPage title="Photo Gallery">
-    {!!groups?.length && <ul className="mb-4 flex flex-wrap gap-x-6">
+    {!!groups?.length && <ul className="public-pills">
       {groups.map(({ slug, label }) => <li key={slug}><Link className="inline-flex min-h-11 items-center underline" href={`/gallery/${slug}`}>{label}</Link></li>)}
     </ul>}
-    {galleries?.length ? <GalleryCards galleries={galleries} /> : <ContentState failed={!galleries} text="अभी कोई तस्वीर प्रकाशित नहीं हुई है।" />}
+    {galleries?.length ? <GalleryCards galleries={galleries} masonry /> : <ContentState failed={!galleries} text="अभी कोई तस्वीर प्रकाशित नहीं हुई है।" />}
   </ContentPage>;
 }

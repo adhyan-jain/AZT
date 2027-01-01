@@ -22,7 +22,7 @@ export const newBlock = (type: HomeBlock["type"] = "latest", overrides: Partial<
 });
 
 export const homeDefaults = [
-  newBlock("issue", { limit: 1 }), newBlock("lead", { limit: 3 }), newBlock("latest"),
+  newBlock("lead", { limit: 3 }), newBlock("issue", { limit: 1 }), newBlock("latest"),
   newBlock("topic", { title: "Community", limit: 4 }), newBlock("topic", { title: "Delhi", feed: "regions", limit: 4 }),
   newBlock("events", { limit: 3 }), newBlock("archive"), newBlock("submit"),
   newBlock("picks", { hidden: true }), newBlock("videos", { hidden: true }),

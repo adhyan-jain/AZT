@@ -6,7 +6,7 @@ import { errorStatus } from "@/lib/api";
 import { pathPart, readSite } from "@/lib/site-api";
 import type { Collection } from "@/lib/site-content";
 import { EmptyState } from "@/components/azt/messages";
-import { StoryList } from "@/components/azt/story-item";
+import { StoryGrid } from "@/components/azt/story-item";
 import { loadAllArticles } from "@/lib/content";
 import { topicStories } from "@/lib/sections";
 import { buttonClass } from "@/components/ui/button";
@@ -51,12 +51,12 @@ export default async function TopicPage({ params }: Props) {
       )));
 
   return (
-    <div className="page-wrap py-4">
+    <div className="page-wrap public-page">
       <Breadcrumb items={[{ label: "Home", href: "/" }, { label: topic.label }]} />
       <h1 className="mb-4 font-heading text-headline-lead">{topic.label}</h1>
-      {topic.intro && <p className="mb-4 whitespace-pre-line">{topic.intro}</p>}
+      {topic.intro && <p className="public-intro whitespace-pre-line">{topic.intro}</p>}
       {!articles ? <ContentState failed /> : stories.length ? (
-        <StoryList articles={stories} level={2} />
+        <StoryGrid articles={stories} level={2} featured />
       ) : (
       <EmptyState title="यहाँ अभी कुछ प्रकाशित नहीं है" text={topic.emptyText || "इस विषय का पेज अभी तैयार हो रहा है।"}>
         <Link href="/articles" className={buttonClass("primary")}>

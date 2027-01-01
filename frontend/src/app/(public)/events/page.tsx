@@ -4,7 +4,7 @@ import { unstable_rethrow } from "next/navigation";
 import { Breadcrumb, SectionTitle, TextLink } from "@/components/azt/heading";
 import { EmptyState } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
-import { EventList } from "@/components/events/event-list";
+import { CalendarEventList } from "@/components/events/event-list";
 import { buttonClass } from "@/components/ui/button";
 import { controlClass } from "@/components/ui/fields";
 import { eventTaxonomy, publicEvents } from "@/lib/events-api";
@@ -38,17 +38,17 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
   };
 
   return (
-    <div className="page-wrap space-y-5 py-4">
+    <div className="page-wrap public-page space-y-5">
       <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Events" }]} />
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-charcoal pb-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-heading text-headline-story">Events and Contests</h1>
         <TextLink href="/events/entry">अपना पंजीकरण देखें</TextLink>
       </div>
-      <nav aria-label="कार्यक्रम का समय" className="flex flex-wrap gap-2">
-        <Link aria-current={time === "upcoming" ? "page" : undefined} className={buttonClass(time === "upcoming" ? "dark" : "secondary")} href={href("time", "upcoming")}>आगामी</Link>
-        <Link aria-current={time === "past" ? "page" : undefined} className={buttonClass(time === "past" ? "dark" : "secondary")} href={href("time", "past")}>बीते</Link>
+      <nav aria-label="कार्यक्रम का समय" className="public-pills">
+        <Link aria-current={time === "upcoming" ? "page" : undefined} className={buttonClass(time === "upcoming" ? "dark" : "secondary")} href={href("time", "upcoming")}>Upcoming</Link>
+        <Link aria-current={time === "past" ? "page" : undefined} className={buttonClass(time === "past" ? "dark" : "secondary")} href={href("time", "past")}>Past</Link>
       </nav>
-      <form action="/events" className="grid grid-cols-2 items-end gap-3 border-y border-border py-3 lg:grid-cols-4">
+      <form action="/events" className="public-filter grid items-end gap-3 border-y border-border py-3 sm:grid-cols-2 lg:grid-cols-4">
         <input type="hidden" name="time" value={time} />
         <label className="grid gap-1 font-semibold">प्रकार
           <select className={controlClass} name="kind" defaultValue={filters.get("kind") ?? ""}>
@@ -72,7 +72,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
       {!result ? <LoadError message="कार्यक्रम अभी नहीं खुल सके।" /> : (
         <section>
           <SectionTitle>{time === "upcoming" ? "Upcoming Events" : "Past Events"}</SectionTitle>
-          {result.data.length ? <EventList events={result.data} /> : <EmptyState title="कोई कार्यक्रम नहीं मिला" />}
+          {result.data.length ? <CalendarEventList events={result.data} /> : <EmptyState title="कोई कार्यक्रम नहीं मिला" />}
           <nav aria-label="कार्यक्रम के पन्ने" className="mt-4 flex gap-2">
             {result.page > 1 && <Link className={buttonClass("secondary")} href={href("page", String(result.page - 1))}>पिछला पन्ना</Link>}
             {result.page * result.limit < result.total && <Link className={buttonClass("secondary")} href={href("page", String(result.page + 1))}>अगला पन्ना</Link>}

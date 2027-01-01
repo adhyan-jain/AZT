@@ -5,7 +5,7 @@ import { Fragment, type ReactNode } from "react";
 /** Section title with the short red bar under it. */
 export function SectionTitle({ children, href, linkLabel }: { children: ReactNode; href?: string; linkLabel?: string }) {
   return (
-    <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4">
+    <div className="public-section-head mb-3 flex flex-wrap items-end justify-between gap-x-4">
       <h2 className="border-b-3 border-newspaper-red pb-1 font-heading text-section">{children}</h2>
       {href && linkLabel && <TextLink href={href}>{linkLabel}</TextLink>}
     </div>

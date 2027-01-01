@@ -19,3 +19,26 @@ export function EventList({ events }: { events: EventListItem[] }) {
     </ul>
   );
 }
+
+const eventCalendar = new Intl.DateTimeFormat("hi-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+
+export function CalendarEventList({ events }: { events: EventListItem[] }) {
+  return <ul className="public-events">
+    {events.map((event) => {
+      const date = eventCalendar.formatToParts(new Date(event.startsAt));
+      return <li key={event.slug}>
+        <Link href={eventHref(event.slug)}>
+          <time dateTime={event.startsAt} aria-label={showEventDate(event.startsAt, event.allDay)}>
+            <strong>{date.find(({ type }) => type === "day")?.value}</strong>
+            <span>{date.find(({ type }) => type === "month")?.value}</span>
+          </time>
+          <div>
+            <h3>{event.title}</h3>
+            <p className="text-muted">{event.venue}{event.state !== "PUBLISHED" && ` · ${eventStates[event.state]}`}</p>
+            {event.summary && <p className="mt-1 line-clamp-2 text-muted">{event.summary}</p>}
+          </div>
+        </Link>
+      </li>;
+    })}
+  </ul>;
+}

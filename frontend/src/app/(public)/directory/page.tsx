@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import Listings from "./Listings";
 import Highlight from "@/components/azt/highlight";
 import { readHighlights } from "@/lib/search-highlight";
-import { Breadcrumb } from "@/components/azt/heading";
+import { AboutTabs } from "@/components/azt/public-sections";
 import { EmptyState, LoadingState } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
 import { buttonClass } from "@/components/ui/button";
@@ -36,13 +36,13 @@ export default async function DirectoryPage({ searchParams }: { searchParams: Pr
   );
 
   return (
-    <div className="page-wrap py-4">
-      <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Directory" }]} />
-      <h1 className="mb-4 font-heading text-headline-lead">Directory</h1>
+    <div className="page-wrap public-page">
+      <h1>Directory</h1>
+      <AboutTabs active="/directory" />
       <Link className={buttonClass("secondary", "mb-4")} href="/contact?kind=listing">निर्देशिका में बदलाव भेजें</Link>
-      <nav aria-label="निर्देशिका" className="mb-3 flex flex-wrap gap-2">
+      <nav aria-label="निर्देशिका" className="public-pills">
         <Link aria-current={!listings ? "page" : undefined} href="/directory" className={buttonClass(listings ? "secondary" : "primary")}>Printed Directories</Link>
-        <Link aria-current={listings ? "page" : undefined} href="/directory?tab=listings" className={buttonClass(listings ? "primary" : "secondary")}>नामों की सूची</Link>
+        <Link aria-current={listings ? "page" : undefined} href="/directory?tab=listings" className={buttonClass(listings ? "primary" : "secondary")}>Directory Listings</Link>
       </nav>
       {listings ? <Suspense fallback={<LoadingState />}><Listings q={typeof query.q === "string" ? query.q.slice(0, 150) : ""} page={Math.min(1000, Math.max(1, Number.parseInt(query.page ?? "", 10) || 1))} /></Suspense> : !releases ? (
         <LoadError message="निर्देशिका लोड नहीं हो सकी।" />
@@ -53,7 +53,7 @@ export default async function DirectoryPage({ searchParams }: { searchParams: Pr
           </Link>
         </EmptyState>
       ) : (
-        <ul className="divide-y divide-border-dark border-t-2 border-charcoal">
+        <ul className="max-w-4xl divide-y divide-border border-t border-border">
           {releases.map((r) => (
             <li id={`release-${r.id}`} key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
               <div className="min-w-0">

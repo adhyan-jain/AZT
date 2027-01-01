@@ -82,15 +82,15 @@ export default function SearchForm({ query, categories, communities, regions, pe
   janakpuri.delete("cursor");
 
   return (
-    <form action="/search" className="my-4 flex flex-col gap-3 border-y border-border-dark py-4">
-      <div className="flex items-end gap-3">
-        <div className="min-w-0 flex-1">
+    <form action="/search" className="public-filter my-4 flex flex-col gap-3 border-y border-border-dark py-4" role="search">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-0 flex-1 basis-56">
           <Field label="शब्द">{(p) => <Input {...p} type="search" name="q" value={q} onChange={(event) => setQ(event.target.value)} maxLength={200} list={list} />}</Field>
         </div>
         <Button type="submit">खोजें</Button>
         <datalist id={list}>{suggestions?.q === q && suggestions.titles.map((title) => <option key={title} value={title} />)}</datalist>
       </div>
-      <nav className="flex flex-wrap gap-2" aria-label="नतीजों का प्रकार">
+      <nav className="public-pills" aria-label="नतीजों का प्रकार">
         {[["", "सभी"], ...Object.entries(kinds)].map(([type, label]) => {
           const params = new URLSearchParams({ ...query, q, type });
           params.delete("cursor");

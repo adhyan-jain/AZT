@@ -1,20 +1,23 @@
 import Link from "next/link";
-import { aboutGroup, contact, issueLinks, site, topics, type NavGroup } from "@/lib/nav";
+import { advertise, contact, correction, issueLinks, site, submissionStatus, submitNews, type NavGroup } from "@/lib/nav";
 
 const columns: NavGroup[] = [
-  { label: "Newspaper", items: [issueLinks.current, issueLinks.archive, topics.find((t) => t.slug === "photo-gallery")!] },
-  { label: aboutGroup.label, items: aboutGroup.items.filter((i) => i !== contact) },
-  { label: "Contact", items: [contact, { label: "Login", href: "/login" }] },
+  { label: "Newspaper", items: [issueLinks.current, issueLinks.archive, { label: "Latest News", href: "/articles" }] },
+  { label: "About Us", items: [
+    { label: "All Zone Times", href: "/about" }, { label: "Our Achievements", href: "/achievements" },
+    { label: "Our Team", href: "/team" }, { label: "Directory", href: "/directory" },
+  ] },
+  { label: "Get in Touch", items: [submitNews, advertise, contact, correction, submissionStatus, { label: "Staff Login", href: "/login" }] },
 ];
 
 export const defaultFooter = { description: site.description, groups: columns };
 
 export default function SiteFooter({ footer = defaultFooter, social = [] }: { footer?: typeof defaultFooter; social?: { label: string; href: string }[] } = {}) {
   return (
-    <footer className="on-dark mt-12 bg-charcoal text-white">
-      <div className="page-wrap grid gap-8 py-10 md:grid-cols-[2fr_1fr_1fr_1fr]">
+    <footer className="public-footer on-dark mt-12 bg-charcoal text-white">
+      <div className="public-footer-grid page-wrap grid gap-8 py-10 md:grid-cols-[2fr_1fr_1fr_1fr]">
         <div>
-          <p className="font-heading text-headline-story text-newspaper-red-light">{site.name}</p>
+          <p className="public-footer-brand font-heading text-headline-story text-newspaper-red-light">{site.name}</p>
           <p className="mt-2 max-w-xs text-on-dark-muted">{footer.description}</p>
         </div>
         {social.length > 0 && <nav aria-label="Social links">

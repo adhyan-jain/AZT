@@ -21,12 +21,12 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
   const email = process.env.AZT_CONTACT_EMAIL;
   const phone = process.env.AZT_CONTACT_PHONE;
   const whatsapp = process.env.AZT_CONTACT_WHATSAPP;
-  if (listing) return <div className="mx-auto max-w-[44rem] px-4 py-7">
+  if (listing) return <div className="page-wrap public-page">
     <FormHeading title={copy.LISTING.heading} intro={copy.LISTING.intro} />
     <SubmissionForm mode="LISTING" listingReference={typeof reference === "string" ? reference.slice(0, 150) : undefined} />
   </div>;
 
-  return <div className="mx-auto max-w-[56rem] px-4 py-7">
+  return <div className="page-wrap public-page">
     <FormHeading title="Contact Us" intro="जिस काम के लिए बात करनी है, उसे चुनें।" />
     {(email || phone || whatsapp) && <section aria-label="संपर्क का विवरण" className="mb-6 grid gap-6 border-t-2 border-charcoal py-5 sm:grid-cols-2">
       {whatsapp && <div>
@@ -37,13 +37,13 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
         </a>
       </div>}
       {(phone || email) && <div>
-        <h2 className="font-bold text-newspaper-red">{phone && email ? "फ़ोन और ईमेल" : phone ? "फ़ोन" : "ईमेल"}</h2>
+        <h2 className="font-bold text-newspaper-red">{phone && email ? "Phone and Email" : phone ? "Phone" : "Email"}</h2>
         {phone && <p><a href={`tel:${phone}`} className="inline-flex min-h-11 items-center text-headline-story underline" dir="ltr">{phone}</a></p>}
         {email && <p><a href={`mailto:${email}`} className="inline-flex min-h-11 items-center underline" dir="ltr">{email}</a></p>}
       </div>}
     </section>}
     <Divider />
-    <ul className="mb-8 divide-y divide-border-dark">
+    <ul className="mb-8 max-w-3xl divide-y divide-border-dark">
       {routes.map((item) => <li key={item.href}>
         <Link href={item.href} className="block py-3 underline-offset-4 hover:underline">
           <span className="block font-heading text-section">{item.label}</span>

@@ -1,22 +1,19 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useState } from "react";
+import dynamic from "next/dynamic";
 import { ErrorState, LoadingState, NoAccess, Notice } from "@/components/admin/page-parts";
-import { ContentBody } from "@/components/azt/site-content";
-import { HomeBlocks, type HomeData } from "@/components/azt/home-blocks";
-import SiteFooter from "@/components/shell/site-footer";
-import SiteNav from "@/components/shell/site-nav";
+import type { HomeData } from "@/lib/home-content";
 import { Button } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/chip";
 import { api, errorMessage, errorStatus } from "@/lib/api";
 import { homeDefaults } from "@/lib/home-blocks";
 import { loadHomeData } from "@/lib/home-data";
 import { formatDateTime } from "@/lib/issues";
-import { emptySeo, mediaUrl } from "@/lib/site-content";
+import { emptySeo } from "@/lib/site-content";
 import { focusFirstInvalid, useUnsaved } from "@/lib/use-unsaved";
 import { DocumentFields, type Payload, type Section } from "./site-document-fields";
-import { Choice, Line, fieldErrors, ist, siteDesk, useDesk } from "./site-fields";
+import { Line, fieldErrors, ist, siteDesk, useDesk } from "./site-fields";
 
 type Revision = { id: number; version: number; payload: Payload; state: "DRAFT" | "LIVE" | "ARCHIVED"; activateAt: string | null; deactivateAt: string | null; scheduleError?: string | null; createdAt: string };
 type History = { version: number; revisions: Revision[] };
@@ -28,45 +25,7 @@ const blank: Record<Section, Payload> = {
   publication: { title: "", description: "", details: "" }, page: { title: "", body: "", seo: emptySeo },
 };
 
-function PreviewFrame({ children }: { children: ReactNode }) {
-  const [width, setWidth] = useState("phone");
-  const [body, setBody] = useState<HTMLElement>();
-  return <section aria-label="झलक" className="space-y-3 border border-border p-3">
-    <Choice label="झलक का आकार" value={width} onChange={(e) => setWidth(e.target.value)}
-      options={[{ value: "phone", label: "फ़ोन" }, { value: "desktop", label: "डेस्कटॉप" }]} />
-    <div className="overflow-x-auto">
-      <iframe title="झलक" className="mx-auto block h-[36rem] border border-border"
-        style={{ width: width === "phone" ? "360px" : "1100px", maxWidth: width === "phone" ? "100%" : undefined }}
-        srcDoc='<!doctype html><html lang="hi"><head><meta charset="utf-8"></head><body></body></html>'
-        onLoad={(event) => {
-          const doc = event.currentTarget.contentDocument;
-          if (!doc) return;
-          doc.documentElement.className = document.documentElement.className;
-          doc.body.className = document.body.className;
-          for (const node of document.querySelectorAll("style, link[rel=stylesheet]")) doc.head.append(node.cloneNode(true));
-          setBody(doc.body);
-        }} />
-      {body && createPortal(children, body)}
-    </div>
-  </section>;
-}
-
-function Preview({ section, value, data, now }: { section: Section; value: Payload; data?: HomeData; now: number }) {
-  return <PreviewFrame>
-    {section === "menus" ? <SiteNav groups={value.groups} />
-      : section === "footer" ? <SiteFooter footer={{ description: value.description ?? "", groups: value.groups ?? [] }} />
-      : section === "social" ? <SiteFooter social={value.links} />
-      : section === "home" && data ? <div className="page-wrap py-4"><HomeBlocks blocks={value.blocks ?? []} data={data} now={now} /></div>
-      : <div className="page-wrap space-y-3 py-4">
-          {value.title && <h1 className="font-heading text-headline-lead">{value.title}</h1>}
-          {value.description && <p>{value.description}</p>}
-          {value.text && <Notice tone="info">{value.text}</Notice>}
-          {value.shareText && <p>{value.shareText}</p>}
-          {value.picture && <ContentBody body={`<img src="${mediaUrl(value.picture)}" alt="">`} />}
-          <ContentBody body={value.body ?? value.details ?? ""} />
-        </div>}
-  </PreviewFrame>;
-}
+const SitePreview = dynamic(() => import("./site-preview"), { loading: () => <LoadingState /> });
 
 export function RevisionDesk({ section, slug, onSaved }: { section: Section; slug: string; onSaved?: () => void }) {
   const path = `${siteDesk}/${section === "page" ? "pages" : "documents"}/${encodeURIComponent(slug)}`;
@@ -149,7 +108,7 @@ function EditRevision({ path, section, initial, onSaved }: { path: string; secti
         </div>
       </fieldset>
     </form>
-    {preview && <Preview section={section} {...preview} />}
+    {preview && <SitePreview section={section} {...preview} />}
     {selected && (historical || (selected.state === "DRAFT" && !selected.activateAt)) && <section className="space-y-3 border-t-2 border-charcoal pt-4">
       <h2 className="font-heading text-headline-story">{historical ? "पुराना बदलाव वापस लाएँ" : "वेबसाइट पर दिखाएँ"}</h2>
       <p className="text-muted">{dirty ? "पहले मसौदा सहेजें, फिर प्रकाशित करें।" : historical ? `${when(selected)} वाला बदलाव फिर से वेबसाइट पर लग जाएगा।` : "मसौदा सहेज लिया है। प्रकाशित करने पर यह वेबसाइट पर दिखेगा।"}</p>

@@ -27,16 +27,16 @@ export default async function ArchivePage({ searchParams }: { searchParams: Prom
   const list = filters.view === "list";
   const invalidRange = !!filters.from && !!filters.to && filters.from > filters.to;
 
-  return <div className="page-wrap space-y-4 py-4">
+  return <div className="page-wrap public-page space-y-4">
     <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Old Issues" }]} />
     <h1 className="font-heading text-headline-lead">Old Issues</h1>
-    <nav className="flex flex-wrap gap-2" aria-label="अंक देखने का तरीका">
+    <nav className="public-pills" aria-label="अंक देखने का तरीका">
       <Link className={buttonClass(list ? "secondary" : "primary")} aria-current={!list ? "page" : undefined}
-        href={`/archive?${new URLSearchParams({ ...filters, view: "grid" })}`}>कवर</Link>
+        href={`/archive?${new URLSearchParams({ ...filters, view: "grid" })}`}>Covers</Link>
       <Link className={buttonClass(list ? "primary" : "secondary")} aria-current={list ? "page" : undefined}
-        href={`/archive?${new URLSearchParams({ ...filters, view: "list" })}`}>सूची</Link>
+        href={`/archive?${new URLSearchParams({ ...filters, view: "list" })}`}>List</Link>
     </nav>
-    <form action="/archive" className="max-w-3xl">
+    <form action="/archive" className="public-filter max-w-3xl">
       <input type="hidden" name="view" value={list ? "list" : "grid"} />
       <details open={["year", "month", "from", "to", "type"].some((key) => Object.hasOwn(filters, key))}>
         <summary className="flex min-h-11 cursor-pointer items-center font-semibold">और फ़िल्टर</summary>
@@ -63,7 +63,7 @@ export default async function ArchivePage({ searchParams }: { searchParams: Prom
           {editions.length ? "सभी अंक देखें" : issueLinks.current.label}
         </Link>
       </EmptyState>
-    ) : <ul className={list ? "divide-y divide-border" : "grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-5"}>
+    ) : <ul className={list ? "divide-y divide-border" : "public-issue-grid"}>
       {filtered.map((edition) => <li key={edition.id} className={list ? "py-2" : undefined}>
         {list ? <Link className={buttonClass("link")} href={`/digital-paper/${encodeURIComponent(edition.slug)}`}>
           {edition.title}{edition.startDate ? ` · ${formatDate(edition.startDate)}` : ""}

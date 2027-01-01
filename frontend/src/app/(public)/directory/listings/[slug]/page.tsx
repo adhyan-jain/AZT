@@ -29,9 +29,9 @@ export default async function ListingPage({ params, searchParams }: {
   } catch (error) {
     unstable_rethrow(error);
     if (errorStatus(error) === 404) notFound();
-    return <div className="page-wrap py-6"><LoadError message="नाम की जानकारी नहीं खुली।" /></div>;
+    return <div className="page-wrap public-page"><LoadError message="नाम की जानकारी नहीं खुली।" /></div>;
   }
-  return <div className="page-wrap space-y-4 py-6">
+  return <div className="page-wrap public-page space-y-4">
     <Link href="/directory?tab=listings" className={buttonClass("secondary")}>निर्देशिका में लौटें</Link>
     <h1 className="font-heading text-headline-lead"><Highlight text={item.fields.NAME ?? ""} terms={terms} /></h1>
     <p>{listingKinds[item.kind]}</p>

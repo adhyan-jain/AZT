@@ -59,9 +59,16 @@ export function useSpread(requested: boolean) {
 }
 
 export function usePageTurn(canvas: { current: HTMLDivElement | null }, page: number, enabled: boolean) {
+  const previous = useRef(page);
   useEffect(() => {
-    if (!enabled || !desktop().matches || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const turn = canvas.current?.animate([{ opacity: 0.75 }, { opacity: 1 }], { duration: 180 });
+    const direction = Math.sign(page - previous.current);
+    previous.current = page;
+    if (!direction || !enabled || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const content = canvas.current?.firstElementChild;
+    const turn = content?.animate([
+      { transform: `perspective(1600px) rotateY(${direction * 30}deg)`, opacity: .4 },
+      { transform: "none", opacity: 1 },
+    ], { duration: 450, easing: "cubic-bezier(.16, 1, .3, 1)" });
     return () => turn?.cancel();
   }, [canvas, page, enabled]);
 }

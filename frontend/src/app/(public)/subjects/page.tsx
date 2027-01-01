@@ -16,7 +16,7 @@ export default async function SubjectsPage({ searchParams }: { searchParams: Pro
   const page = Math.min(1000, Math.max(1, Number.parseInt(query.page ?? "", 10) || 1));
   const href = (next: number) => `/subjects?${new URLSearchParams({ kind, q, page: String(next) })}`;
   const found: { data: SubjectOption[]; hasMore: boolean } | null = await fetchSubjects(new URLSearchParams({ kind, q, page: String(page) }).toString()).catch(() => null);
-  return <div className="page-wrap space-y-4 py-6">
+  return <div className="page-wrap public-page space-y-4">
     <h1 className="font-heading text-headline-lead">{subjectKinds[kind].label}</h1>
     <nav className="flex flex-wrap gap-2" aria-label="खबरों के विषय">
       {Object.entries(subjectKinds).map(([key, item]) => <Link key={key} aria-current={kind === key ? "page" : undefined} href={`/subjects?kind=${key}`} className={buttonClass(kind === key ? "primary" : "secondary")}>{item.label}</Link>)}

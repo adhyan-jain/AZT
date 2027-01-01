@@ -23,8 +23,8 @@ type LinkedArticle = { slug: string; title: string; date: string; pages: number[
 
 export function FormHeading({ title, intro }: { title: string; intro?: string }) {
   return <header className="mb-7">
-    <h1 className="font-heading text-headline-lead">{title}</h1>
-    {intro && <p className="mt-2 text-charcoal-light">{intro}</p>}
+    <h1 className="font-heading text-headline-lead" lang="en">{title}</h1>
+    {intro && <p className="public-intro mt-2 text-charcoal-light">{intro}</p>}
   </header>;
 }
 
@@ -177,7 +177,7 @@ export default function SubmissionForm({ mode, article, listingReference }: { mo
   );
 
   return (
-    <form ref={form} className="grid gap-5" onSubmit={submit} noValidate aria-busy={progress !== null}>
+    <form ref={form} className="public-form grid gap-5" onSubmit={submit} noValidate aria-busy={progress !== null}>
       {(failure || !!Object.keys(errors).length) && <div ref={summary} tabIndex={-1}>
         <Notice tone="error">{failure || "लाल रंग में बताए गए खाने ठीक करें।"}</Notice>
       </div>}
@@ -202,7 +202,7 @@ export default function SubmissionForm({ mode, article, listingReference }: { mo
         </>}
         {mode === "CORRECTION" && <>
           {article && values.articleSlug === undefined && !errors.articleSlug ? <section>
-            <h2 className="mb-2 text-ui font-bold">किस खबर में</h2>
+            <h2 className="mb-2 text-ui font-bold" lang="en">Story</h2>
             <div className="border-y border-border-dark border-t-2 border-t-charcoal py-2">
               <Link className="inline-flex min-h-11 items-center font-semibold underline-offset-4 hover:underline" href={`/articles/${encodeURIComponent(article.slug)}`}>{article.title}</Link>
               <p className="text-meta text-muted">{formatDate(article.date)}{article.pages.length ? ` · छपा: पृष्ठ ${article.pages.join(", ")}` : ""}</p>

@@ -1,9 +1,8 @@
-import Masthead from "@/components/azt/masthead";
-import SiteFooter from "@/components/shell/site-footer";
-import SiteNav from "@/components/shell/site-nav";
-import UtilityBar from "@/components/shell/utility-bar";
-
 import type { Metadata } from "next";
+import { publicFont } from "@/lib/public-font";
+import PublicHeader from "@/components/shell/public-header";
+import SiteFooter from "@/components/shell/site-footer";
+import "./reader.css";
 import { Notice } from "@/components/azt/messages";
 import { loadSite } from "@/lib/site-api";
 import { mediaUrl } from "@/lib/site-content";
@@ -25,17 +24,13 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
   const { menus, footer, social, notice } = await loadSite();
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className={`public-site flex min-h-dvh flex-col ${publicFont.variable}`}>
       <a href="#main" className="sr-only focus:not-sr-only focus:block focus:bg-paper focus:p-3">
         सीधे सामग्री पर जाएँ
       </a>
-      <header>
-        <UtilityBar />
-        <Masthead />
-        <SiteNav groups={menus?.groups} />
-        {notice && <div className="page-wrap py-2"><Notice tone="info">{notice.text}</Notice></div>}
-      </header>
-      <main id="main" className="flex-1">
+      <PublicHeader groups={menus?.groups} fontClass={publicFont.variable} />
+      {notice && <div className="page-wrap py-2"><Notice tone="info">{notice.text}</Notice></div>}
+      <main id="main" className="min-w-0 flex-1" tabIndex={-1}>
         {children}
       </main>
       <SiteFooter footer={footer} social={social?.links} />

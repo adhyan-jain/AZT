@@ -7,7 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { Breadcrumb, SectionTitle } from "@/components/azt/heading";
 import { EmptyState, LoadingState } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
-import StoryItem from "@/components/azt/story-item";
+import { StoryGrid } from "@/components/azt/story-item";
 import NewsFiltersModal, { type NewsDatePreset, type NewsFilterState, presetLabels } from "@/components/NewsFiltersModal";
 import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
@@ -245,11 +245,11 @@ export default function ArticlesClient() {
   ] as const;
 
   return (
-    <div className="page-wrap py-4">
+    <div className="page-wrap public-page">
       <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Latest News" }]} />
       <h1 className="mb-4 font-heading text-headline-lead">Latest News</h1>
 
-      <div id="search" className="flex flex-wrap gap-2">
+      <div id="search" className="public-filter flex flex-wrap gap-2">
         <div className="relative min-w-0 flex-1 basis-60">
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted" />
           <Input
@@ -318,13 +318,7 @@ export default function ArticlesClient() {
           groupedArticles.map(([editionId, list]) => (
             <section key={editionId ?? "standalone"} className="mb-10">
               <SectionTitle>{list[0]?.edition ? `Issue: ${issueRange(list[0].edition)}` : "Other News"}</SectionTitle>
-              <ul className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
-                {list.map((article) => (
-                  <li key={article.id} className="border-b border-border py-4">
-                    <StoryItem article={article} image />
-                  </li>
-                ))}
-              </ul>
+              <StoryGrid articles={list} featured />
             </section>
           ))
         )}

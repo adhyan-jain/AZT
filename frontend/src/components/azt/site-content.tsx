@@ -6,7 +6,7 @@ import { articleHtml } from "@/lib/sanitize";
 import type { GalleryCard, MediaPicture } from "@/lib/site-content";
 
 export function ContentPage({ title, children }: { title: string; children: React.ReactNode }) {
-  return <div className="page-wrap py-4">
+  return <div className="page-wrap public-page">
     <Breadcrumb items={[{ label: "Home", href: "/" }, { label: title }]} />
     <h1 className="mb-4 font-heading text-headline-lead">{title}</h1>
     {children}
@@ -29,7 +29,13 @@ export function Picture({ picture, cover = false }: { picture: MediaPicture; cov
   </figure>;
 }
 
-export function GalleryCards({ galleries }: { galleries: GalleryCard[] }) {
+export function GalleryCards({ galleries, masonry = false }: { galleries: GalleryCard[]; masonry?: boolean }) {
+  if (masonry) return <ul className="public-gallery">{galleries.map((gallery) => <li key={gallery.slug}>
+    <Link href={`/gallery/${gallery.slug}`} className="public-card">
+      {gallery.cover && <Picture picture={gallery.cover} cover />}
+      <strong className="block py-2">{gallery.title}</strong>
+    </Link>
+  </li>)}</ul>;
   return <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
     {galleries.map((gallery) => <li key={gallery.slug} className="border-b border-border pb-2">
       {gallery.cover && <Picture picture={gallery.cover} cover />}
@@ -40,4 +46,10 @@ export function GalleryCards({ galleries }: { galleries: GalleryCard[] }) {
 
 export function ContentState({ failed, empty = "यहाँ अभी कुछ प्रकाशित नहीं है", text }: { failed?: boolean; empty?: string; text?: string }) {
   return failed ? <LoadError message="सामग्री अभी नहीं खुल सकी।" /> : <EmptyState title={empty} text={text} />;
+}
+
+export function CounterpartTabs({ items, active }: { items: [string, string][]; active: string }) {
+  return <nav className="public-pills" aria-label="Related pages" lang="en">
+    {items.map(([href, label]) => <Link href={href} key={href} aria-current={active === href ? "page" : undefined}>{label}</Link>)}
+  </nav>;
 }

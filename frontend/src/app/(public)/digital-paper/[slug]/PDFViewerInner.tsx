@@ -74,7 +74,7 @@ export default function PDFViewerInner({
 
   return (
     <Document
-      className="flex min-h-0 flex-1 flex-col lg:flex-row"
+      className="public-reader-pages"
       file={fileUrl}
       options={documentOptions}
       onLoadProgress={setProgress}
@@ -99,14 +99,6 @@ export default function PDFViewerInner({
         </div>
       }
     >
-      <div className="order-2 lg:order-none lg:overflow-y-auto">
-        <div className="lg:hidden">
-          <PageThumbnails pages={nearby} current={pageNumber} onSelect={onSelectPage} render={thumbnail} />
-        </div>
-        <div className="hidden lg:block">
-          <PageThumbnails vertical pages={nearby} current={pageNumber} onSelect={onSelectPage} render={thumbnail} />
-        </div>
-      </div>
       <div
         ref={canvas}
         {...gesture}
@@ -114,15 +106,16 @@ export default function PDFViewerInner({
         tabIndex={0}
         role="region"
         aria-label={`पृष्ठ ${pageNumber}`}
-        className="order-1 flex touch-pan-y min-h-[60dvh] min-w-0 lg:min-h-0 flex-1 overflow-auto bg-charcoal-light p-3 lg:order-none"
+        className="public-reader-canvas on-dark"
       >
-        <div className="m-auto flex h-fit gap-2">
+        <div className="mx-auto flex w-max gap-2">
           {(double ? [pageNumber, pageNumber + 1] : [pageNumber]).map((number) =>
             <RotatablePage key={number} number={number} size={size} rotation={rotation} onReady={() => onPageReady(pageNumber)} />,
           )}
         </div>
       </div>
-      <div className="order-3 flex lg:order-none">{aside}</div>
+      <PageThumbnails pages={nearby} current={pageNumber} onSelect={onSelectPage} render={thumbnail} />
+      {aside}
     </Document>
   );
 }

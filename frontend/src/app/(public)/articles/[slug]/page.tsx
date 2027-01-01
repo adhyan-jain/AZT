@@ -4,10 +4,10 @@ import Link from "next/link";
 import { notFound, permanentRedirect, unstable_rethrow } from "next/navigation";
 import Highlight from "@/components/azt/highlight";
 import { readHighlights, resultHref } from "@/lib/search-highlight";
-import { Breadcrumb, SectionTitle } from "@/components/azt/heading";
+import { PublicSectionTitle } from "@/components/azt/public-sections";
 import { EmptyState, Notice } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
-import { StoryList, storyKicker } from "@/components/azt/story-item";
+import { StoryGrid, storyKicker } from "@/components/azt/story-item";
 import TextSizer from "@/components/azt/text-sizer";
 import { buttonClass } from "@/components/ui/button";
 import { errorStatus, fetchArticle, getImageUrl } from "@/lib/api";
@@ -121,41 +121,40 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
   };
 
   return (
-    <div className="page-wrap py-4">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLdText(jsonLd) }}
-      />
-      <Breadcrumb
-        items={[
-          { label: "Home", href: "/" },
-          { label: "Latest News", href: "/articles" },
-          { label: kicker ?? "खबर" },
-        ]}
-      />
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,42.5rem)_1fr]">
-        <article className="min-w-0 break-words">
-          <header>
-            <h1 className="font-heading text-headline-story md:text-headline-lead"><Highlight text={article.title} terms={highlights} /></h1>
-            {article.excerpt && <p className="mt-2 text-deck text-charcoal-light"><Highlight text={article.excerpt} terms={highlights} /></p>}
-            <p className="mt-3 text-meta">
-              {article.author && <span className="mr-3 font-semibold"><Highlight text={article.author} terms={highlights} /></span>}
-              <time dateTime={article.createdAt}>{formatDate(article.createdAt)}</time>
-              {updated && !article.correctionNote && <span className="ml-3 text-muted">बदलाव: {formatDate(modified)}</span>}
-            </p>
-            {linked ? (
-              <p className="text-meta text-muted">
-                {linked.editionTitle}, छपा: पृष्ठ {linked.pageNumber}
-              </p>
-            ) : (
-              article.edition && (
-                <p className="text-meta text-muted">
-                  {issueRange(article.edition)}
-                  {article.pdfPageNumber ? `, छपा: पृष्ठ ${article.pdfPageNumber}` : ""}
-                </p>
-              )
-            )}
-          </header>
+    <div className="page-wrap public-page">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(jsonLd) }} />
+      <article className="public-story">
+        <header>
+          <Link href="/articles" className="inline-flex min-h-11 items-center font-bold text-newspaper-red hover:underline" lang="en">
+            ← Latest News
+          </Link>
+          {kicker && <p className="my-2 font-semibold text-muted">{kicker}</p>}
+          <h1><Highlight text={article.title} terms={highlights} /></h1>
+          {article.excerpt && <p className="public-intro"><Highlight text={article.excerpt} terms={highlights} /></p>}
+        </header>
+
+        {article.featuredImage && (
+          <figure className="public-story-banner">
+            {/* eslint-disable-next-line @next/next/no-img-element -- storage host is deployment config */}
+            <img src={getImageUrl(article.featuredImage)} alt={article.imageAlt ?? ""} width={1360} height={765} />
+            {(article.imageCaption || article.imageCredit) && <figcaption className="mt-2 text-meta text-muted">
+              {article.imageCaption && <span className="block">{article.imageCaption}</span>}
+              {article.imageCredit && <span className="block">तस्वीर: {article.imageCredit}</span>}
+            </figcaption>}
+          </figure>
+        )}
+
+        <div className="public-story-text">
+          <p className="text-muted">
+            {article.author && <span className="mr-3 font-semibold"><Highlight text={article.author} terms={highlights} /></span>}
+            <time dateTime={article.createdAt}>{formatDate(article.createdAt)}</time>
+            {updated && !article.correctionNote && <span className="ml-3">बदलाव: {formatDate(modified)}</span>}
+          </p>
+          {linked ? <p className="text-meta text-muted">{linked.editionTitle}, छपा: पृष्ठ {linked.pageNumber}</p>
+            : article.edition && <p className="text-meta text-muted">
+              {issueRange(article.edition)}
+              {article.pdfPageNumber ? `, छपा: पृष्ठ ${article.pdfPageNumber}` : ""}
+            </p>}
 
           {article.correctionNote && <div className="mt-3">
             <Notice tone="info">
@@ -163,9 +162,16 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
             </Notice>
           </div>}
 
-          <div className="my-4 flex flex-wrap items-center gap-3 border-y border-border-dark py-2">
+          <div className="my-4 flex flex-wrap items-center gap-3">
             <TextSizer />
             <AnalyticsView storyId={Number(article.id)} />
+          </div>
+          <div className="article-content" dangerouslySetInnerHTML={{ __html: articleHtml(article.content ?? "", highlights) }} />
+
+          {!!article.subjects?.length && <nav aria-label="इस खबर के विषय" className="mt-4 flex flex-wrap gap-2">
+            {article.subjects.map((subject) => <Link key={subject.path} href={subject.path} className={buttonClass("secondary")}>{subject.name}</Link>)}
+          </nav>}
+          <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-border pt-4">
             <ShareActions storyId={Number(article.id)} title={article.title} shareText={seo?.shareText} url={`${site.url}/articles/${article.slug}`} />
             {(returnToPaper || printHref) && (
               <Link href={returnToPaper || printHref || "/archive"} className={buttonClass("secondary")}>
@@ -173,50 +179,17 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
                 {returnToPaper ? "पन्ने पर लौटें" : "छपा पन्ना"}
               </Link>
             )}
-          </div>
-
-          {article.featuredImage && (
-            <figure className="mb-4">
-              {/* eslint-disable-next-line @next/next/no-img-element -- storage host is deployment config */}
-              <img src={getImageUrl(article.featuredImage)} alt={article.imageAlt ?? ""} width={1360} height={765} className="aspect-video w-full bg-cream-dark object-cover" />
-              {(article.imageCaption || article.imageCredit) && <figcaption className="mt-1 text-meta text-muted">
-                {article.imageCaption && <span className="block">{article.imageCaption}</span>}
-                {article.imageCredit && <span className="block">तस्वीर: {article.imageCredit}</span>}
-              </figcaption>}
-            </figure>
-          )}
-
-          <div className="article-content" dangerouslySetInnerHTML={{ __html: articleHtml(article.content ?? "", highlights) }} />
-
-          {!!article.subjects?.length && <nav aria-label="इस खबर के विषय" className="mt-4 flex flex-wrap gap-2">
-            {article.subjects.map((subject) => <Link key={subject.path} href={subject.path} className={buttonClass("secondary")}>{subject.name}</Link>)}
-          </nav>}
-          <p className="mt-6 border-t border-border-dark pt-2">
-            इस खबर में कोई गलती दिखी?{" "}
-            <Link href={`${correction.href}?article=${encodeURIComponent(article.slug)}`} className="inline-flex min-h-11 items-center font-semibold text-newspaper-red underline underline-offset-4">
+            <Link href={`${correction.href}?article=${encodeURIComponent(article.slug)}`} className="public-button public-button-outline">
               गलती बताएँ
             </Link>
-          </p>
-        </article>
+          </div>
+        </div>
+      </article>
 
-        <aside className="flex flex-col gap-8 lg:border-l lg:border-border-dark lg:pl-8">
-          {printHref && (
-            <section>
-              <SectionTitle>In the Printed Paper</SectionTitle>
-              <Link href={printHref} className="flex min-h-11 items-center gap-2 font-semibold text-newspaper-red underline underline-offset-4">
-                <Newspaper aria-hidden className="size-5" />
-                छपे पन्ने पर देखें
-              </Link>
-            </section>
-          )}
-          {related.length > 0 && (
-            <section>
-              <SectionTitle>More on This Topic</SectionTitle>
-              <StoryList articles={related} />
-            </section>
-          )}
-        </aside>
-      </div>
+      {related.length > 0 && <section className="public-section">
+        <PublicSectionTitle title="Related News" />
+        <StoryGrid articles={related} />
+      </section>}
     </div>
   );
 }

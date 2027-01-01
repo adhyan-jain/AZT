@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 function Message({ children }: { children: React.ReactNode }) {
-  return <main className="page-wrap py-10">{children}</main>;
+  return <div className="page-wrap public-page">{children}</div>;
 }
 
 export default async function EpaperPage({ params, searchParams }: Props) {
