@@ -10,7 +10,7 @@ import { storyPath } from "@/lib/metadata";
 import { publicFont } from "@/lib/public-font";
 import { ReaderImage } from "./reader-image";
 
-export type StorySlide = {
+type StorySlide = {
   id: string;
   slug: string;
   title: string;
@@ -18,6 +18,8 @@ export type StorySlide = {
   featuredImage: string;
   imageAlt?: string | null;
 };
+
+type StoryGroup = { label: string; stories: StorySlide[] };
 
 const seenKey = "azt-stories-seen";
 const empty = () => "";
@@ -40,26 +42,30 @@ function subscribeVisibility(notify: () => void) {
   return () => document.removeEventListener("visibilitychange", notify);
 }
 
-export function StoriesViewer({ stories }: { stories: StorySlide[] }) {
-  const [index, setIndex] = useState(-1);
+export function StoriesViewer({ groups }: { groups: StoryGroup[] }) {
+  const [position, setPosition] = useState<{ groupIndex: number; index: number } | null>(null);
   const [seenHere, setSeenHere] = useState<string[]>([]);
   const [stopped, setStopped] = useState(false);
   const [held, setHeld] = useState(false);
   const [reading, setReading] = useState(false);
   const [hovering, setHovering] = useState(false);
-  const trigger = useRef<HTMLAnchorElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const gesture = useRef<{ id: number; x: number; y: number; time: number }>(null);
   const suppressClick = useRef(false);
   const saved = useSyncExternalStore(subscribeSeen, readSeen, empty);
   const hidden = useSyncExternalStore(subscribeVisibility, () => document.hidden, () => false);
   const seen = new Set([...saved.split(","), ...seenHere]);
-  const story = stories[index];
+  const { groupIndex, index } = position ?? { groupIndex: -1, index: -1 };
+  const group = groups[groupIndex];
+  const story = group?.stories[index];
+  const atStart = groupIndex === 0 && index === 0;
+  const atEnd = !!group && groupIndex === groups.length - 1 && index === group.stories.length - 1;
   const paused = stopped || held || reading || hovering || hidden;
 
-  function show(next: number) {
-    setIndex(next);
-    const id = stories[next].id;
+  function show(groupIndex: number, index: number) {
+    setPosition({ groupIndex, index });
+    const id = groups[groupIndex].stories[index].id;
     if (seen.has(id)) return;
     setSeenHere((ids) => [...ids, id]);
     try {
@@ -70,7 +76,7 @@ export function StoriesViewer({ stories }: { stories: StorySlide[] }) {
   }
 
   function dismiss() {
-    setIndex(-1);
+    setPosition(null);
     setStopped(false);
     setHeld(false);
     setReading(false);
@@ -78,11 +84,18 @@ export function StoriesViewer({ stories }: { stories: StorySlide[] }) {
     gesture.current = null;
   }
 
-  function step(direction: number) {
-    if (index < 0) return;
+  function step(direction: -1 | 1) {
+    if (!group) return;
     const next = index + direction;
-    if (next === stories.length) dismiss();
-    else if (next >= 0) show(next);
+    if (next < 0) {
+      if (!atStart) show(groupIndex - 1, groups[groupIndex - 1].stories.length - 1);
+    } else if (next < group.stories.length) {
+      show(groupIndex, next);
+    } else if (atEnd) {
+      dismiss();
+    } else {
+      show(groupIndex + 1, 0);
+    }
   }
 
   function startGesture(event: PointerEvent<HTMLDivElement>) {
@@ -116,21 +129,23 @@ export function StoriesViewer({ stories }: { stories: StorySlide[] }) {
     <section className="public-story-strip page-wrap" aria-label="Stories">
       <h2 lang="en">Stories</h2>
       <ul>
-        {stories.map((slide, i) => <li key={slide.id}>
-          <Link href={storyPath(slide.slug)} prefetch={false} aria-haspopup="dialog" data-seen={seen.has(slide.id)}
-            aria-label={seen.has(slide.id) ? `${slide.title} (seen)` : slide.title}
-            onClick={(event) => {
-              if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.altKey || event.shiftKey || event.ctrlKey) return;
-              event.preventDefault();
-              trigger.current = event.currentTarget;
-              show(i);
-            }}>
-            <span className="public-story-ring">
-              <ReaderImage src={getImageUrl(slide.featuredImage)} alt="" width={96} height={96} loading="lazy" />
-            </span>
-            <span className="w-full min-w-0 truncate">{slide.title}</span>
-          </Link>
-        </li>)}
+        {groups.map(({ label, stories }, i) => {
+          const firstUnseen = stories.findIndex(({ id }) => !seen.has(id));
+          const allSeen = firstUnseen === -1;
+          return <li key={label}>
+            <button type="button" aria-haspopup="dialog" data-seen={allSeen}
+              aria-label={allSeen ? `${label} (seen)` : label}
+              onClick={(event) => {
+                trigger.current = event.currentTarget;
+                show(i, allSeen ? 0 : firstUnseen);
+              }}>
+              <span className="public-story-ring">
+                <ReaderImage src={getImageUrl(stories[0].featuredImage)} alt="" width={96} height={96} loading="lazy" />
+              </span>
+              <span className="w-full min-w-0">{label}</span>
+            </button>
+          </li>;
+        })}
       </ul>
     </section>
     <RadixDialog.Portal>
@@ -143,21 +158,21 @@ export function StoriesViewer({ stories }: { stories: StorySlide[] }) {
           event.preventDefault();
           if (!event.repeat) step(event.key === "ArrowLeft" ? -1 : 1);
         }}>
-        <RadixDialog.Title className="sr-only" lang="en">Stories</RadixDialog.Title>
         {story && <div className="public-viewer-panel" data-paused={paused}>
           <div className="public-viewer-top">
-            <div className="public-viewer-tracks" aria-hidden>
-              {stories.map(({ id }, i) => <span key={id} data-state={i === index ? "current" : i < index ? "past" : "upcoming"}>
+            <div className="public-viewer-tracks" key={group.label} aria-hidden>
+              {group.stories.map(({ id }, i) => <span key={id} data-state={i === index ? "current" : i < index ? "past" : "upcoming"}>
                 <i onAnimationEnd={() => {
-                  if (i === index && i < stories.length - 1 && !paused) step(1);
+                  if (i === index && !paused) step(1);
                 }} />
               </span>)}
             </div>
             <div className="public-viewer-controls">
-              {stories.length > 1 && <button type="button" className="public-icon public-viewer-pause"
+              <RadixDialog.Title className="mr-auto font-bold">{group.label}</RadixDialog.Title>
+              <button type="button" className="public-icon public-viewer-pause"
                 aria-label={stopped ? "Play stories" : "Pause stories"} onClick={() => setStopped(!stopped)}>
                 {stopped ? <Play aria-hidden /> : <Pause aria-hidden />}
-              </button>}
+              </button>
               <DialogClose ref={close} aria-label="Close" className="public-icon"><X aria-hidden /></DialogClose>
             </div>
           </div>
@@ -172,11 +187,11 @@ export function StoriesViewer({ stories }: { stories: StorySlide[] }) {
             }}>
             <ReaderImage key={story.id} src={getImageUrl(story.featuredImage)} alt={story.imageAlt ?? ""} width={900} height={700} />
             <div className="public-viewer-tap">
-              <button type="button" aria-label="Previous story" aria-disabled={index === 0} onClick={() => step(-1)}>
+              <button type="button" aria-label="Previous story" aria-disabled={atStart} onClick={() => step(-1)}>
                 <ChevronLeft aria-hidden />
               </button>
-              <button type="button" aria-label={index === stories.length - 1 ? "Close" : "Next story"} onClick={() => step(1)}>
-                {index === stories.length - 1 ? <X aria-hidden /> : <ChevronRight aria-hidden />}
+              <button type="button" aria-label={atEnd ? "Close" : "Next story"} onClick={() => step(1)}>
+                {atEnd ? <X aria-hidden /> : <ChevronRight aria-hidden />}
               </button>
             </div>
           </div>
@@ -185,7 +200,7 @@ export function StoriesViewer({ stories }: { stories: StorySlide[] }) {
           }} onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovering(true); }}
             onPointerLeave={() => setHovering(false)}>
             <h2 aria-live="polite" aria-atomic="true">
-              <span className="sr-only">Story {index + 1} of {stories.length}. </span>{story.title}
+              <span className="sr-only">{group.label}. Story {index + 1} of {group.stories.length}. </span>{story.title}
             </h2>
             {story.excerpt && <p>{story.excerpt}</p>}
             <Link className="public-button" href={storyPath(story.slug)} onNavigate={() => { trigger.current = null; dismiss(); }}>

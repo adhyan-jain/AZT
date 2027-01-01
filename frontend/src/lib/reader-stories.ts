@@ -1,8 +1,35 @@
 import type { Article } from "../types";
 import { plainText } from "./text.ts";
 
-export function storyStrip<T extends Pick<Article, "id" | "featuredImage" | "isPublished">>(stories: T[]) {
-  return [...new Map(stories.filter((story) => story.isPublished && story.featuredImage).map((story) => [String(story.id), story])).values()].slice(0, 8);
+const storyTopics = [
+  { label: "Latest", tags: [] },
+  { label: "Jain Samaj", tags: ["जैन समाज"] },
+  { label: "Agrawal & Vaishya", tags: ["अग्रवाल समाज", "वैश्य समाज"] },
+  { label: "Janakpuri", tags: ["जनकपुरी"] },
+  { label: "Delhi Police", tags: ["दिल्ली पुलिस की खबरें"] },
+  { label: "Festivals", tags: ["पर्व एवं त्योहार"] },
+  { label: "Our Achievements", tags: ["हमारी उपलब्धियां"] },
+  { label: "Lifestyle", tags: ["राशिफल", "वास्तुशास्त्र", "स्वाद की दुनिया (रेसिपी)"] },
+];
+
+type ReaderStory = Pick<Article, "featuredImage" | "isPublished" | "createdAt" | "firstPublishedAt" | "releasedAt" | "tags"> & {
+  id: string | number;
+};
+
+const storyTime = (story: ReaderStory) => Date.parse(story.releasedAt ?? story.firstPublishedAt ?? story.createdAt);
+
+export function storyGroups<T extends ReaderStory>(articles: readonly T[]) {
+  const byId = new Map<string, T>();
+  for (const article of articles) {
+    const id = String(article.id);
+    if (!byId.has(id)) byId.set(id, article);
+  }
+  const newest = [...byId.values()].filter((story) => story.isPublished && story.featuredImage)
+    .sort((a, b) => storyTime(b) - storyTime(a));
+  return storyTopics.flatMap(({ label, tags }) => {
+    const stories = (tags.length ? newest.filter((story) => story.tags?.some(({ name }) => tags.includes(name))) : newest).slice(0, 8);
+    return stories.length ? [{ label, stories }] : [];
+  });
 }
 
 type FollowupStory = Pick<Article, "id" | "isPublished" | "regions" | "communities" | "categories" | "tags">;

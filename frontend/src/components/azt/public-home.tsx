@@ -8,7 +8,7 @@ import { AboutBand, PaperBand, PhotoRun, PublicSectionTitle, SendBand, TimelineC
 import IssueCover from "./issue-cover";
 import VideoPlayer from "./video-player";
 import { navGroups, type NavGroup } from "@/lib/nav";
-import { storyStrip } from "@/lib/reader-stories";
+import { storyGroups } from "@/lib/reader-stories";
 import type { HomeBlock } from "@/lib/home-blocks";
 import type { Article } from "@/types";
 
@@ -33,10 +33,13 @@ export function PublicHome({ blocks, data, now, groups = navGroups, editorial = 
 }) {
   const resolved = resolveHomeContent(blocks, data, now, editorial);
   const latestVideo = data.videos?.[0];
-  const slides = reader ? storyStrip(resolved.flatMap(({ stories }) => stories))
-    .map(({ id, slug, title, excerpt, featuredImage, imageAlt }) => ({ id: String(id), slug, title, excerpt, featuredImage, imageAlt })) : [];
+  const viewerGroups = reader ? storyGroups([...(data.articles ?? []), ...resolved.flatMap(({ stories }) => stories)])
+    .map(({ label, stories }) => ({
+      label,
+      stories: stories.map(({ id, slug, title, excerpt, featuredImage, imageAlt }) => ({ id: String(id), slug, title, excerpt, featuredImage, imageAlt })),
+    })) : [];
   return <div className={reader ? "public-home public-home-reader" : "public-home"}>
-    {slides.length > 0 && <StoriesViewer stories={slides} />}
+    {viewerGroups.length > 0 && <StoriesViewer groups={viewerGroups} />}
     {resolved.map(({ block, stories }, index) => {
       const { type, title, limit } = block;
       const cards = stories.map(storyCardData);

@@ -14,11 +14,11 @@
 @keyframes reader-lift { from { opacity: 0; transform: translateY(12px); } }
 @keyframes reader-photo { from { transform: scale(1.10) translateX(2%); } }
 
-.public-reader :is(.public-card, .public-button, .public-icon, .public-dock > *, .public-story-strip a),
+.public-reader :is(.public-card, .public-button, .public-icon, .public-dock > *, .public-story-strip button),
 .public-viewer :is(button, .public-button) {
   transition: transform .18s var(--public-ease);
 }
-.public-reader :is(.public-card, .public-button, .public-icon, .public-dock > *, .public-story-strip a):active,
+.public-reader :is(.public-card, .public-button, .public-icon, .public-dock > *, .public-story-strip button):active,
 .public-viewer :is(.public-icon, .public-button):active {
   transform: scale(.97);
 }
@@ -37,13 +37,14 @@
 }
 .public-story-strip ul { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: thin; padding: 6px 5px; }
 .public-story-strip li { flex: 0 0 clamp(79px, 8vw, 104px); min-width: 0; }
-.public-story-strip a {
+.public-story-strip button {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
   border-radius: 12px;
   min-height: 44px;
+  width: 100%;
   text-align: center;
   font-size: .875rem;
   font-weight: 700;
@@ -178,10 +179,9 @@
 .public-viewer-tracks i { display: block; height: 100%; background: var(--reader-lime); transform: scaleX(0); transform-origin: left; }
 .public-viewer-tracks [data-state=past] i { transform: scaleX(1); }
 .public-viewer-tracks [data-state=current] i { animation: reader-slide-time 9s linear forwards; }
-.public-viewer-tracks span:only-child i { animation: none; transform: scaleX(1); }
 .public-viewer-panel[data-paused=true] .public-viewer-tracks i { animation-play-state: paused; }
 @keyframes reader-slide-time { to { transform: scaleX(1); } }
-.public-viewer-controls { display: flex; justify-content: flex-end; gap: 8px; padding-block: 5px; }
+.public-viewer-controls { display: flex; align-items: center; gap: 8px; padding-block: 5px; }
 .public-viewer .public-icon:hover { background: #443937; }
 .public-viewer-media {
   position: relative;
@@ -257,7 +257,7 @@
   ::view-transition-old(.reader-route) { display: none; }
   ::view-transition-new(.reader-route) { animation: none; }
   :root:has(.public-reader)::view-transition-group(*) { animation: none; }
-  .public-reader :is(.public-card, .public-button, .public-icon, .public-dock > *, .public-story-strip a):active,
+  .public-reader :is(.public-card, .public-button, .public-icon, .public-dock > *, .public-story-strip button):active,
   .public-viewer :is(.public-icon, .public-button):active,
   .public-reader :is(.public-card, .public-photo-run a):hover img,
   .public-home-reader .public-panels a:is(:hover, :focus-visible) img {
