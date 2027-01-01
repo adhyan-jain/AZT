@@ -15,8 +15,8 @@ import { StoryPicker } from "./story-picker";
 import { StoryCircles } from "./story-circles";
 
 export const documents = {
-  home: "मुखपृष्ठ", menus: "मेन्यू", footer: "फुटर", notice: "सूचना पट्टी",
-  social: "सोशल लिंक", seo: "Google और शेयर", publication: "Publication",
+  home: "Home page", menus: "Menus", footer: "Footer", notice: "Notice bar",
+  social: "Social links", seo: "Search and sharing", publication: "Newspaper details",
 };
 export type Section = keyof typeof documents | "page";
 export type Payload = {
