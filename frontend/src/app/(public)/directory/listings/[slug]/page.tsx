@@ -1,12 +1,10 @@
 import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
-import Highlight from "@/components/azt/highlight";
 import { LoadError } from "@/components/azt/retry";
 import { buttonClass } from "@/components/ui/button";
 import { errorStatus, fetchListing } from "@/lib/api";
 import { listingFields, listingKinds, type PublicListing } from "@/lib/directory";
 import { publicMetadata } from "@/lib/public-metadata";
-import { readHighlights } from "@/lib/search-highlight";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   try {
@@ -18,11 +16,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   }
 }
 
-export default async function ListingPage({ params, searchParams }: {
-  params: Promise<{ slug: string }>; searchParams: Promise<{ highlight?: string }>;
+export default async function ListingPage({ params }: {
+  params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const terms = readHighlights((await searchParams).highlight);
   let item: PublicListing;
   try {
     item = (await fetchListing(slug)).data;
@@ -33,7 +30,7 @@ export default async function ListingPage({ params, searchParams }: {
   }
   return <div className="page-wrap public-page space-y-4">
     <Link href="/directory?tab=listings" className={buttonClass("secondary")}>Back to directory</Link>
-    <h1 className="font-heading text-headline-lead"><Highlight text={item.fields.NAME ?? ""} terms={terms} /></h1>
+    <h1 className="font-heading text-headline-lead">{item.fields.NAME ?? ""}</h1>
     <p>{listingKinds[item.kind]}</p>
     {/* eslint-disable-next-line @next/next/no-img-element -- API checks current consent and image rights */}
     {item.photo && <img src={item.photo.url} alt={item.photo.alt} className="max-h-72 max-w-full object-contain" />}
@@ -43,7 +40,7 @@ export default async function ListingPage({ params, searchParams }: {
         return value && <div key={key}>
           <dt className="font-semibold">{listingFields[key]}</dt>
           <dd className="whitespace-pre-wrap break-words">
-            {key === "WEBSITE" ? <a href={value} rel="noreferrer" className={buttonClass("link")}>Open website</a> : <Highlight text={value} terms={terms} />}
+            {key === "WEBSITE" ? <a href={value} rel="noreferrer" className={buttonClass("link")}>Open website</a> : value}
           </dd>
         </div>;
       })}

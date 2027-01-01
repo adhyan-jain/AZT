@@ -21,7 +21,7 @@ export function queueLinkCheck(session: SessionInfo, body: unknown, ctx: Command
   });
 }
 
-const fixed = new Set(["/", "/articles", "/categories", "/communities", "/localities", "/about", "/archive", "/directory", "/newspapers", "/gallery", "/videos", "/achievements", "/team", "/events", "/events/entry", "/search", "/submit", "/contact", "/correction", "/submission-status", "/advertise", "/login", "/login/mfa", "/invite"]);
+const fixed = new Set(["/", "/articles", "/categories", "/communities", "/localities", "/about", "/archive", "/directory", "/newspapers", "/gallery", "/videos", "/achievements", "/team", "/events", "/events/entry", "/submit", "/contact", "/correction", "/submission-status", "/advertise", "/login", "/login/mfa", "/invite"]);
 const legacyTopics = new Set(["photo-gallery", "video-gallery", "uplabdhiyan"]);
 
 function internalPath(href: string, source: string) {

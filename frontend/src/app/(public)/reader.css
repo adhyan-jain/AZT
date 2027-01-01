@@ -490,8 +490,6 @@ img[data-failed] { visibility: hidden; }
 @keyframes public-lightbox { from { scale: .85; opacity: 0; } }
 .public-issue-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px; }
 .public-issue-grid img { border-radius: 6px; object-position: top; }
-.public-search-results { display: grid; gap: 18px; max-width: 65rem; }
-.public-search-results h2 { font-size: 1.45rem; font-weight: 750; }
 
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
@@ -518,13 +516,12 @@ img[data-failed] { visibility: hidden; }
 }
 @media (min-width: 901px) and (max-width: 1120px) {
   .public-nav { display: none; }
-  .public-search { margin-inline-start: auto; }
+  .public-header-paper { margin-inline-start: auto; }
 }
 @media (max-width: 900px) {
   .public-site .page-wrap, .public-full-menu .page-wrap { width: calc(100% - 32px); }
   .public-site { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
   .public-header-inner { min-height: 62px; }
-  .public-search { margin-inline-start: auto; }
   .public-header .public-desktop-menu, .public-nav, .public-header-paper { display: none; }
   .public-dock {
     position: fixed;

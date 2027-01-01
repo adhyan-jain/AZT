@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Download, House, Images, Menu as MenuIcon, Newspaper, Search, Users, X } from "lucide-react";
+import { ChevronDown, Download, House, Images, Menu as MenuIcon, Newspaper, Users, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Dialog as RadixDialog } from "radix-ui";
@@ -88,7 +88,6 @@ export default function PublicHeader({ groups, fontClass, container, name = site
               ))}
             </ul>
           </nav>
-          <Link href="/search" aria-label="Search" lang="en" className="public-icon public-search"><Search aria-hidden /></Link>
           <Link href={issueLinks.current.href} className="public-button public-header-paper" lang="en">Read the Paper</Link>
           {trigger(false)}
         </div>

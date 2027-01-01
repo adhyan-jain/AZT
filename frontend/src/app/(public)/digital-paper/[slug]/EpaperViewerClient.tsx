@@ -9,13 +9,11 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import AnalyticsView from "@/components/azt/analytics-view";
 import { track } from "@/lib/analytics";
 import { LoadingState } from "@/components/azt/messages";
-import Highlight from "@/components/azt/highlight";
 import { Button } from "@/components/ui/button";
 import { getPdfUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { loginPath } from "@/lib/next-path";
 import { issueRange, pageCount } from "@/lib/issues";
-import { readHighlights, resultHref } from "@/lib/search-highlight";
 import type { Edition } from "@/types";
 import EditionNav, { type EditionLink } from "./EditionNav";
 import ImagePages from "./ImagePages";
@@ -37,7 +35,6 @@ function Viewer({ edition, stories, editions }: { edition: Edition; stories: Pag
   const [zoom, setZoom] = useState(() => clampZoom(Number(query.get("zoom")) || 1));
   const [rotation, setRotation] = useState(() => [90, 180, 270].includes(Number(query.get("rotate"))) ? Number(query.get("rotate")) : 0);
   const [spread, setSpread] = useState(() => query.get("spread") === "1");
-  const [terms] = useState(() => readHighlights(query.get("highlight")));
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   // The fullscreen element, so the edition list can open inside it.
@@ -58,7 +55,6 @@ function Viewer({ edition, stories, editions }: { edition: Edition; stories: Pag
   const view = new URLSearchParams({ page: String(page), zoom: String(zoom) });
   if (rotation) view.set("rotate", String(rotation));
   if (spread) view.set("spread", "1");
-  if (terms.length) view.set("highlight", terms.join("\n"));
   const href = `/digital-paper/${encodeURIComponent(edition.slug)}?${view}`;
   const { user } = useAuth();
 
@@ -136,7 +132,7 @@ function Viewer({ edition, stories, editions }: { edition: Edition; stories: Pag
     }
   }
 
-  const storyHref = (id: number | string) => resultHref(`${storyPath(id)}?${new URLSearchParams({ paper: href })}`, terms);
+  const storyHref = (id: number | string) => `${storyPath(id)}?${new URLSearchParams({ paper: href })}`;
   const shown = step === 2 ? [page, page + 1] : [page];
   const onPage = stories.filter((story) => shown.some((n) => story.pageLinks?.some((link) => link.pageNumber === n) || story.pdfPageNumber === n));
   // Nothing is shown for a page with no web article, such as a page of advertisements.
@@ -153,7 +149,7 @@ function Viewer({ edition, stories, editions }: { edition: Edition; stories: Pag
       <Link href="/archive" className="public-back" lang="en">
         <ArrowLeft aria-hidden size={18} /> Past Papers
       </Link>
-      <h1><Highlight text={issueRange(edition)} terms={terms} /></h1>
+      <h1>{issueRange(edition)}</h1>
     </div>
     <div className="public-paper-toolbar">
     <EditionNav editions={editions} current={edition.slug} container={screen} compact />
@@ -174,10 +170,6 @@ function Viewer({ edition, stories, editions }: { edition: Edition; stories: Pag
     </div>
     </div>
     {message && <p role="status" className="break-all px-3">{message}</p>}
-    {!!terms.length && <section className="space-y-1 border-b border-border px-3 py-2">
-      {issueRange(edition) !== edition.title && <p><Highlight text={edition.title} terms={terms} /></p>}
-      {edition.description && <p className="line-clamp-2"><Highlight text={edition.description} terms={terms} /></p>}
-    </section>}
     {error ? (
       <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
         <p className="font-heading text-section">Could not open this page</p>

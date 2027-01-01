@@ -1,7 +1,6 @@
 "use client";
 
 import { Search, SlidersHorizontal } from "lucide-react";
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Breadcrumb, SectionTitle } from "@/components/azt/heading";
@@ -11,7 +10,6 @@ import { StoryGrid } from "@/components/azt/story-item";
 import NewsFiltersModal, { type NewsDatePreset, type NewsFilterState, presetLabels } from "@/components/NewsFiltersModal";
 import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
-import { janakpuriSearch } from "@/lib/subjects";
 import { Input } from "@/components/ui/fields";
 import { fetchArticles, fetchCategories, fetchCommunities, fetchRegions } from "@/lib/api";
 import { fuzzySearch } from "@/lib/fuzzySearch";
@@ -280,9 +278,6 @@ export default function ArticlesClient() {
                     {item.name}
                   </FilterChip>
                 ))}
-                {row.key === "regionIds" && !row.items.some((item) => item.slug === "janakpuri") && (
-                  <Link className="inline-flex min-h-11 items-center px-3 underline" href={janakpuriSearch}>Janakpuri</Link>
-                )}
               </div>
             ),
         )}

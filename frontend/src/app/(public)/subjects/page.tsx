@@ -5,7 +5,7 @@ import { LoadError } from "@/components/azt/retry";
 import { buttonClass } from "@/components/ui/button";
 import { controlClass } from "@/components/ui/fields";
 import { fetchSubjects } from "@/lib/api";
-import { janakpuriSearch, subjectHref, subjectKinds, type SubjectKind, type SubjectOption } from "@/lib/subjects";
+import { subjectHref, subjectKinds, type SubjectKind, type SubjectOption } from "@/lib/subjects";
 
 export function generateMetadata() {
   return publicMetadata("/subjects", "News Subjects");
@@ -23,7 +23,6 @@ export default async function SubjectsPage({ searchParams }: { searchParams: Pro
     <nav className="flex flex-wrap gap-2" aria-label="News subjects">
       {Object.entries(subjectKinds).map(([key, item]) => <Link key={key} aria-current={kind === key ? "page" : undefined} href={`/subjects?kind=${key}`} className={buttonClass(kind === key ? "primary" : "secondary")}>{item.label}</Link>)}
     </nav>
-    {kind === "PLACE" && <Link href={janakpuriSearch} className={buttonClass("secondary")}>Janakpuri</Link>}
     <form action="/subjects" className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="kind" value={kind} />
       <label className="flex max-w-full flex-col gap-1">Name<input className={controlClass} type="search" name="q" defaultValue={q} maxLength={150} /></label>

@@ -21,7 +21,6 @@ export const fetchEdition = (slug: string) => read(`/editions/${segment(slug)}`)
 export const fetchCurrentIssue = () => read("/editions/current");
 export const fetchDirectoryReleases = () => read("/directory");
 export const fetchArticle = (slug: string) => read(`/articles/${segment(slug)}`);
-export const fetchSearch = (query: string) => read(`/search?${query}`);
 
 export const fetchListings = (query: string) => read(`/directory/listings?${query}`);
 export const fetchListing = (slug: string) => read(`/directory/listings/${segment(slug)}`);

@@ -4,8 +4,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import Listings from "./Listings";
-import Highlight from "@/components/azt/highlight";
-import { readHighlights } from "@/lib/search-highlight";
 import { AboutTabs } from "@/components/azt/public-sections";
 import { EmptyState, LoadingState } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
@@ -27,10 +25,9 @@ export async function generateMetadata(): Promise<Metadata> {
   return publicMetadata("/directory", "Directory", `Published directories from ${name}.`);
 }
 
-export default async function DirectoryPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; page?: string; highlight?: string }> }) {
+export default async function DirectoryPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; page?: string }> }) {
   const query = await searchParams;
   const listings = query.tab === "listings";
-  const terms = readHighlights(query.highlight);
   const releases: DirectoryRelease[] | null = listings ? [] : await fetchDirectoryReleases().then(
     (r) => r.data ?? [],
     () => null,
@@ -58,9 +55,9 @@ export default async function DirectoryPage({ searchParams }: { searchParams: Pr
           {releases.map((r) => (
             <li id={`release-${r.id}`} key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
               <div className="min-w-0">
-                <h2 className="font-heading text-headline-story"><Highlight text={r.title} terms={terms} /></h2>
+                <h2 className="font-heading text-headline-story">{r.title}</h2>
                 {r.releaseDate && <p className="text-meta text-muted">{formatDate(r.releaseDate)}</p>}
-                {r.description && <p className="text-charcoal-light"><Highlight text={r.description} terms={terms} /></p>}
+                {r.description && <p className="text-charcoal-light">{r.description}</p>}
               </div>
               <a href={getPdfUrl(r.pdfUrl)} target="_blank" rel="noreferrer" className={buttonClass("secondary")}>
                 Open directory

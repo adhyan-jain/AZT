@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import { ArrowLeft, ArrowRight, Clock, Newspaper } from "lucide-react";
 import Link from "next/link";
 import { notFound, permanentRedirect, unstable_rethrow } from "next/navigation";
-import Highlight from "@/components/azt/highlight";
-import { readHighlights, resultHref } from "@/lib/search-highlight";
 import { PublicSectionTitle } from "@/components/azt/public-sections";
 import { EmptyState, Notice } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
@@ -31,7 +29,7 @@ import ShareActions from "./ShareActions";
 
 interface ArticlePageProps {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ highlight?: string; paper?: string }>;
+  searchParams: Promise<{ paper?: string }>;
 }
 
 async function loadArticle(slug: string): Promise<Article | "withdrawn" | "missing" | "failed"> {
@@ -94,8 +92,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
   }
 
   const query = await searchParams;
-  const highlights = readHighlights(query.highlight);
-  if (String(article.id) !== slug) permanentRedirect(resultHref(storyPath(article.id), highlights));
+  if (String(article.id) !== slug) permanentRedirect(storyPath(article.id));
   const canOpenPrint = article.edition?.printAvailable !== false;
   const returnToPaper = canOpenPrint && typeof query.paper === "string" && query.paper.startsWith("/digital-paper/") && !query.paper.includes("\\")
     ? query.paper : undefined;
@@ -105,7 +102,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
     : canOpenPrint && article.edition && `/digital-paper/${article.edition.slug}${article.pdfPageNumber ? `?page=${article.pdfPageNumber}` : ""}`;
   const candidates = await loadArticles();
   const { next, related } = articleFollowups(article, candidates ?? []);
-  const clean = articleHtml(article.content ?? "", highlights);
+  const clean = articleHtml(article.content ?? "");
   const lead = article.featuredImage ? [{ src: getImageUrl(article.featuredImage), alt: article.imageAlt ?? "" }] : [];
   const lifted = liftPhotos(clean);
   // Two or more photos become one gallery; a lone photo stays where the editor put it.
@@ -142,8 +139,8 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
             <ArrowLeft aria-hidden size={18} /> Latest News
           </Link>
           {kicker && <p className="my-2 font-semibold text-muted">{kicker}</p>}
-          <h1><Highlight text={article.title} terms={highlights} /></h1>
-          {article.excerpt && <p className="public-intro"><Highlight text={article.excerpt} terms={highlights} /></p>}
+          <h1>{article.title}</h1>
+          {article.excerpt && <p className="public-intro">{article.excerpt}</p>}
         </header>
 
         {(photos.length > 0 || article.featuredImage) && (
@@ -160,7 +157,7 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
 
         <div className="public-story-text">
           <p className="text-muted">
-            {article.author && <span className="mr-3 font-semibold"><Highlight text={article.author} terms={highlights} /></span>}
+            {article.author && <span className="mr-3 font-semibold">{article.author}</span>}
             <time dateTime={article.createdAt}>{formatDate(article.createdAt)}</time>
             {updated && !article.correctionNote && <span className="ml-3">Updated: {formatDate(modified)}</span>}
           </p>
