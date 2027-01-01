@@ -438,6 +438,10 @@ def _trailing_head(unit, units, body):
     if (len(unit.lines) > 2 or len(unit.text) > 90 or LIST_ITEM.match(unit.text) or SENTENCE_END.search(unit.text)
             or JUMP_TO.search(unit.text) or JUMP_FROM.search(unit.text) or PULL_QUOTE.fullmatch(unit.text)):
         return False
+    # A short line right under a headline is that story's byline or subhead, not the next story's title.
+    if any(u is not unit and u.size >= HEADLINE * body and -.5 * body <= unit.box[1] - u.box[3] <= 2.5 * body
+           and _across(u.box, unit.box) > 0 for u in units):
+        return False
     above = [u for u in units if u is not unit and u.size <= 1.25 * body and len(u.text) > 60
              and .35 * body <= unit.box[1] - u.box[3] <= 6 * body
              and _across(unit.box, u.box) >= .5 * (unit.box[2] - unit.box[0])]

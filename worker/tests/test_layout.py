@@ -1,7 +1,7 @@
 """Layout and continuation rules on hand-built pages with invented content."""
 
 from azt_worker.imports import join_pages
-from azt_worker.layout import Graphics, analyse_page, banners
+from azt_worker.layout import Graphics, Unit, _trailing_head, analyse_page, banners
 
 W, H = 600, 900
 BLACK, RED = "#241f1f", "#cc0000"
@@ -325,3 +325,16 @@ def test_a_sentence_can_finish_in_the_next_column_or_be_held():
         assert first["text"].endswith("इसके बाद सभापति ने सभी से") and second["text"] == end
         assert second["provenance"]["continuesPrevious"] == first["bbox"]
         assert ("BODY_INCOMPLETE" in {flag["code"] for flag in item["flags"]}) == incomplete
+
+
+def test_a_byline_under_its_headline_is_not_the_next_storys_title():
+    def unit(text, top, size, font, color=0):
+        box = (50, top, 300, top + size)
+        line = {"text": text, "box": box, "size": size, "color": color, "provenance": {"font": font}}
+        return Unit([line], "TEXT", 1.0, 0)
+
+    prose = unit("क" * 80, 40, 10, "Body")
+    byline = unit("सत्या शर्मा", 90, 10, "Bold", 1)
+    assert _trailing_head(byline, [prose, byline], 10)
+    head = unit("अगली खबर का शीर्षक", 68, 20, "Head")
+    assert not _trailing_head(byline, [prose, head, byline], 10)
