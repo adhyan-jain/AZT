@@ -9,6 +9,7 @@ import { EmptyState, Notice } from "@/components/azt/messages";
 import { LoadError } from "@/components/azt/retry";
 import { ReadingProgress } from "@/components/azt/reading-progress";
 import { ReaderImage } from "@/components/azt/reader-image";
+import { StoryGallery } from "@/components/azt/story-gallery";
 import { StoryCard, StoryGrid, storyKicker } from "@/components/azt/story-item";
 import TextSizer from "@/components/azt/text-sizer";
 import { buttonClass } from "@/components/ui/button";
@@ -21,7 +22,7 @@ import { correction } from "@/lib/nav";
 import { loadSite } from "@/lib/site-api";
 import { publicationBrand } from "@/lib/publication";
 import { mediaUrl } from "@/lib/site-content";
-import { articleHtml } from "@/lib/sanitize";
+import { articleHtml, liftPhotos } from "@/lib/sanitize";
 import { articleFollowups, readingMinutes } from "@/lib/reader-stories";
 import { moreStories, withdrawnText, withdrawnTitle } from "@/lib/withdrawn-story";
 import { Article } from "@/types";
@@ -104,7 +105,12 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
     : canOpenPrint && article.edition && `/digital-paper/${article.edition.slug}${article.pdfPageNumber ? `?page=${article.pdfPageNumber}` : ""}`;
   const candidates = await loadArticles();
   const { next, related } = articleFollowups(article, candidates ?? []);
-  const html = articleHtml(article.content ?? "", highlights);
+  const clean = articleHtml(article.content ?? "", highlights);
+  const lead = article.featuredImage ? [{ src: getImageUrl(article.featuredImage), alt: article.imageAlt ?? "" }] : [];
+  const lifted = liftPhotos(clean);
+  // Two or more photos become one gallery; a lone photo stays where the editor put it.
+  const photos = lead.length + lifted.photos.length > 1 ? [...lead, ...lifted.photos] : [];
+  const html = photos.length ? lifted.html : clean;
   const minutes = readingMinutes(html);
   const share = { storyId: Number(article.id), title: article.title, shareText: seo?.shareText, url: canonicalUrl(storyPath(article.id)) };
   const kicker = storyKicker(article);
@@ -140,11 +146,11 @@ export default async function ArticlePage({ params, searchParams }: ArticlePageP
           {article.excerpt && <p className="public-intro"><Highlight text={article.excerpt} terms={highlights} /></p>}
         </header>
 
-        {article.featuredImage && (
+        {(photos.length > 0 || article.featuredImage) && (
           <figure className="public-story-banner">
-            <div className="public-story-banner-media">
-              <ReaderImage src={getImageUrl(article.featuredImage)} alt={article.imageAlt ?? ""} width={1360} height={765} fetchPriority="high" />
-            </div>
+            {photos.length > 0 ? <StoryGallery photos={photos} /> : <div className="public-story-banner-media">
+              <ReaderImage src={getImageUrl(article.featuredImage!)} alt={article.imageAlt ?? ""} width={1360} height={765} fetchPriority="high" />
+            </div>}
             {(article.imageCaption || article.imageCredit) && <figcaption className="mt-2 text-meta text-muted">
               {article.imageCaption && <span className="block">{article.imageCaption}</span>}
               {article.imageCredit && <span className="block">Photo: {article.imageCredit}</span>}

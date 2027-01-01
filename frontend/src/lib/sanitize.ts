@@ -24,3 +24,15 @@ export function articleHtml(content: string, highlights: string[] = []) {
     transformTags: { h1: "h2", a: sanitizeHtml.simpleTransform("a", { rel: "noopener noreferrer nofollow" }) },
   });
 }
+
+/** Takes the loose photos out of sanitised story HTML. A captioned <figure> stays where it is. */
+export function liftPhotos(html: string) {
+  const photos: { src: string; alt: string }[] = [];
+  const rest = html.replace(/<figure>[\s\S]*?<\/figure>|<img\b[^>]*>/g, (tag) => {
+    if (tag.startsWith("<figure")) return tag;
+    const src = /\ssrc="([^"]+)"/.exec(tag)?.[1];
+    if (src) photos.push({ src, alt: /\salt="([^"]*)"/.exec(tag)?.[1] ?? "" });
+    return "";
+  });
+  return { html: rest, photos };
+}

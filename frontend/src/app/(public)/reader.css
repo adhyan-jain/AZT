@@ -449,6 +449,17 @@
 .public-story h1 { max-width: 19em; color: var(--public-ink); font-size: clamp(2.1rem, 4.8vw, 4.1rem); }
 .public-story-banner { margin-block: 26px 36px; }
 .public-story-banner img { display: block; width: 100%; height: auto; max-height: 640px; aspect-ratio: 16 / 9; border-radius: var(--public-radius); object-fit: cover; object-position: 50% 30%; }
+img[data-failed] { visibility: hidden; }
+.public-story-photos { position: relative; }
+.public-story-photos-view { overflow: hidden; }
+.public-story-photos ul { display: flex; touch-action: pan-y pinch-zoom; }
+.public-story-photos li { flex: 0 0 100%; min-width: 0; }
+.public-story-banner .public-story-photos img { aspect-ratio: 16 / 10; max-height: min(640px, 62svh); object-fit: contain; border-radius: 0; }
+.public-story-photos button { position: absolute; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 99px;
+  background: #fff; color: var(--public-red); box-shadow: 0 2px 12px rgb(0 0 0 / 30%); }
+.public-story-photos [data-side=previous] { left: 10px; }
+.public-story-photos [data-side=next] { right: 10px; }
+.public-story-photos p { position: absolute; right: 10px; bottom: 10px; padding: 2px 10px; border-radius: 99px; background: rgb(0 0 0 / 65%); color: #fff; font-size: .8125rem; }
 .public-story-text { max-width: 46rem; margin-inline: auto; min-width: 0; }
 .public-about-hero { height: min(66svh, 600px); overflow: clip; background: var(--public-tint); }
 .public-about-hero img { width: 100%; height: 112%; object-fit: cover; }
