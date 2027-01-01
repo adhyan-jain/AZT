@@ -12,6 +12,8 @@ import { LoadingState } from "@/components/azt/messages";
 import Highlight from "@/components/azt/highlight";
 import { Button } from "@/components/ui/button";
 import { getPdfUrl } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { loginPath } from "@/lib/next-path";
 import { issueRange, pageCount } from "@/lib/issues";
 import { readHighlights, resultHref } from "@/lib/search-highlight";
 import type { Edition } from "@/types";
@@ -58,6 +60,25 @@ function Viewer({ edition, stories, editions }: { edition: Edition; stories: Pag
   if (spread) view.set("spread", "1");
   if (terms.length) view.set("highlight", terms.join("\n"));
   const href = `/digital-paper/${encodeURIComponent(edition.slug)}?${view}`;
+  const { user } = useAuth();
+
+  // Fetched here, not opened as a link, so a refusal shows as a message instead of raw data.
+  async function download() {
+    // Older issues are a file on public storage, which cannot be fetched from here.
+    if (edition.pdfUrl) return void window.open(fileUrl, "_blank", "noreferrer");
+    setMessage("Preparing your download…");
+    const response = await fetch(fileUrl, { credentials: "include" }).catch(() => null);
+    if (!response?.ok) {
+      setMessage(response?.status === 429 ? "One paper a minute, please. Try again shortly."
+        : response?.status === 401 ? "Please sign in again to download." : "Could not download the paper right now.");
+      return;
+    }
+    const url = URL.createObjectURL(await response.blob());
+    Object.assign(document.createElement("a"), { href: url, download: `${edition.slug}.pdf` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    track({ metric: "download", issueId });
+    setMessage("");
+  }
 
   useEffect(() => {
     if (location.pathname + location.search !== href) window.history.replaceState(null, "", href);
@@ -146,8 +167,9 @@ function Viewer({ edition, stories, editions }: { edition: Edition; stories: Pag
       <button type="button" className={icon} onClick={() => setRotation((angle) => (angle + 90) % 360)} aria-label="Rotate page" title="Rotate page"><RotateCw aria-hidden /></button>
       <button type="button" className={icon} onClick={() => void fullscreen()} aria-label={screen ? "Exit fullscreen" : "Fullscreen"} title="Fullscreen"><Maximize aria-hidden /></button>
       <button type="button" className={icon} onClick={() => void share()} aria-label="Share page" title="Share page"><Share2 aria-hidden /></button>
-      <a href={fileUrl} onClick={() => track({ metric: "download", issueId })} target="_blank" rel="noreferrer"
-        className="public-button public-button-outline public-reader-download"><Download aria-hidden size={18} /> Download PDF</a>
+      {user ? <button type="button" onClick={() => void download()}
+        className="public-button public-button-outline public-reader-download"><Download aria-hidden size={18} /> Download PDF</button>
+        : <Link href={loginPath("/login", href)} className="public-button public-button-outline public-reader-download"><Download aria-hidden size={18} /> Sign in to Download</Link>}
     </div>
     {message && <p role="status" className="break-all px-3">{message}</p>}
     {!!terms.length && <section className="space-y-1 border-b border-border px-3 py-2">

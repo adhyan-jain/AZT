@@ -70,8 +70,14 @@ editionsRouter.get(
   }),
 );
 
+// The whole paper needs an account, at a pace a person would use. Reading page by page stays open.
+const perReader = { keyGenerator: (req: Request) => String(req.auth!.user.id) };
+editionsRouter.get("/:slug/pdf", authenticate,
+  limitRequests("pdf-minute", 1, perReader),
+  limitRequests("pdf-day", 20, { ...perReader, windowMs: 24 * 60 * 60_000 }),
+  asyncHandler((req, res) => sendAsset(req, res, req.params.slug as string, { kind: "pdf" })));
+
 const assets: [string, (req: Request) => Asset][] = [
-  ["/:slug/pdf", () => ({ kind: "pdf" })],
   ["/:slug/cover", () => ({ kind: "cover" })],
   ["/:slug/pages/:n/preview", (req) => ({ kind: "preview", page: idParam.parse(req.params.n) })],
   ["/:slug/pages/:n/thumb", (req) => ({ kind: "thumb", page: idParam.parse(req.params.n) })],

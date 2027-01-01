@@ -108,6 +108,8 @@ async function liveIssue(who: Staff, body: object = {}) {
 const assetUrls = (slug: string) =>
   ["pdf", "cover", "pages/1/preview", "pages/2/thumb"].map((p) => `/api/editions/${slug}/${p}`);
 
+const reader = async () => (await signedIn()).bearer;
+
 describe("upload", () => {
   it("resumes, accepts a resent part and refuses wrong sizes and non-PDF bytes", async () => {
     const boss = await admin();
@@ -305,7 +307,7 @@ describe("approval, release and withdrawal", () => {
   it("keeps the old file public until a correction is approved and released", async () => {
     const boss = await admin();
     const live = await liveIssue(boss);
-    const body = async () => (await app().get(`/api/editions/${live.slug}/pdf`)).body as Buffer;
+    const body = async () => (await app().get(`/api/editions/${live.slug}/pdf`).set(await reader())).body as Buffer;
     const next = await readyFile(boss, live.id);
     expect(sha(await body())).toBe(sha(live.bytes));
 
@@ -411,9 +413,13 @@ describe("who may do what", () => {
 describe("what readers can reach", () => {
   const expectHidden = async (slug: string, extra: Record<string, string> = {}) => {
     for (const url of [`/api/editions/${slug}`, ...assetUrls(slug)]) {
-      expect((await app().get(url).set(extra)).status, url).toBe(404);
-      expect((await app().get(url).set({ ...extra, Range: "bytes=0-10" })).status, url).toBe(404);
-      expect((await app().head(url).set(extra)).status, url).toBe(404);
+      // The whole paper asks for an account first, whether or not the issue exists.
+      const pdf = url.endsWith("/pdf");
+      const status = pdf && !extra.Authorization ? 401 : 404;
+      const as = async () => (pdf && extra.Authorization ? reader() : extra);
+      expect((await app().get(url).set(await as())).status, url).toBe(status);
+      expect((await app().get(url).set({ ...(await as()), Range: "bytes=0-10" })).status, url).toBe(status);
+      expect((await app().head(url).set(await as())).status, url).toBe(status);
     }
     expect((await app().get("/api/editions")).body.data.map((e: any) => e.slug)).not.toContain(slug);
     expect(JSON.stringify((await app().get("/api/editions/current")).body)).not.toContain(slug);
@@ -434,7 +440,7 @@ describe("what readers can reach", () => {
 
     await approve(boss, issue.id, file.fileId, file.bytes);
     await post(boss, `/api/editions/${issue.id}/release`);
-    for (const url of assetUrls(issue.slug)) expect((await app().get(url)).status, url).toBe(200);
+    for (const url of assetUrls(issue.slug)) expect((await app().get(url).set(await reader())).status, url).toBe(200);
 
     await post(boss, `/api/editions/${issue.id}/withdraw`, { reason: "x" });
     await expectHidden(issue.slug);
@@ -445,20 +451,20 @@ describe("what readers can reach", () => {
     const boss = await admin();
     const live = await liveIssue(boss);
     const url = `/api/editions/${live.slug}/pdf`;
-    const full = await app().get(url);
+    const full = await app().get(url).set(await reader());
     expect(sha(full.body)).toBe(sha(live.bytes));
     expect(full.headers).toMatchObject({
       "content-type": "application/pdf",
       "accept-ranges": "bytes",
       "content-length": String(live.bytes.length),
-      "cache-control": "no-store",
+      "cache-control": "private, no-store",
     });
-    const part = await app().get(url).set("Range", "bytes=0-4");
+    const part = await app().get(url).set(await reader()).set("Range", "bytes=0-4");
     expect([part.status, part.headers["content-range"], part.body.toString()]).toEqual([206, `bytes 0-4/${live.bytes.length}`, "%PDF-"]);
-    const tail = await app().get(url).set("Range", "bytes=-10");
+    const tail = await app().get(url).set(await reader()).set("Range", "bytes=-10");
     expect(tail.body.length).toBe(10);
-    expect((await app().get(url).set("Range", "bytes=999999-")).status).toBe(416);
-    expect((await app().get(url).set("If-None-Match", full.headers.etag!)).status).toBe(304);
+    expect((await app().get(url).set(await reader()).set("Range", "bytes=999999-")).status).toBe(416);
+    expect((await app().get(url).set(await reader()).set("If-None-Match", full.headers.etag!)).status).toBe(304);
 
     const data = (await app().get(`/api/editions/${live.slug}`)).body.data;
     expect(data).toMatchObject({ publication: "LIVE", pageCount: 2, pdfUrl: null, coverImage: `/api/editions/${encodeURIComponent(live.slug)}/cover` });
@@ -561,7 +567,7 @@ describe("a replacement file on a live issue", () => {
     expect((await post(boss, `/api/edition-files/${again.fileId}/complete`)).body.data.state).toBe("CHECKING");
     await prepare(again.fileId);
     await release(boss, live.id, { fileId: again.fileId, bytes: live.bytes });
-    expect(sha((await app().get(`/api/editions/${live.slug}/pdf`)).body)).toBe(sha(live.bytes));
+    expect(sha((await app().get(`/api/editions/${live.slug}/pdf`).set(await reader())).body)).toBe(sha(live.bytes));
   });
 
   it("accepts earlier bytes at completion too, when no checksum was declared", async () => {
@@ -655,14 +661,24 @@ it("rechecks public issue assets even when the caller has an earlier ETag", asyn
   const boss = await admin();
   const live = await liveIssue(boss);
   const url = `/api/editions/${live.slug}/pdf`;
-  const before = await app().head(url);
-  expect(before.headers["cache-control"]).toBe("no-store");
+  const before = await app().head(url).set(await reader());
+  expect(before.headers["cache-control"]).toBe("private, no-store");
   const detail = await app().get(`/api/admin/editions/${live.id}`).set(boss.bearer).expect(200);
   expect(detail.body.data.takedown).toEqual({ pages: 2, clips: 0, searchPages: 0, legacyCopies: 0 });
   await post(boss, `/api/editions/${live.id}/withdraw`, { reason: "सुधार" });
-  const after = await app().head(url).set("If-None-Match", before.headers.etag!);
+  const after = await app().head(url).set(await reader()).set("If-None-Match", before.headers.etag!);
   expect(after.status).toBe(404);
-  expect(after.headers["cache-control"]).toBe("no-store");
+  expect(after.headers["cache-control"]).toBe("private, no-store");
+});
+
+it("asks for an account before handing over the whole paper, one a minute", async () => {
+  const live = await liveIssue(await admin());
+  const url = `/api/editions/${live.slug}/pdf`;
+  expect((await app().get(url)).status).toBe(401);
+  const bearer = await reader();
+  expect((await app().get(url).set(bearer)).status).toBe(200);
+  expect((await app().get(url).set(bearer)).status).toBe(429);
+  expect((await app().get(url).set(await reader())).status).toBe(200);
 });
 
 it("rechecks correction permission when a release request is replayed", async () => {
@@ -695,12 +711,12 @@ it("takes a linked print file and its searchable text offline with the story unt
   const impact = await app().get(`/api/admin/articles/${article.id}/impact`).set(boss.bearer);
   expect(impact.body.data.takedown).toMatchObject({ pages: 2, storyPages: 1, clips: 1, searchPages: 1, printFiles: 1 });
   const pdf = `/api/editions/${live.slug}/pdf`;
-  const previous = await app().head(pdf);
+  const previous = await app().head(pdf).set(await reader());
   expect(previous.status).toBe(200);
   const withdrawal = await post(boss, `/api/articles/${article.id}/withdraw`, { expectedVersion: article.version, reason: "निजी जानकारी" });
   expect(withdrawal.status).toBe(200);
   expect((await app().get(`/api/articles/${article.slug}`)).status).toBe(410);
-  expect((await app().head(pdf).set("If-None-Match", previous.headers.etag!)).status).toBe(404);
+  expect((await app().head(pdf).set(await reader()).set("If-None-Match", previous.headers.etag!)).status).toBe(404);
   expect((await app().head(`/api/editions/${live.slug}/pages/2/preview`)).status).toBe(404);
   expect((await app().get(`/api/issue-text/${live.slug}/1`)).status).toBe(404);
   expect((await app().get("/api/search").query({ q: note })).body.data).toEqual([]);
@@ -710,7 +726,7 @@ it("takes a linked print file and its searchable text offline with the story unt
   const replacement = await readyFile(boss, live.id);
   expect((await approve(boss, live.id, replacement.fileId, replacement.bytes)).status).toBe(200);
   expect((await post(boss, `/api/editions/${live.id}/release`)).status).toBe(200);
-  expect((await app().head(pdf)).status).toBe(200);
+  expect((await app().head(pdf).set(await reader())).status).toBe(200);
   expect(await prisma.outboxEvent.findFirst({ where: { type: "article.withdraw", aggregateId: String(article.id) } })).toBeTruthy();
 });
 

@@ -62,7 +62,7 @@ describe("paper intake", () => {
     expect((await post(staff, `/edition-files/${fileId}/complete`)).body.data.state).toBe("CHECKING");
     expect(await prisma.importRun.findMany()).toMatchObject([{ id: waiting.id, state: "PREFLIGHT", editionFileId: archive.id }]);
     expect((await app().get(`${path}/pdf`).set(staff.bearer)).status).toBe(404);
-    expect((await app().get("/api/editions/export/pdf")).status).toBe(404);
+    expect((await app().get("/api/editions/export/pdf").set(staff.bearer)).status).toBe(404);
   });
 
   it("pauses and resumes without resetting a completed page or job", async () => {

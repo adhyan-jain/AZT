@@ -26,7 +26,7 @@ Registration records capture separate purposes for the results and photo permiss
 
 | Credential | Use and lifetime |
 |---|---|
-| Session | Password or Google sign-in creates a session. The browser uses a host-only HttpOnly cookie and a CSRF header for writes. Staff sessions have a 12-hour idle limit and all sessions have a seven-day maximum. |
+| Session | Password or Google sign-in creates a session. The browser uses a host-only HttpOnly cookie and a CSRF header for writes. Staff sessions have a 12-hour idle limit, reader sessions a three-day one, and all sessions have a seven-day maximum. |
 | MFA | A staff session uses a confirmed authenticator or a single-use recovery code. Sensitive account changes also require recent sign-in or reauthentication. |
 | Invitation | Seven-day, one-time staff grant. Redemption checks the current inviter's delegation rights. |
 | Password recovery | A different admin issues a 30-minute, one-time link for an active password account. Successful redemption revokes sessions and keeps MFA enrollment. |

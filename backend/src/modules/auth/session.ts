@@ -11,6 +11,7 @@ export const PRODUCTION_SESSION_COOKIE = "__Host-azt_session";
 const cookieName = () => process.env.NODE_ENV === "production" ? PRODUCTION_SESSION_COOKIE : SESSION_COOKIE;
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const STAFF_IDLE_MS = 12 * 60 * 60 * 1000;
+const READER_IDLE_MS = 3 * 24 * 60 * 60 * 1000;
 const TOUCH_INTERVAL_MS = 5 * 60 * 1000;
 const RECENT_AUTH_MS = 15 * 60 * 1000;
 
@@ -61,7 +62,7 @@ export async function loadSession(token: string, viaCookie = false, db: Tx = pri
 
   const staff = isStaff(user, now);
   const idle = now.getTime() - session.lastUsedAt.getTime();
-  if (staff && idle >= STAFF_IDLE_MS) return null;
+  if (idle >= (staff ? STAFF_IDLE_MS : READER_IDLE_MS)) return null;
   if (db === prisma && idle >= TOUCH_INTERVAL_MS) {
     await db.session.updateMany({
       where: { id: session.id, revokedAt: null, lastUsedAt: { lte: new Date(now.getTime() - TOUCH_INTERVAL_MS) } },

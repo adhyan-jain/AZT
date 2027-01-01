@@ -67,7 +67,8 @@ describe("API security and sessions", () => {
     expect((await me(idle.token)).status).toBe(401);
     expect((await me(boss.token)).status).toBe(200);
     expect((await me(reader.token)).status).toBe(200);
-    clock.now = () => new Date(start + 7 * 24 * 60 * 60_000);
+    // A reader was last seen at twelve hours: three days of silence ends the session.
+    clock.now = () => new Date(start + 84 * 60 * 60_000);
     expect((await me(reader.token)).status).toBe(401);
   });
 });
