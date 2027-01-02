@@ -753,3 +753,11 @@ def test_a_photo_that_appears_when_the_banner_is_removed_is_cropped_too(database
     monkeypatch.setattr(imports, "read_layout", with_another_photo)
     drain(database, db)
     assert crop_keys(database) == sorted([first, expected_key(run_id, [0.1, 0.1, 0.3, 0.2])])
+
+
+def test_auto_divide_off_reads_pages_but_starts_no_import(database, db, issue_pdf):
+    _, file_id = upload(database, db, issue_pdf)
+    db.run('''UPDATE "EditionFile" SET "intakeMetadata" = '{"autoDivide": false}' WHERE id = :id''', id=file_id)
+    run_next(database, db)
+    assert file_row(db, file_id)["state"] == "READY"
+    assert db.run('SELECT id FROM "ImportRun"') == []

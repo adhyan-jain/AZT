@@ -1,6 +1,6 @@
 "use client";
 
-import { Checkbox as C, RadioGroup as R, Select as S } from "radix-ui";
+import { Checkbox as C, RadioGroup as R, Select as S, Switch as W } from "radix-ui";
 import { Check, ChevronDown, TriangleAlert } from "lucide-react";
 import { useId, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
@@ -93,6 +93,17 @@ export function Select({
         </S.Content>
       </S.Portal>
     </S.Root>
+  );
+}
+
+export function Switch({ label, ...props }: W.SwitchProps & { label: ReactNode }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center gap-3">
+      <W.Root {...props} className="relative h-6 w-11 shrink-0 rounded-full border border-border-dark bg-paper transition-colors data-[state=checked]:bg-charcoal">
+        <W.Thumb className="block size-4 translate-x-1 rounded-full bg-charcoal transition-transform data-[state=checked]:translate-x-6 data-[state=checked]:bg-white" />
+      </W.Root>
+      <span>{label}</span>
+    </label>
   );
 }
 

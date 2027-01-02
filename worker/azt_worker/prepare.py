@@ -348,6 +348,8 @@ def _queue_import(con, file_id, creator, pages):
     # _finish holds the file row lock, including across a retry of preparation.
     if one(con, 'SELECT id FROM "ImportRun" WHERE "editionFileId" = :id LIMIT 1', id=file_id):
         return
+    if one(con, """SELECT 1 AS off FROM "EditionFile" WHERE id = :id AND "intakeMetadata"->>'autoDivide' = 'false' """, id=file_id):
+        return
     archive = one(con, 'SELECT "exportForId" FROM "EditionFile" WHERE id = :id', id=file_id)["exportForId"]
     if archive:
         run = one(con, '''UPDATE "ImportRun" SET "editionFileId" = :id, state = 'QUEUED', "updatedAt" = now()

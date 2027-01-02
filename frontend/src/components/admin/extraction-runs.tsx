@@ -81,7 +81,9 @@ export default function ExtractionRuns({ fileId, actions, reasons, onSettled }: 
         {latest?.state === "PAUSED" && runner && <Button busy={busy} onClick={() => act("/api/imports/" + latest.id + "/resume", "काम फिर कतार में है।")}>Resume</Button>}
         {latest?.state === "FAILED" && runner && <Button busy={busy} onClick={() => act("/api/imports/" + latest.id + "/retry", "पेज फिर कतार में हैं।")}>Read page again</Button>}
         {latest?.state === "BLOCKED" && <span>काम अटका है।</span>}
-        {runs?.length === 0 && <span>अभी खबरें निकालने का काम नहीं मिला।</span>}
+        {runs?.length === 0 && (runner
+          ? <Button busy={busy} onClick={() => act(`/api/edition-files/${fileId}/imports`, "पेज पढ़ने का काम कतार में है।")}>Divide into articles</Button>
+          : <span>खबरें अभी अलग नहीं की गई हैं।</span>)}
         {!prover && checking && <span>{reasons?.["proof.work"] || "प्रूफ़ डेस्क की अनुमति नहीं है।"}</span>}
       </div>
       {error && <Notice tone="error">{error}</Notice>}

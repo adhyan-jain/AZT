@@ -3,7 +3,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 
 export const MAX_PDF = 500 * 1024 * 1024;
 export const INTAKE_ACCEPT = ".pdf,.qxp,.qxd,.zip,.txt";
-export type IntakeMetadata = { quarkVersion?: string; operatingSystem?: string; layout?: string };
+export type IntakeMetadata = { quarkVersion?: string; operatingSystem?: string; layout?: string; autoDivide?: boolean };
 
 export function intakeKind(name: string) {
   if (/\.qx[pd]$/i.test(name)) return "QUARK";

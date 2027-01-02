@@ -4581,6 +4581,9 @@
                       "layout": {
                         "type": "string",
                         "maxLength": 120
+                      },
+                      "autoDivide": {
+                        "type": "boolean"
                       }
                     },
                     "additionalProperties": false

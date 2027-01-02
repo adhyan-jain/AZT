@@ -61,6 +61,7 @@ export const createFileInput = z.strictObject({
     quarkVersion: z.string().trim().max(80).optional(),
     operatingSystem: z.string().trim().max(80).optional(),
     layout: z.string().trim().max(120).optional(),
+    autoDivide: z.boolean().optional(),
   }).optional(),
   sha256: z.string().regex(/^[0-9a-fA-F]{64}$/).transform((s) => s.toLowerCase()).optional(),
 }).superRefine(({ name, size, exportForId }, ctx) => {

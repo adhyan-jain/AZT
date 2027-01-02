@@ -6,7 +6,7 @@ import { useState } from "react";
 import { handOver } from "@/components/admin/file-upload";
 import { Notice, PageHeader } from "@/components/admin/page-parts";
 import { Button } from "@/components/ui/button";
-import { Checkbox, Field, Input } from "@/components/ui/fields";
+import { Checkbox, Field, Input, Switch } from "@/components/ui/fields";
 import { api, errorMessage, errorStatus } from "@/lib/api";
 import { defaultLastDay, defaultStart, issueRange, issueWindow } from "@/lib/issues";
 import { INTAKE_ACCEPT, intakeError, intakeKind, type IntakeMetadata } from "@/lib/upload";
@@ -21,6 +21,7 @@ export default function NewEditionPage() {
   const [overlap, setOverlap] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [metadata, setMetadata] = useState<IntakeMetadata>({});
+  const [autoDivide, setAutoDivide] = useState(true);
   const [errors, setErrors] = useState<Errors>({});
   const [failure, setFailure] = useState("");
   const [busy, setBusy] = useState(false);
@@ -58,7 +59,7 @@ export default function NewEditionPage() {
         expectedPages: form.pages ? Number(form.pages) : undefined,
         special: special || undefined,
       });
-      handOver(files, metadata);
+      handOver(files, { ...metadata, autoDivide });
       router.push(`/admin/editions/${data.id}`);
     } catch (err) {
       setBusy(false);
@@ -118,6 +119,7 @@ export default function NewEditionPage() {
             />
           )}
         </Field>
+        <Switch label="Auto divide into articles" checked={autoDivide} onCheckedChange={setAutoDivide} />
         {files.some((file) => intakeKind(file.name) === "QUARK") && (
           <div className="grid gap-3 sm:grid-cols-3">
             {([["quarkVersion", "Quark version"], ["operatingSystem", "Operating system"], ["layout", "Layout name"]] as const)

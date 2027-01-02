@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Notice } from "@/components/azt/messages";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/fields";
+import { Field, Switch, Input } from "@/components/ui/fields";
 import { api, errorMessage, errorStatus } from "@/lib/api";
 import { hashFile, INTAKE_ACCEPT, intakeError, intakeKind, type IntakeMetadata } from "@/lib/upload";
 import type { EditionFile, FileIssue, Id } from "@/types/api";
@@ -31,6 +31,7 @@ export default function FileUpload({ editionId, current, exportForId, onDone, on
   const [fileId, setFileId] = useState<Id | undefined>(current?.id);
   const [scan, setScan] = useState(current?.scanStatus);
   const [choiceError, setChoiceError] = useState("");
+  const [autoDivide, setAutoDivide] = useState(true);
   const batch = useRef<{ files: File[]; exportForId?: Id; metadata?: IntakeMetadata }>({ files: [], exportForId });
   const stop = useRef<AbortController | null>(null);
 
@@ -76,7 +77,8 @@ export default function FileUpload({ editionId, current, exportForId, onDone, on
             `/api/editions/${editionId}/files`,
             { name: chosen.name, size: chosen.size, sha256: digest,
               ...(kind === "PDF" && batch.current.exportForId ? { exportForId: Number(batch.current.exportForId) } : {}),
-              ...(kind === "QUARK" ? { intakeMetadata: batch.current.metadata } : {}),
+              ...(kind === "QUARK" ? { intakeMetadata: batch.current.metadata }
+                : batch.current.metadata?.autoDivide === false ? { intakeMetadata: { autoDivide: false } } : {}),
             },
             { signal },
           );
@@ -130,7 +132,7 @@ export default function FileUpload({ editionId, current, exportForId, onDone, on
     setChoiceError(invalid);
     if (invalid) return;
     const order = { TEXT: 0, QUARK: 1, PDF: 2, BUNDLE: 2 };
-    batch.current = { files: files.sort((a, b) => order[intakeKind(a.name)] - order[intakeKind(b.name)]), exportForId };
+    batch.current = { files: files.sort((a, b) => order[intakeKind(a.name)] - order[intakeKind(b.name)]), exportForId, metadata: { autoDivide } };
     void run();
   }
 
@@ -203,6 +205,8 @@ export default function FileUpload({ editionId, current, exportForId, onDone, on
   }
 
   const choose = (
+    <>
+    <Switch label="Auto divide into articles" checked={autoDivide} onCheckedChange={setAutoDivide} />
     <Field
       label={current && ["UPLOADING", "INTERRUPTED"].includes(current.state) ? "Select the same file" : exportForId ? "Exported PDF" : "Newspaper files"}
       error={choiceError}
@@ -222,6 +226,7 @@ export default function FileUpload({ editionId, current, exportForId, onDone, on
         />
       )}
     </Field>
+    </>
   );
 
   const label = { hashing: "Reading file", sending: "Uploading", paused: "Paused", stopped: "Upload stopped", checking: "Preparing and checking pages" }[phase as string];
