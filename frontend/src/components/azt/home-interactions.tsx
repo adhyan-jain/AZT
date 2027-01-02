@@ -1,6 +1,6 @@
 "use client";
 
-import { Pause, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import Link from "next/link";
 import { useId, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { getImageUrl } from "@/lib/api";
@@ -25,7 +25,7 @@ export function TopStories({ stories, title, reader = false }: { stories: StoryC
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const reduce = useSyncExternalStore(subscribeMotion, () => matchMedia(motionQuery).matches, () => false);
-  const paused = reader || stopped || hovered || focused || reduce;
+  const paused = stopped || hovered || focused || reduce;
   const article = stories[active];
   const oldImage = previous === undefined ? undefined : stories[previous].featuredImage;
   const kicker = storyKicker(article);
@@ -37,7 +37,7 @@ export function TopStories({ stories, title, reader = false }: { stories: StoryC
   }
 
   return <section className="public-carousel" aria-label={title} data-paused={paused}
-    onFocus={() => setFocused(true)}
+    onFocus={(event) => setFocused(event.target.matches(":focus-visible"))}
     onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
     <div className="public-stage" data-no-image={!article.featuredImage}
       style={{ "--stage-color": palette[active % palette.length] } as CSSProperties}
@@ -55,15 +55,19 @@ export function TopStories({ stories, title, reader = false }: { stories: StoryC
           width={1200} height={800} fetchPriority={active === 0 ? "high" : "auto"} className="public-stage-image" />
         <Link href={storyPath(article.id)} aria-label={article.title} tabIndex={-1} aria-hidden className="absolute inset-0" />
       </div>}
+      {stories.length > 1 && [-1, 1].map((by) => <button key={by} type="button" className="public-stage-arrow" data-side={by < 0 ? "previous" : "next"}
+        aria-label={by < 0 ? "Previous story" : "Next story"} onClick={() => show((active + by + stories.length) % stories.length)}>
+        {by < 0 ? <ChevronLeft aria-hidden /> : <ChevronRight aria-hidden />}
+      </button>)}
     </div>
     {stories.length > 1 && <div className="page-wrap public-stage-picker" style={{ "--slide-count": stories.length } as CSSProperties}>
-      {!reader && !reduce && <button type="button" className="public-icon public-stage-pause" aria-label={stopped ? "Play stories" : "Pause stories"} onClick={() => setStopped(!stopped)}>
+      {!reduce && <button type="button" className="public-icon public-stage-pause" aria-label={stopped ? "Play stories" : "Pause stories"} onClick={() => setStopped(!stopped)}>
         {stopped ? <Play aria-hidden /> : <Pause aria-hidden />}
       </button>}
       {stories.map((story, index) => <button key={story.id} type="button" aria-current={index === active ? "true" : undefined}
         aria-label={story.title} onClick={() => show(index)}>
         <span>{story.title}</span>
-        {!reader && index === active && <i aria-hidden onAnimationEnd={() => { if (!paused) show((index + 1) % stories.length); }} />}
+        {index === active && <i aria-hidden onAnimationEnd={() => { if (!paused) show((index + 1) % stories.length); }} />}
       </button>)}
     </div>}
   </section>;
